@@ -74,7 +74,8 @@ test('deletes every database session associated with the revoked device', functi
     app(RevokeUserDevice::class)->handle($user, $device);
 
     expect(DB::table(config('session.table', 'sessions'))
-        ->where('device_id', $device->getKey())->exists())->toBeFalse();
+        ->where('device_id', $device->getKey())->exists())->toBeFalse()
+        ->and(UserSecurityEvent::query()->where('event', 'session.revoked')->count())->toBe(1);
 });
 
 test('fails closed when the configured session driver cannot revoke database sessions', function (): void {
