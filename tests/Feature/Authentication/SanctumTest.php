@@ -1,32 +1,61 @@
 <?php
 
+use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
-test('crée un token personnel pour un utilisateur', function () {
+function issueDeviceBoundSanctumToken(User $user, string $name): string
+{
+    $uuid = (string) Str::uuid();
+
+    $user->devices()->create([
+        'uuid' => $uuid,
+        'name' => 'Test client',
+        'device_type' => 'browser',
+        'trusted_at' => now(),
+    ]);
+
+    request()->cookies->set(DeviceActivityTracker::COOKIE_NAME, $uuid);
+
+    return $user->createToken($name)->plainTextToken;
+}
+
+test('crée un token personnel associé à un appareil actif', function () {
     $user = User::factory()->create();
 
-    $token = $user->createToken('api-test');
-    [, $plainTextToken] = explode('|', $token->plainTextToken, 2);
+    $plainTextToken = issueDeviceBoundSanctumToken($user, 'api-test');
+    [, $tokenSecret] = explode('|', $plainTextToken, 2);
+    $token = $user->tokens()->where('name', 'api-test')->sole();
 
-    expect($token->plainTextToken)->toBeString()->not->toBeEmpty()
-        ->and($token->accessToken->name)->toBe('api-test')
-        ->and($token->accessToken->tokenable_id)->toBe($user->getKey())
-        ->and($token->accessToken->token)->toBe(hash('sha256', $plainTextToken));
+    expect($plainTextToken)->toBeString()->not->toBeEmpty()
+        ->and($token->tokenable_id)->toBe($user->getKey())
+        ->and($token->token)->toBe(hash('sha256', $tokenSecret))
+        ->and($token->device_id)->not->toBeNull();
 
     $this->assertDatabaseHas('personal_access_tokens', [
         'tokenable_type' => User::class,
         'tokenable_id' => $user->getKey(),
         'name' => 'api-test',
+        'device_id' => $token->device_id,
     ]);
 });
 
-test('authentifie une requête avec un Bearer Token valide', function () {
+test('refuse la création d un token sans appareil actif associé', function () {
     $user = User::factory()->create();
-    $plainTextToken = $user->createToken('api-test')->plainTextToken;
+
+    expect(fn () => $user->createToken('api-test'))
+        ->toThrow(\Illuminate\Auth\Access\AuthorizationException::class);
+
+    expect($user->tokens()->exists())->toBeFalse();
+});
+
+test('authentifie une requête avec un Bearer Token valide et associé', function () {
+    $user = User::factory()->create();
+    $plainTextToken = issueDeviceBoundSanctumToken($user, 'api-test');
 
     $this->withToken($plainTextToken)
         ->getJson('/api/user')
@@ -44,30 +73,31 @@ test('refuse un Bearer Token invalide', function () {
 
 test('révoque un token sans affecter les autres tokens de l utilisateur', function () {
     $user = User::factory()->create();
-    $revokedToken = $user->createToken('api-test-revoque');
-    $activeToken = $user->createToken('api-test-actif');
+    $revokedToken = issueDeviceBoundSanctumToken($user, 'api-test-revoque');
+    $activeToken = issueDeviceBoundSanctumToken($user, 'api-test-actif');
+    $revokedTokenModel = $user->tokens()->where('name', 'api-test-revoque')->sole();
 
-    $this->withToken($revokedToken->plainTextToken)
+    $this->withToken($revokedToken)
         ->getJson('/api/user')
         ->assertOk();
 
-    $revokedToken->accessToken->delete();
+    $revokedTokenModel->delete();
 
     $this->assertDatabaseMissing('personal_access_tokens', [
-        'id' => $revokedToken->accessToken->getKey(),
+        'id' => $revokedTokenModel->getKey(),
     ]);
 
     // Chaque requête HTTP réelle repart d'un guard vierge ; ces assertions
     // enchaînent plusieurs requêtes dans le même processus de test.
     app('auth')->forgetGuards();
 
-    $this->withToken($revokedToken->plainTextToken)
+    $this->withToken($revokedToken)
         ->getJson('/api/user')
         ->assertUnauthorized();
 
     app('auth')->forgetGuards();
 
-    $this->withToken($activeToken->plainTextToken)
+    $this->withToken($activeToken)
         ->getJson('/api/user')
         ->assertOk();
 });
@@ -76,7 +106,7 @@ test('expire un token après 30 jours', function () {
     expect(config('sanctum.expiration'))->toBe(60 * 24 * 30);
 
     $user = User::factory()->create();
-    $plainTextToken = $user->createToken('api-test')->plainTextToken;
+    $plainTextToken = issueDeviceBoundSanctumToken($user, 'api-test');
 
     $this->travel(29)->days();
 
@@ -104,7 +134,7 @@ test('conserve les rôles et permissions Spatie pour un utilisateur authentifié
 
     $user = User::factory()->create();
     $user->assignRole($role);
-    $plainTextToken = $user->createToken('api-test')->plainTextToken;
+    $plainTextToken = issueDeviceBoundSanctumToken($user, 'api-test');
 
     Route::middleware('auth:sanctum')->get('/api/permission-check', function (Request $request) {
         return response()->json([
