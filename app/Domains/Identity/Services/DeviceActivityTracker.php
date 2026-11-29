@@ -61,22 +61,30 @@ final class DeviceActivityTracker
         $userAgent = (string) $request->userAgent();
         $platform = $this->detectPlatform($userAgent);
 
-        $result = $this->registerUserDevice->handle($user, $uuid, [
-            'name' => 'Navigateur web',
-            'platform' => $platform,
-            'device_type' => 'browser',
-        ]);
+        $result = DB::transaction(function () use ($user, $uuid, $platform): array {
+            $result = $this->registerUserDevice->handle($user, $uuid, [
+                'name' => 'Navigateur web',
+                'platform' => $platform,
+                'device_type' => 'browser',
+            ]);
+
+            if ($result['created']) {
+                $this->recordSecurityEvent->handle(
+                    'device.registered',
+                    'filament',
+                    $user,
+                    $result['device'],
+                    ['source' => 'authenticated_panel'],
+                );
+            }
+
+            return $result;
+        });
 
         if ($result['created']) {
-            $this->recordSecurityEvent->handle(
-                'device.registered',
-                'filament',
-                $user,
-                $result['device'],
-                ['source' => 'authenticated_panel'],
+            DB::afterCommit(
+                fn () => $user->notify(new DeviceRegisteredNotification($result['device'])),
             );
-
-            $user->notify(new DeviceRegisteredNotification($result['device']));
         }
 
         return $result['device'];
