@@ -29,9 +29,9 @@ final class DeviceActivityTracker
     public function track(Request $request, User $user): UserDevice
     {
         $uuid = $request->cookie(DeviceCookie::NAME);
-        $isNewIdentifier = ! is_string($uuid) || ! Str::isUuid($uuid);
+        $isNewIdentifier = is_string($uuid) === false || Str::isUuid($uuid) === false;
 
-        if (! $isNewIdentifier) {
+        if ($isNewIdentifier === false) {
             $existingDevice = UserDevice::query()->where('uuid', $uuid)->first();
 
             if (
