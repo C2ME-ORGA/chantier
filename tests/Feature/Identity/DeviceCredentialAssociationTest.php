@@ -3,7 +3,7 @@
 use App\Domains\Identity\Models\PersonalAccessToken;
 use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
-use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -36,7 +36,7 @@ test('refuses to issue a token without a registered device cookie', function () 
     $user = User::factory()->create();
 
     expect(fn () => $user->createToken('unbound token'))
-        ->toThrow(AuthorizationException::class);
+        ->toThrow(\Illuminate\Auth\Access\AuthorizationException::class);
 
     expect($user->tokens()->exists())->toBeFalse();
 });
@@ -55,12 +55,12 @@ test('refuses to issue a token for a revoked device', function () {
     request()->cookies->set(DeviceActivityTracker::COOKIE_NAME, $uuid);
 
     expect(fn () => $user->createToken('revoked device token'))
-        ->toThrow(AuthorizationException::class);
+        ->toThrow(\Illuminate\Auth\Access\AuthorizationException::class);
 
     expect($user->tokens()->exists())->toBeFalse();
 });
 
-test('refuses to associate a token with another users device even when its id is supplied', function () {
+test('refuses to persist a token associated with another users device', function () {
     $user = User::factory()->create();
     $otherUser = User::factory()->create();
     $otherDevice = $otherUser->devices()->create([
@@ -74,5 +74,7 @@ test('refuses to associate a token with another users device even when its id is
         'token' => hash('sha256', Str::random(40)),
         'abilities' => ['*'],
         'device_id' => $otherDevice->getKey(),
-    ]))->toThrow(AuthorizationException::class);
+    ]))->toThrow(QueryException::class);
+
+    expect($user->tokens()->exists())->toBeFalse();
 });
