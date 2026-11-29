@@ -1,9 +1,11 @@
 <?php
 
+use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Event;
 
 it('journalise les connexions et déconnexions Web via les événements Laravel', function (): void {
@@ -65,6 +67,15 @@ it('ne duplique pas la journalisation du login Filament géré après le MFA', f
 
 it('journalise la création et la révocation d’un token Sanctum', function (): void {
     $user = User::factory()->create();
+    $uuid = (string) Str::uuid();
+
+    $user->devices()->create([
+        'uuid' => $uuid,
+        'name' => 'Security event test browser',
+        'trusted_at' => now(),
+    ]);
+
+    request()->cookies->set(DeviceActivityTracker::COOKIE_NAME, $uuid);
 
     $token = $user->createToken('integration-test');
     $createdEvent = $user->fresh()->securityEvents()->where('event', 'token.created')->sole();
