@@ -1,12 +1,13 @@
 <?php
 
-use App\Models\User;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use App\\Models\\User;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Str;
 
 test('inventories legacy user tokens without a device association', function () {
     $user = User::factory()->create();
     $secret = Str::random(40);
+    $createdAt = now();
 
     $tokenId = DB::table('personal_access_tokens')->insertGetId([
         'tokenable_type' => User::class,
@@ -14,14 +15,24 @@ test('inventories legacy user tokens without a device association', function () 
         'name' => 'legacy-integration',
         'token' => hash('sha256', $secret),
         'abilities' => json_encode(['*'], JSON_THROW_ON_ERROR),
-        'created_at' => now(),
-        'updated_at' => now(),
+        'created_at' => $createdAt,
+        'updated_at' => $createdAt,
     ]);
 
     $this->artisan('identity:audit-legacy-tokens')
         ->expectsOutputToContain('Tokens historiques non associés : 1')
-        ->expectsOutputToContain($user->email)
-        ->expectsOutputToContain('legacy-integration')
+        ->expectsTable(
+            ['ID token', 'ID utilisateur', 'E-mail', 'Nom', 'Créé le', 'Dernière utilisation', 'Expire le'],
+            [[
+                $tokenId,
+                $user->getKey(),
+                $user->email,
+                'legacy-integration',
+                $createdAt->toDateTimeString(),
+                'Jamais',
+                'Non défini',
+            ]],
+        )
         ->assertExitCode(0);
 
     expect(DB::table('personal_access_tokens')->where('id', $tokenId)->value('device_id'))
