@@ -1,13 +1,13 @@
 <?php
 
-use App\\Domains\\Identity\\Console\\Commands\\AuditLegacySessions;
-use App\\Domains\\Identity\\Console\\Commands\\AuditLegacyTokens;
-use App\\Domains\\Identity\\Console\\Commands\\PurgeSecurityEvents;
-use App\\Http\\Middleware\\EnsureAccessTokenDeviceIsActive;
-use Illuminate\\Foundation\\Application;
-use Illuminate\\Foundation\\Configuration\\Exceptions;
-use Illuminate\\Foundation\\Configuration\\Middleware;
-use Illuminate\\Http\\Request;
+use App\Domains\Identity\Console\Commands\AuditLegacySessions;
+use App\Domains\Identity\Console\Commands\AuditLegacyTokens;
+use App\Domains\Identity\Console\Commands\PurgeSecurityEvents;
+use App\Http\Middleware\EnsureAccessTokenDeviceIsActive;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
