@@ -80,7 +80,7 @@ final class RecordSecurityEvent
             return null;
         }
 
-        $request = Request::instance();
+        $request = request();
         $deviceId = data_get($request->attributes->get('identity.session_device'), 'device_id');
 
         if (! is_numeric($deviceId) && $request->hasSession()) {
