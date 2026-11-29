@@ -75,9 +75,9 @@ it('limits the personal security history query to the authenticated user', funct
 it('assigns CHAN-45 global security permissions only to SA and DIR', function (): void {
     $this->seed(RbacCatalogSeeder::class);
 
-    $superAdmin = \Spatie\Permission\Models\Role::findByName('SA', 'web');
-    $direction = \Spatie\Permission\Models\Role::findByName('DIR', 'web');
-    $administrative = \Spatie\Permission\Models\Role::findByName('ADM', 'web');
+    $superAdmin = Role::findByName('SA', 'web');
+    $direction = Role::findByName('DIR', 'web');
+    $administrative = Role::findByName('ADM', 'web');
 
     foreach ([$superAdmin, $direction] as $role) {
         expect($role->hasPermissionTo('identity.security_events.view'))->toBeTrue()
