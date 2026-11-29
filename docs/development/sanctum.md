@@ -77,7 +77,7 @@ Le modèle `App\Models\User` utilise le trait `Laravel\Sanctum\HasApiTokens`, en
 
 Le secret retourné lors de la création d'un token n'est communiqué qu'une seule fois. Sanctum stocke son empreinte SHA-256 dans la colonne `token` de `personal_access_tokens`.
 
-La table standard comporte notamment les colonnes `tokenable_type`, `tokenable_id`, `name`, `token`, `abilities`, `last_used_at`, `expires_at` et les horodatages. Le schéma applicatif est étendu pour porter `device_id), qui relie le token à son appareil enregistré.
+La table standard comporte notamment les colonnes `tokenable_type`, `tokenable_id`, `name`, `token`, `abilities`, `last_used_at`, `expires_at` et les horodatages. Le schéma applicatif est étendu pour porter `device_id`, qui relie le token à son appareil enregistré.
 
 ## Association obligatoire à un appareil
 
