@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Identity\Console\Commands\AuditLegacySessions;
+use App\Domains\Identity\Console\Commands\AuditLegacyTokens;
 use App\Domains\Identity\Console\Commands\PurgeSecurityEvents;
 use App\Http\Middleware\EnsureAccessTokenDeviceIsActive;
 use Illuminate\Foundation\Application;
@@ -16,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([
         PurgeSecurityEvents::class,
+        AuditLegacyTokens::class,
+        AuditLegacySessions::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
