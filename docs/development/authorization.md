@@ -191,3 +191,16 @@ Ne pas considérer comme implémentés dans ce ticket :
 - [`docs/development/database-migrations.md`](database-migrations.md)
 - [`docs/development/sanctum.md`](sanctum.md)
 - [Documentation Spatie Laravel Permission](https://spatie.be/docs/laravel-permission)
+
+## Permissions de sécurité Identity — CHAN-45
+
+Les permissions globales de consultation et d'administration du dispositif de sécurité sont attribuées exclusivement aux rôles suivants :
+
+| Permission | SA — Super administrateur | DIR — Direction | Autres rôles |
+| --- | :---: | :---: | :---: |
+| `identity.security_events.view` | Oui | Oui | Non |
+| `identity.devices.manage` | Oui | Oui | Non |
+
+Ces attributions sont définies dans `App\\Domains\\Identity\\Catalog\\PermissionCatalog` et appliquées par `PermissionCatalogSeeder`. Le catalogue est la source de vérité : l'exécution du seeder synchronise les permissions des rôles gérés et remplace les attributions manuelles non déclarées.
+
+Les pages personnelles « Mes appareils » et « Mon historique de sécurité » restent accessibles selon l'authentification et le contrôle de propriété ; elles ne nécessitent pas ces permissions administratives.
