@@ -1,7 +1,7 @@
 <?php
 
-use App\\Models\\User;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 test('classifies authenticated, anonymous and orphaned legacy sessions separately', function () {
     $user = User::factory()->create();
