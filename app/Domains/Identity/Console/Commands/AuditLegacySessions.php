@@ -13,7 +13,7 @@ final class AuditLegacySessions extends Command
 
     public function handle(): int
     {
-        $baseQuery = DB::table('sessions')->whereNull('device_id');
+        $baseQuery = DB::table('sessions')->whereNull('sessions.device_id');
 
         $total = (clone $baseQuery)->count();
         $anonymous = (clone $baseQuery)->whereNull('user_id')->count();
