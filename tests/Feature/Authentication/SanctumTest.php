@@ -2,6 +2,7 @@
 
 use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -48,7 +49,7 @@ test('refuse la création d un token sans appareil actif associé', function () 
     $user = User::factory()->create();
 
     expect(fn () => $user->createToken('api-test'))
-        ->toThrow(\Illuminate\Auth\Access\AuthorizationException::class);
+        ->toThrow(AuthorizationException::class);
 
     expect($user->tokens()->exists())->toBeFalse();
 });
