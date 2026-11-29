@@ -11,11 +11,11 @@ use App\Filament\Pages\SecurityEventsPage;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Filament\Facades\Filament;
-use Spatie\Permission\Models\Role;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function (): void {
     config(['session.driver' => 'database', 'session.connection' => null]);
