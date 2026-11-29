@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Domains\\Identity\\Actions;
+namespace App\Domains\Identity\Actions;
 
-use App\\Domains\\Identity\\Catalog\\SecurityEventChannel;
-use App\\Domains\\Identity\\Models\\UserDevice;
-use App\\Domains\\Identity\\Models\\UserSecurityEvent;
-use App\\Models\\User;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Facades\\Request;
-use Illuminate\\Support\\Str;
-use Illuminate\\Validation\\ValidationException;
+use App\Domains\Identity\Catalog\SecurityEventChannel;
+use App\Domains\Identity\Models\UserDevice;
+use App\Domains\Identity\Models\UserSecurityEvent;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 final class RecordSecurityEvent
 {
