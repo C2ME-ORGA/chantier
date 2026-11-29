@@ -52,3 +52,9 @@ La suppression des événements est une opération de maintenance explicite qui 
 - N'ajouter `--execute` qu'après validation de la simulation.
 - Conserver la sortie de commande dans le journal d'exploitation prévu par l'environnement.
 - Ne pas planifier automatiquement la commande tant que la fréquence et la procédure d'approbation de purge n'ont pas été validées.
+
+## Traçabilité de la révocation des sessions
+
+Lorsqu'une révocation d'appareil supprime une ou plusieurs sessions Web associées, le domaine Identity enregistre également l'événement `session.revoked`. Cet événement est associé à l'utilisateur propriétaire et à l'appareil concerné ; aucun identifiant brut de session n'est ajouté au journal. Il complète l'événement `device.revoked` et ne remplace pas celui-ci.
+
+Les notifications de nouvel appareil sont émises après validation de la transaction qui enregistre l'appareil et son événement de sécurité. Une transaction annulée ne doit donc pas déclencher de notification.

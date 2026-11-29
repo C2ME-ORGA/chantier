@@ -60,11 +60,28 @@ final class RevokeUserDevice
                         $tokens->each(static fn (PersonalAccessToken $token) => $token->delete());
                     });
 
+                $associatedSessionCount = (clone $sessions)
+                    ->where('device_id', $device->getKey())
+                    ->count();
+
                 $sessions
                     ->where('device_id', $device->getKey())
                     ->delete();
 
                 $owner = $device->user()->firstOrFail();
+
+                if ($associatedSessionCount > 0) {
+                    $this->recordSecurityEvent->handle(
+                        'session.revoked',
+                        'web',
+                        $owner,
+                        $device,
+                        [
+                            'source' => 'device_revocation',
+                            'actor_id' => (int) $actor->getKey(),
+                        ],
+                    );
+                }
 
                 $this->recordSecurityEvent->handle(
                     'device.revoked',

@@ -9,11 +9,13 @@ use App\Filament\Pages\MyDevicesPage;
 use App\Filament\Pages\MySecurityEventsPage;
 use App\Filament\Pages\SecurityEventsPage;
 use App\Models\User;
+use Database\Seeders\RbacCatalogSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function (): void {
     config(['session.driver' => 'database', 'session.connection' => null]);
@@ -68,6 +70,22 @@ it('limits the personal security history query to the authenticated user', funct
         ->test(MySecurityEventsPage::class)
         ->assertCanSeeTableRecords([$ownEvent])
         ->assertCanNotSeeTableRecords([$otherEvent]);
+});
+
+it('assigns CHAN-45 global security permissions only to SA and DIR', function (): void {
+    $this->seed(RbacCatalogSeeder::class);
+
+    $superAdmin = Role::findByName('SA', 'web');
+    $direction = Role::findByName('DIR', 'web');
+    $administrative = Role::findByName('ADM', 'web');
+
+    foreach ([$superAdmin, $direction] as $role) {
+        expect($role->hasPermissionTo('identity.security_events.view'))->toBeTrue()
+            ->and($role->hasPermissionTo('identity.devices.manage'))->toBeTrue();
+    }
+
+    expect($administrative->hasPermissionTo('identity.security_events.view'))->toBeFalse()
+        ->and($administrative->hasPermissionTo('identity.devices.manage'))->toBeFalse();
 });
 
 it('protects global security pages with their dedicated permissions', function (): void {

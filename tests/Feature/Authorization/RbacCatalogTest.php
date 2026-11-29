@@ -107,7 +107,7 @@ test('le catalogue respecte les conventions atomiques et la règle DIR', functio
 
     foreach ($sensitivePermissions as $permission) {
         expect(PermissionCatalog::all())->toHaveKey($permission)
-            ->and(PermissionCatalog::all()[$permission])->toBe([]);
+            ->and(PermissionCatalog::all()[$permission])->toBe(['SA', 'DIR']);
     }
 
     expect(array_keys(PermissionCatalog::all()))
@@ -121,8 +121,6 @@ test('DIR possède exactement toutes les permissions fonctionnelles du catalogue
     $expected = collect(PermissionCatalog::all())
         ->reject(fn (array $roles, string $permission) => in_array($permission, [
             'identity.admin_panel.access',
-            'identity.security_events.view',
-            'identity.devices.manage',
         ], true))
         ->keys()
         ->sort()

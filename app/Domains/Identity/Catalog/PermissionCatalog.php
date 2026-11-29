@@ -19,9 +19,9 @@ final class PermissionCatalog
     {
         return [
             'identity.admin_panel.access' => ['SA', 'DIR', 'ADM', 'CT', 'CC', 'RA', 'GAF'],
-            // CHAN-45: sensitive permissions intentionally have no default role assignment.
-            'identity.security_events.view' => [],
-            'identity.devices.manage' => [],
+            // CHAN-45: sensitive permissions are restricted to SA and DIR.
+            'identity.security_events.view' => ['SA', 'DIR'],
+            'identity.devices.manage' => ['SA', 'DIR'],
 
             'clients.prospects.view' => ['DIR', 'ADM'],
             'clients.prospects.create' => ['DIR', 'ADM'],

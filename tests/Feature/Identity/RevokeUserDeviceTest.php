@@ -3,6 +3,7 @@
 use App\Domains\Identity\Actions\RevokeUserDevice;
 use App\Domains\Identity\Models\UserSecurityEvent;
 use App\Domains\Identity\Notifications\DeviceRevokedNotification;
+use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -15,14 +16,15 @@ beforeEach(function (): void {
 
 test('revokes a device, its tokens and records a notification and security event', function (): void {
     $user = User::factory()->create();
+    $uuid = (string) Str::uuid();
     $device = $user->devices()->create([
-        'uuid' => (string) Str::uuid(),
+        'uuid' => $uuid,
         'name' => 'Chrome desktop',
         'trusted_at' => now(),
     ]);
 
+    request()->cookies->set(DeviceActivityTracker::COOKIE_NAME, $uuid);
     $token = $user->createToken('test token')->accessToken;
-    $token->forceFill(['device_id' => $device->getKey()])->save();
 
     app(RevokeUserDevice::class)->handle($user, $device);
 
@@ -74,7 +76,8 @@ test('deletes every database session associated with the revoked device', functi
     app(RevokeUserDevice::class)->handle($user, $device);
 
     expect(DB::table(config('session.table', 'sessions'))
-        ->where('device_id', $device->getKey())->exists())->toBeFalse();
+        ->where('device_id', $device->getKey())->exists())->toBeFalse()
+        ->and(UserSecurityEvent::query()->where('event', 'session.revoked')->count())->toBe(1);
 });
 
 test('fails closed when the configured session driver cannot revoke database sessions', function (): void {
@@ -103,16 +106,36 @@ test('fails closed when sessions use a different database connection', function 
 
 test('rejects API access when the bearer token belongs to a revoked device', function (): void {
     $user = User::factory()->create();
+    $uuid = (string) Str::uuid();
     $device = $user->devices()->create([
-        'uuid' => (string) Str::uuid(),
+        'uuid' => $uuid,
         'trusted_at' => now(),
-        'revoked_at' => now(),
     ]);
 
+    request()->cookies->set(DeviceActivityTracker::COOKIE_NAME, $uuid);
     $newToken = $user->createToken('revoked device token');
-    $newToken->accessToken->forceFill(['device_id' => $device->getKey()])->save();
+
+    app(RevokeUserDevice::class)->handle($user, $device);
 
     $this->withToken($newToken->plainTextToken)
+        ->getJson('/api/user')
+        ->assertUnauthorized();
+});
+
+test('rejects legacy API tokens without a device association', function (): void {
+    $user = User::factory()->create();
+    $plainSecret = Str::random(40);
+    $tokenId = DB::table('personal_access_tokens')->insertGetId([
+        'tokenable_type' => User::class,
+        'tokenable_id' => $user->getKey(),
+        'name' => 'legacy unbound token',
+        'token' => hash('sha256', $plainSecret),
+        'abilities' => json_encode(['*'], JSON_THROW_ON_ERROR),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $this->withToken($tokenId.'|'.$plainSecret)
         ->getJson('/api/user')
         ->assertUnauthorized();
 });

@@ -22,6 +22,7 @@ final class SecurityEventCatalog
         'mfa.challenge.failed' => 'Échec de validation MFA',
         'device.registered' => 'Nouvel appareil enregistré',
         'device.revoked' => 'Appareil révoqué',
+        'session.revoked' => 'Session Web révoquée',
         'token.created' => 'Jeton API créé',
         'token.revoked' => 'Jeton API révoqué',
     ];

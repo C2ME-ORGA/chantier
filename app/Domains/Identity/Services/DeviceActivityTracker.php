@@ -10,6 +10,7 @@ use App\Domains\Identity\Support\DeviceCookie;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class DeviceActivityTracker
@@ -27,9 +28,9 @@ final class DeviceActivityTracker
     public function track(Request $request, User $user): UserDevice
     {
         $uuid = $request->cookie(DeviceCookie::NAME);
-        $isNewIdentifier = ! is_string($uuid) || ! Str::isUuid($uuid);
+        $isNewIdentifier = is_string($uuid) === false || Str::isUuid($uuid) === false;
 
-        if (! $isNewIdentifier) {
+        if ($isNewIdentifier === false) {
             $existingDevice = UserDevice::query()->where('uuid', $uuid)->first();
 
             if (
@@ -61,22 +62,30 @@ final class DeviceActivityTracker
         $userAgent = (string) $request->userAgent();
         $platform = $this->detectPlatform($userAgent);
 
-        $result = $this->registerUserDevice->handle($user, $uuid, [
-            'name' => 'Navigateur web',
-            'platform' => $platform,
-            'device_type' => 'browser',
-        ]);
+        $result = DB::transaction(function () use ($user, $uuid, $platform): array {
+            $result = $this->registerUserDevice->handle($user, $uuid, [
+                'name' => 'Navigateur web',
+                'platform' => $platform,
+                'device_type' => 'browser',
+            ]);
+
+            if ($result['created']) {
+                $this->recordSecurityEvent->handle(
+                    'device.registered',
+                    'filament',
+                    $user,
+                    $result['device'],
+                    ['source' => 'authenticated_panel'],
+                );
+            }
+
+            return $result;
+        });
 
         if ($result['created']) {
-            $this->recordSecurityEvent->handle(
-                'device.registered',
-                'filament',
-                $user,
-                $result['device'],
-                ['source' => 'authenticated_panel'],
+            DB::afterCommit(
+                fn () => $user->notify(new DeviceRegisteredNotification($result['device'])),
             );
-
-            $user->notify(new DeviceRegisteredNotification($result['device']));
         }
 
         return $result['device'];

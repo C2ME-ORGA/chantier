@@ -12,6 +12,7 @@ it('expose les noms canoniques réellement émis par le domaine Identity', funct
         'mfa.challenge.failed' => 'Échec de validation MFA',
         'device.registered' => 'Nouvel appareil enregistré',
         'device.revoked' => 'Appareil révoqué',
+        'session.revoked' => 'Session Web révoquée',
         'token.created' => 'Jeton API créé',
         'token.revoked' => 'Jeton API révoqué',
     ]);

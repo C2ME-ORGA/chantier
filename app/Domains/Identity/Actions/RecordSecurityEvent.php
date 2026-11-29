@@ -5,9 +5,11 @@ namespace App\Domains\Identity\Actions;
 use App\Domains\Identity\Catalog\SecurityEventChannel;
 use App\Domains\Identity\Models\UserDevice;
 use App\Domains\Identity\Models\UserSecurityEvent;
+use App\Domains\Identity\Support\DeviceCookie;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class RecordSecurityEvent
@@ -45,6 +47,8 @@ final class RecordSecurityEvent
             ]);
         }
 
+        $device ??= $this->resolveDevice($user);
+
         if ($device !== null && $user !== null && $device->user_id !== $user->getKey()) {
             throw ValidationException::withMessages([
                 'device' => 'L’appareil ne correspond pas à l’utilisateur indiqué.',
@@ -68,6 +72,44 @@ final class RecordSecurityEvent
             'context' => $this->filterContext($context),
             'occurred_at' => $occurredAt ?? now(),
         ]);
+    }
+
+    private function resolveDevice(?User $user): ?UserDevice
+    {
+        if ($user === null) {
+            return null;
+        }
+
+        $request = request();
+        $deviceId = data_get($request->attributes->get('identity.session_device'), 'device_id');
+
+        if (! is_numeric($deviceId) && $request->hasSession()) {
+            $deviceId = $request->session()->get('_identity_device_id');
+        }
+
+        if (is_numeric($deviceId)) {
+            $device = UserDevice::query()
+                ->whereKey((int) $deviceId)
+                ->where('user_id', $user->getKey())
+                ->whereNull('revoked_at')
+                ->first();
+
+            if ($device !== null) {
+                return $device;
+            }
+        }
+
+        $uuid = $request->cookie(DeviceCookie::NAME);
+
+        if (! is_string($uuid) || ! Str::isUuid($uuid)) {
+            return null;
+        }
+
+        return UserDevice::query()
+            ->where('user_id', $user->getKey())
+            ->where('uuid', $uuid)
+            ->whereNull('revoked_at')
+            ->first();
     }
 
     /**
