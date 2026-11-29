@@ -3,7 +3,7 @@
 use App\Domains\Identity\Notifications\DeviceRegisteredNotification;
 use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
-use Illuminate\Database\Facades\DB;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Notification;
