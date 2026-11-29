@@ -1,7 +1,7 @@
 <?php
 
-use App\\Models\\User;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 test('inventories authenticated legacy web sessions without exposing session identifiers or payloads', function () {
     $user = User::factory()->create();
