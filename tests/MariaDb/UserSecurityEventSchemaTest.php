@@ -90,12 +90,15 @@ test('expose les index et clés étrangères Identity attendus sur MariaDB', fun
         ->all();
     ksort($foreignKeyMap);
 
-    expect($foreignKeyMap)->toBe([
+    $expectedForeignKeyMap = [
         'user_security_events.user_id' => ['users', 'id'],
         'user_security_events.user_device_id' => ['user_devices', 'id'],
         'sessions.device_id' => ['user_devices', 'id'],
         'personal_access_tokens.device_id' => ['user_devices', 'id'],
-    ]);
+    ];
+    ksort($expectedForeignKeyMap);
+
+    expect($foreignKeyMap)->toBe($expectedForeignKeyMap);
 });
 
 test('applique ON DELETE SET NULL aux références d appareil sur MariaDB', function () {
