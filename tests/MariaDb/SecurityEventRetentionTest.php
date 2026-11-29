@@ -1,7 +1,10 @@
 <?php
 
+use App\Domains\Identity\Actions\PreserveSecurityEvent;
+use App\Domains\Identity\Models\UserDevice;
 use App\Domains\Identity\Models\UserSecurityEvent;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -47,8 +50,8 @@ test('MariaDB persiste les métadonnées de conservation', function (): void {
 
 
 test('MariaDB exécute la purge réelle avec seuil strict, préservation et appareils révoqués', function (): void {
-    $now = Illuminate\\Support\\Carbon::parse('2026-11-29 12:00:00');
-    Illuminate\\Support\\Carbon::setTestNow($now);
+    $now = Carbon::parse('2026-11-29 12:00:00');
+    Carbon::setTestNow($now);
 
     try {
         $user = User::factory()->create();
@@ -68,7 +71,7 @@ test('MariaDB exécute la purge réelle avec seuil strict, préservation et appa
             'occurred_at' => $now->copy()->subYears(2),
         ]);
 
-        app(\\App\\Domains\\Identity\\Actions\\PreserveSecurityEvent::class)
+        app(PreserveSecurityEvent::class)
             ->handle($preservedEvent, 'Investigation MariaDB CHAN-45');
 
         $expiredDevice = $user->devices()->create([
@@ -98,9 +101,9 @@ test('MariaDB exécute la purge réelle avec seuil strict, préservation et appa
             ->and(UserSecurityEvent::query()->whereKey($boundaryEvent->getKey())->exists())->toBeTrue()
             ->and(UserSecurityEvent::query()->whereKey($preservedEvent->getKey())->exists())->toBeTrue()
             ->and(UserSecurityEvent::query()->whereKey($deviceEvent->getKey())->value('user_device_id'))->toBeNull()
-            ->and(\\App\\Domains\\Identity\\Models\\UserDevice::query()->whereKey($expiredDevice->getKey())->exists())->toBeFalse()
-            ->and(\\App\\Domains\\Identity\\Models\\UserDevice::query()->whereKey($activeDevice->getKey())->exists())->toBeTrue();
+            ->and(UserDevice::query()->whereKey($expiredDevice->getKey())->exists())->toBeFalse()
+            ->and(UserDevice::query()->whereKey($activeDevice->getKey())->exists())->toBeTrue();
     } finally {
-        Illuminate\\Support\\Carbon::setTestNow();
+        Carbon::setTestNow();
     }
 });
