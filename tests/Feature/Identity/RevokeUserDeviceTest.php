@@ -3,6 +3,7 @@
 use App\Domains\Identity\Actions\RevokeUserDevice;
 use App\Domains\Identity\Models\UserSecurityEvent;
 use App\Domains\Identity\Notifications\DeviceRevokedNotification;
+use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -15,14 +16,15 @@ beforeEach(function (): void {
 
 test('revokes a device, its tokens and records a notification and security event', function (): void {
     $user = User::factory()->create();
+    $uuid = (string) Str::uuid();
     $device = $user->devices()->create([
-        'uuid' => (string) Str::uuid(),
+        'uuid' => $uuid,
         'name' => 'Chrome desktop',
         'trusted_at' => now(),
     ]);
 
+    request()->cookies->set(DeviceActivityTracker::COOKIE_NAME, $uuid);
     $token = $user->createToken('test token')->accessToken;
-    $token->forceFill(['device_id' => $device->getKey()])->save();
 
     app(RevokeUserDevice::class)->handle($user, $device);
 
@@ -104,16 +106,33 @@ test('fails closed when sessions use a different database connection', function 
 
 test('rejects API access when the bearer token belongs to a revoked device', function (): void {
     $user = User::factory()->create();
+    $uuid = (string) Str::uuid();
     $device = $user->devices()->create([
-        'uuid' => (string) Str::uuid(),
+        'uuid' => $uuid,
         'trusted_at' => now(),
-        'revoked_at' => now(),
     ]);
 
+    request()->cookies->set(DeviceActivityTracker::COOKIE_NAME, $uuid);
     $newToken = $user->createToken('revoked device token');
-    $newToken->accessToken->forceFill(['device_id' => $device->getKey()])->save();
+
+    app(RevokeUserDevice::class)->handle($user, $device);
 
     $this->withToken($newToken->plainTextToken)
+        ->getJson('/api/user')
+        ->assertUnauthorized();
+});
+
+test('rejects legacy API tokens without a device association', function (): void {
+    $user = User::factory()->create();
+    $legacyToken = $user->tokens()->create([
+        'name' => 'legacy unbound token',
+        'token' => hash('sha256', Str::random(40)),
+        'abilities' => ['*'],
+    ]);
+
+    expect($legacyToken->device_id)->toBeNull();
+
+    $this->withToken($legacyToken->id.'|'.Str::random(40))
         ->getJson('/api/user')
         ->assertUnauthorized();
 });
