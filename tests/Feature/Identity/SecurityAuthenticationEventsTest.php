@@ -56,6 +56,25 @@ it('journalise les connexions API sans enregistrer de secret de token', function
         ]);
 });
 
+it('associe un événement de connexion à l’appareil actif déjà connu', function (): void {
+    $user = User::factory()->create();
+    $uuid = (string) Str::uuid();
+    $device = $user->devices()->create([
+        'uuid' => $uuid,
+        'trusted_at' => now(),
+    ]);
+
+    request()->cookies->set(DeviceActivityTracker::COOKIE_NAME, $uuid);
+
+    Event::dispatch(new Login('web', $user, false));
+
+    $event = $user->fresh()->securityEvents()->sole();
+
+    expect($event->event)->toBe('login.succeeded')
+        ->and($event->user_device_id)->toBe($device->getKey())
+        ->and($event->channel)->toBe('web');
+});
+
 it('ne duplique pas la journalisation du login Filament géré après le MFA', function (): void {
     $user = User::factory()->create();
 
