@@ -48,7 +48,6 @@ test('MariaDB persiste les métadonnées de conservation', function (): void {
         ->toBe('Investigation MariaDB');
 });
 
-
 test('MariaDB exécute la purge réelle avec seuil strict, préservation et appareils révoqués', function (): void {
     $now = Carbon::parse('2026-11-29 12:00:00');
     Carbon::setTestNow($now);
