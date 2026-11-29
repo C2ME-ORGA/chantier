@@ -11,6 +11,7 @@ use App\Filament\Pages\SecurityEventsPage;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Filament\Facades\Filament;
+use Spatie\Permission\Models\Role;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
@@ -70,7 +71,6 @@ it('limits the personal security history query to the authenticated user', funct
         ->assertCanSeeTableRecords([$ownEvent])
         ->assertCanNotSeeTableRecords([$otherEvent]);
 });
-
 
 it('assigns CHAN-45 global security permissions only to SA and DIR', function (): void {
     $this->seed(RbacCatalogSeeder::class);
