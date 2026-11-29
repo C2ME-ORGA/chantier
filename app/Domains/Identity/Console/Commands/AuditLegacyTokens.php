@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Domains\Identity\Console\Commands;
+namespace App\\Domains\\Identity\\Console\\Commands;
 
-use App\Models\User;
-use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
+use App\\Models\\User;
+use Illuminate\\Console\\Command;
+use Illuminate\\Support\\Facades\\DB;
 
 final class AuditLegacyTokens extends Command
 {
@@ -14,12 +14,26 @@ final class AuditLegacyTokens extends Command
 
     public function handle(): int
     {
-        $tokens = DB::table('personal_access_tokens as tokens')
+        $baseQuery = DB::table('personal_access_tokens as tokens')
             ->leftJoin('users', 'users.id', '=', 'tokens.tokenable_id')
             ->where('tokens.tokenable_type', User::class)
-            ->whereNull('tokens.device_id')
-            ->orderBy('tokens.id')
-            ->get([
+            ->whereNull('tokens.device_id');
+
+        $total = (clone $baseQuery)->count();
+
+        $this->components->info('Tokens historiques non associés : '.$total);
+
+        if ($total === 0) {
+            $this->line('Aucun token utilisateur à migrer.');
+
+            return self::SUCCESS;
+        }
+
+        $headers = ['ID token', 'ID utilisateur', 'E-mail', 'Nom', 'Créé le', 'Dernière utilisation', 'Expire le'];
+
+        // Parcours par lots pour éviter de charger l'intégralité des tokens en mémoire.
+        (clone $baseQuery)
+            ->select([
                 'tokens.id',
                 'tokens.tokenable_id as user_id',
                 'users.email',
@@ -27,28 +41,21 @@ final class AuditLegacyTokens extends Command
                 'tokens.created_at',
                 'tokens.last_used_at',
                 'tokens.expires_at',
-            ]);
-
-        $this->components->info('Tokens historiques non associés : '.$tokens->count());
-
-        if ($tokens->isEmpty()) {
-            $this->line('Aucun token utilisateur à migrer.');
-
-            return self::SUCCESS;
-        }
-
-        $this->table(
-            ['ID token', 'ID utilisateur', 'E-mail', 'Nom', 'Créé le', 'Dernière utilisation', 'Expire le'],
-            $tokens->map(fn (object $token): array => [
-                $token->id,
-                $token->user_id,
-                $token->email ?? '(utilisateur introuvable)',
-                $token->name,
-                $token->created_at,
-                $token->last_used_at ?? 'Jamais',
-                $token->expires_at ?? 'Non défini',
-            ])->all(),
-        );
+            ])
+            ->chunkById(500, function ($tokens) use ($headers): void {
+                $this->table(
+                    $headers,
+                    $tokens->map(fn (object $token): array => [
+                        $token->id,
+                        $token->user_id,
+                        $token->email ?? '(utilisateur introuvable)',
+                        $token->name,
+                        $token->created_at,
+                        $token->last_used_at ?? 'Jamais',
+                        $token->expires_at ?? 'Non défini',
+                    ])->all(),
+                );
+            }, 'tokens.id', 'id');
 
         $this->newLine();
         $this->comment('Audit en lecture seule : aucun secret ni hash de token n’est affiché.');
