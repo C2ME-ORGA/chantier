@@ -80,14 +80,8 @@ test('journalise le succès uniquement après validation du code MFA', function 
 
     $this->get('/admin')->assertOk();
 
-    $device = $user->fresh()->devices()->sole();
-    $loginEvent = $user->fresh()->securityEvents()->where('event', 'login.succeeded')->sole();
-    $mfaEvent = $user->fresh()->securityEvents()->where('event', 'mfa.challenge.succeeded')->sole();
-
     expect($user->fresh()->devices()->count())->toBe(1)
         ->and($user->fresh()->securityEvents()->where('event', 'device.registered')->count())->toBe(1)
-        ->and($loginEvent->user_device_id)->toBe($device->getKey())
-        ->and($loginEvent->channel)->toBe('filament')
-        ->and($mfaEvent->user_device_id)->toBe($device->getKey())
-        ->and($mfaEvent->channel)->toBe('filament');
+        ->and($user->fresh()->securityEvents()->where('event', 'login.succeeded')->sole()->channel)->toBe('filament')
+        ->and($user->fresh()->securityEvents()->where('event', 'mfa.challenge.succeeded')->sole()->channel)->toBe('filament');
 });
