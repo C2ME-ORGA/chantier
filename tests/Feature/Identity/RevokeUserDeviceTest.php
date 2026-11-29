@@ -124,15 +124,18 @@ test('rejects API access when the bearer token belongs to a revoked device', fun
 
 test('rejects legacy API tokens without a device association', function (): void {
     $user = User::factory()->create();
-    $legacyToken = $user->tokens()->create([
+    $plainSecret = Str::random(40);
+    $tokenId = DB::table('personal_access_tokens')->insertGetId([
+        'tokenable_type' => User::class,
+        'tokenable_id' => $user->getKey(),
         'name' => 'legacy unbound token',
-        'token' => hash('sha256', Str::random(40)),
-        'abilities' => ['*'],
+        'token' => hash('sha256', $plainSecret),
+        'abilities' => json_encode(['*'], JSON_THROW_ON_ERROR),
+        'created_at' => now(),
+        'updated_at' => now(),
     ]);
 
-    expect($legacyToken->device_id)->toBeNull();
-
-    $this->withToken($legacyToken->id.'|'.Str::random(40))
+    $this->withToken($tokenId.'|'.$plainSecret)
         ->getJson('/api/user')
         ->assertUnauthorized();
 });
