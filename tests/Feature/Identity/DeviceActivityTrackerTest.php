@@ -28,6 +28,25 @@ test('crée et approuve un appareil avec un UUID applicatif lorsque le cookie es
         ->and($user->notifications()->where('type', DeviceRegisteredNotification::class)->count())->toBe(1);
 });
 
+
+test('does not notify or retain a registration when its transaction rolls back', function () {
+    Notification::fake();
+
+    $user = User::factory()->create();
+    $request = Request::create('/');
+
+    expect(fn () => DB::transaction(function () use ($request, $user): void {
+        app(DeviceActivityTracker::class)->track($request, $user);
+
+        throw new RuntimeException('Rollback registration');
+    }))->toThrow(RuntimeException::class, 'Rollback registration');
+
+    expect($user->devices()->count())->toBe(0)
+        ->and($user->securityEvents()->where('event', 'device.registered')->count())->toBe(0);
+
+    Notification::assertNothingSent();
+});
+
 test('réutilise le cookie valide appartenant au même utilisateur', function () {
     $user = User::factory()->create();
     $uuid = (string) Str::uuid();
