@@ -1,7 +1,7 @@
 <?php
 
-use App\\Models\\User;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 test('classifies legacy sessions on MariaDB without exposing session identifiers or payloads', function () {
     $user = User::factory()->create();
