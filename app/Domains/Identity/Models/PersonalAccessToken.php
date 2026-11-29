@@ -4,6 +4,7 @@ namespace App\Domains\Identity\Models;
 
 use App\Domains\Identity\Support\DeviceCookie;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken as SanctumPersonalAccessToken;
@@ -16,28 +17,37 @@ class PersonalAccessToken extends SanctumPersonalAccessToken
     protected static function booted(): void
     {
         static::creating(function (self $token): void {
-            if (
-                $token->tokenable_type !== User::class
-                || $token->device_id !== null
-            ) {
+            if ($token->tokenable_type !== User::class) {
                 return;
             }
 
-            $uuid = request()->cookie(DeviceCookie::NAME);
-
-            if (! is_string($uuid) || ! Str::isUuid($uuid)) {
-                return;
-            }
-
-            $device = UserDevice::query()
+            $deviceQuery = UserDevice::query()
                 ->where('user_id', $token->tokenable_id)
-                ->where('uuid', $uuid)
-                ->whereNull('revoked_at')
-                ->first();
+                ->whereNull('revoked_at');
 
-            if ($device !== null) {
-                $token->device_id = $device->getKey();
+            if ($token->device_id !== null) {
+                $deviceQuery->whereKey($token->device_id);
+            } else {
+                $uuid = request()->cookie(DeviceCookie::NAME);
+
+                if (! is_string($uuid) || ! Str::isUuid($uuid)) {
+                    throw new AuthorizationException(
+                        'Un appareil actif doit être associé à tout nouveau token API.',
+                    );
+                }
+
+                $deviceQuery->where('uuid', $uuid);
             }
+
+            $device = $deviceQuery->first();
+
+            if ($device === null) {
+                throw new AuthorizationException(
+                    'Impossible de créer un token pour un appareil absent ou révoqué.',
+                );
+            }
+
+            $token->device_id = $device->getKey();
         });
     }
 
