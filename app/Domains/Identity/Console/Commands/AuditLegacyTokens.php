@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Domains\\Identity\\Console\\Commands;
+namespace App\Domains\Identity\Console\Commands;
 
-use App\\Models\\User;
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\User;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 final class AuditLegacyTokens extends Command
 {
