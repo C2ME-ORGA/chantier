@@ -5,6 +5,7 @@ namespace App\Domains\Identity\Actions;
 use App\Domains\Identity\Catalog\SecurityEventChannel;
 use App\Domains\Identity\Models\UserDevice;
 use App\Domains\Identity\Models\UserSecurityEvent;
+use App\Domains\Identity\Support\DeviceCookie;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Request;
@@ -98,7 +99,7 @@ final class RecordSecurityEvent
             }
         }
 
-        $uuid = $request->cookie('device_uuid');
+        $uuid = $request->cookie(DeviceCookie::NAME);
 
         if (! is_string($uuid) || ! Str::isUuid($uuid)) {
             return null;
