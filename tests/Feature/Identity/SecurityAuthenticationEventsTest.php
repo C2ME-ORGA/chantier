@@ -5,8 +5,8 @@ use App\Models\User;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 
 it('journalise les connexions et déconnexions Web via les événements Laravel', function (): void {
     $user = User::factory()->create();

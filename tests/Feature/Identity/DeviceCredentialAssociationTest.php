@@ -3,6 +3,7 @@
 use App\Domains\Identity\Models\PersonalAccessToken;
 use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -36,7 +37,7 @@ test('refuses to issue a token without a registered device cookie', function () 
     $user = User::factory()->create();
 
     expect(fn () => $user->createToken('unbound token'))
-        ->toThrow(\Illuminate\Auth\Access\AuthorizationException::class);
+        ->toThrow(AuthorizationException::class);
 
     expect($user->tokens()->exists())->toBeFalse();
 });
@@ -55,7 +56,7 @@ test('refuses to issue a token for a revoked device', function () {
     request()->cookies->set(DeviceActivityTracker::COOKIE_NAME, $uuid);
 
     expect(fn () => $user->createToken('revoked device token'))
-        ->toThrow(\Illuminate\Auth\Access\AuthorizationException::class);
+        ->toThrow(AuthorizationException::class);
 
     expect($user->tokens()->exists())->toBeFalse();
 });
