@@ -9,8 +9,8 @@ use App\Domains\Identity\Notifications\DeviceRegisteredNotification;
 use App\Domains\Identity\Support\DeviceCookie;
 use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class DeviceActivityTracker
@@ -28,7 +28,7 @@ final class DeviceActivityTracker
     public function track(Request $request, User $user): UserDevice
     {
         $uuid = $request->cookie(DeviceCookie::NAME);
-        $isNewIdentifier = ! is_string($uuid) || ! Str::isUuid($uuid);
+        $isNewIdentifier = !is_string($uuid) || !Str::isUuid($uuid);
 
         if (! $isNewIdentifier) {
             $existingDevice = UserDevice::query()->where('uuid', $uuid)->first();
