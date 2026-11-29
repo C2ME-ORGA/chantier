@@ -4,7 +4,6 @@ namespace App\Filament\Auth;
 
 use App\Domains\Identity\Actions\RecordSecurityEvent;
 use App\Domains\Identity\Catalog\SecurityEventChannel;
-use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login;
@@ -42,16 +41,11 @@ final class TrackedLogin extends Login
         $authenticatedUser = Filament::auth()->user();
 
         if ($response !== null && $authenticatedUser instanceof User) {
-            // The login is complete (including MFA when enabled): register or
-            // resolve the current device before writing the successful events.
-            $device = app(DeviceActivityTracker::class)->track(request(), $authenticatedUser);
-
             if ($isMultiFactorChallenge) {
                 app(RecordSecurityEvent::class)->handle(
                     'mfa.challenge.succeeded',
                     SecurityEventChannel::FILAMENT,
                     $authenticatedUser,
-                    $device,
                     context: [
                         'method' => 'totp',
                         'source' => 'filament_login',
@@ -63,7 +57,6 @@ final class TrackedLogin extends Login
                 'login.succeeded',
                 SecurityEventChannel::FILAMENT,
                 $authenticatedUser,
-                $device,
                 context: ['source' => 'filament_login'],
             );
         }
