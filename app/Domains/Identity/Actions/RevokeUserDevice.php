@@ -68,11 +68,13 @@ final class RevokeUserDevice
                     ->where('device_id', $device->getKey())
                     ->delete();
 
+                $owner = $device->user()->firstOrFail();
+
                 if ($associatedSessionCount > 0) {
                     $this->recordSecurityEvent->handle(
                         'session.revoked',
                         'web',
-                        $device->user()->firstOrFail(),
+                        $owner,
                         $device,
                         [
                             'source' => 'device_revocation',
@@ -80,8 +82,6 @@ final class RevokeUserDevice
                         ],
                     );
                 }
-
-                $owner = $device->user()->firstOrFail();
 
                 $this->recordSecurityEvent->handle(
                     'device.revoked',
