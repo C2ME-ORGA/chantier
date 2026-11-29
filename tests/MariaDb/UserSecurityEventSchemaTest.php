@@ -88,6 +88,7 @@ test('expose les index et clés étrangères Identity attendus sur MariaDB', fun
             ],
         ])
         ->all();
+    ksort($foreignKeyMap);
 
     expect($foreignKeyMap)->toBe([
         'user_security_events.user_id' => ['users', 'id'],
