@@ -110,3 +110,38 @@ it('journalise la création et la révocation d’un token Sanctum', function ()
         ->and($revokedEvent->context)->toHaveKey('source', 'sanctum')
         ->and($revokedEvent->context)->not->toHaveKey('token');
 });
+
+
+it('enregistre les métadonnées réseau et filtre les secrets du contexte', function (): void {
+    $user = User::factory()->create();
+    $occurredAt = Carbon::parse('2026-11-29 10:15:00');
+
+    request()->server->set('REMOTE_ADDR', '203.0.113.42');
+    request()->headers->set('User-Agent', 'CHAN-45 security test agent');
+
+    $event = app(RecordSecurityEvent::class)->handle(
+        'login.failed',
+        'web',
+        $user,
+        context: [
+            'method' => 'password',
+            'source' => 'security_test',
+            'password' => 'must-not-be-recorded',
+            'token' => 'secret-token',
+            'authorization' => 'Bearer secret',
+            'nested' => ['password' => 'nested-secret'],
+        ],
+        occurredAt: $occurredAt,
+    );
+
+    expect($event->ip_address)->toBe('203.0.113.42')
+        ->and($event->user_agent)->toBe('CHAN-45 security test agent')
+        ->and($event->occurred_at->equalTo($occurredAt))->toBeTrue()
+        ->and($event->context)->toBe([
+            'method' => 'password',
+            'source' => 'security_test',
+        ])
+        ->and(json_encode($event->context))->not->toContain('must-not-be-recorded')
+        ->and(json_encode($event->context))->not->toContain('secret-token')
+        ->and(json_encode($event->context))->not->toContain('nested-secret');
+});
