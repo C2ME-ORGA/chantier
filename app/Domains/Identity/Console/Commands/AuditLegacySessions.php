@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Domains\\Identity\\Console\\Commands;
+namespace App\Domains\Identity\Console\Commands;
 
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\DB;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 final class AuditLegacySessions extends Command
 {
