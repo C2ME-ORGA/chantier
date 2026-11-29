@@ -1,8 +1,8 @@
 <?php
 
-use App\\Models\\User;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Str;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 test('inventories legacy Sanctum tokens on MariaDB without exposing their secret', function () {
     $user = User::factory()->create();
