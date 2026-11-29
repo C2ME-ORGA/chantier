@@ -1,10 +1,12 @@
 <?php
 
+use App\Domains\Identity\Actions\RecordSecurityEvent;
 use App\Domains\Identity\Services\DeviceActivityTracker;
 use App\Models\User;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 
@@ -110,7 +112,6 @@ it('journalise la création et la révocation d’un token Sanctum', function ()
         ->and($revokedEvent->context)->toHaveKey('source', 'sanctum')
         ->and($revokedEvent->context)->not->toHaveKey('token');
 });
-
 
 it('enregistre les métadonnées réseau et filtre les secrets du contexte', function (): void {
     $user = User::factory()->create();
