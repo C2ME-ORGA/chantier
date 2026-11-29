@@ -30,7 +30,7 @@ final class DeviceActivityTracker
         $uuid = $request->cookie(DeviceCookie::NAME);
         $isNewIdentifier = !is_string($uuid) || !Str::isUuid($uuid);
 
-        if (! $isNewIdentifier) {
+        if (!$isNewIdentifier) {
             $existingDevice = UserDevice::query()->where('uuid', $uuid)->first();
 
             if (
