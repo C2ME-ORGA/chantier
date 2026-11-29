@@ -39,7 +39,6 @@ test('persiste un événement de sécurité et ses relations sur MariaDB', funct
         ->and($device->securityEvents()->sole()->is($event))->toBeTrue();
 });
 
-
 test('expose les index et clés étrangères Identity attendus sur MariaDB', function () {
     $indexes = DB::select(
         'SELECT INDEX_NAME AS index_name, SEQ_IN_INDEX AS sequence, COLUMN_NAME AS column_name '
