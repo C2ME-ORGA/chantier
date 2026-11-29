@@ -28,7 +28,12 @@ Les tokens qui n'appartiennent pas au modèle utilisateur `App\\Models\\User` ne
 php artisan identity:audit-legacy-sessions
 ```
 
-La commande compte les sessions sans `device_id` et liste uniquement les sessions authentifiées, avec l'identifiant utilisateur, l'e-mail et la date de dernière activité. Elle n'affiche ni identifiant de session, ni payload, ni adresse IP, ni User-Agent. Les sessions anonymes ou sans utilisateur correspondant sont comptabilisées séparément. Aucune session n'est modifiée.
+La commande compte les sessions sans `device_id` et distingue explicitement :
+- les sessions authentifiées, dont le `user_id` correspond à un utilisateur existant ;
+- les sessions anonymes, dont le `user_id` est nul ;
+- les sessions orphelines, dont le `user_id` est renseigné mais ne correspond à aucun utilisateur.
+
+Seules les sessions authentifiées sont détaillées, avec l'identifiant utilisateur, l'e-mail et la date de dernière activité. Le parcours est effectué par lots de 500 lignes afin de limiter la mémoire utilisée. La commande n'affiche ni identifiant de session, ni payload, ni adresse IP, ni User-Agent. Aucune session n'est modifiée.
 
 Les deux inventaires doivent être exécutés sur chaque environnement concerné, avec un accès console autorisé, avant de planifier les opérations de rotation/réassociation.
 
@@ -51,7 +56,7 @@ Si le propriétaire ou l'usage d'un token ne peut pas être établi, ne pas le r
 
 Les sessions Web avec `device_id` nul sont distinctes des Bearer Tokens Sanctum. L'inventaire ne prouve pas à lui seul qu'une session est encore utilisée ni quel terminal la détient.
 
-L'association doit se faire dans le parcours Web authentifié existant, après identification de l'utilisateur et suivi du terminal. Ne pas attribuer en masse une session à un appareil sur la seule base d'une correspondance non vérifiée. Les sessions anonymes et les sessions d'utilisateurs introuvables doivent être traitées séparément selon la politique de durée de vie du stockage de sessions ; ne pas leur attribuer un appareil.
+L'association doit se faire dans le parcours Web authentifié existant, après identification de l'utilisateur et suivi du terminal. Ne pas attribuer en masse une session à un appareil sur la seule base d'une correspondance non vérifiée. Les sessions anonymes et les sessions orphelines doivent être traitées séparément selon la politique de durée de vie du stockage de sessions ; ne pas leur attribuer un appareil.
 
 ## Contrôles de sortie
 
