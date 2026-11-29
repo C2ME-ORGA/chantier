@@ -20,7 +20,7 @@ php artisan identity:audit-legacy-tokens
 
 La commande liste les tokens utilisateur sans `device_id`, avec leur identifiant, l'utilisateur propriétaire, le nom du token, les dates de création, de dernière utilisation et d'expiration. Elle n'affiche jamais le hash du token ni son secret en clair et ne modifie aucune donnée.
 
-Les tokens qui n'appartiennent pas au modèle utilisateur `App\\Models\\User` ne sont pas inclus dans cet inventaire.
+Les tokens qui n'appartiennent pas au modèle utilisateur `App\Models\User` ne sont pas inclus dans cet inventaire.
 
 ### Sessions Web
 
