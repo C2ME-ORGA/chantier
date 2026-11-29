@@ -23,7 +23,8 @@ final class DeviceActivityTracker
     public function __construct(
         private readonly RegisterUserDevice $registerUserDevice,
         private readonly RecordSecurityEvent $recordSecurityEvent,
-    ) {}
+    ) {
+    }
 
     public function track(Request $request, User $user): UserDevice
     {
