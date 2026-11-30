@@ -159,3 +159,33 @@ it('refuse le seeder de démonstration en production', function (): void {
         app()->detectEnvironment(fn (): string => $originalEnvironment);
     }
 });
+
+it('permet de créer les associations contact/fonction avec leur factory et de naviguer dans les deux sens', function (): void {
+    $contact = ClientContact::factory()->create();
+    $function = ClientContactFunction::factory()->create();
+
+    $assignment = ClientContactFunctionAssignment::factory()->create([
+        'client_contact_id' => $contact->id,
+        'client_contact_function_id' => $function->id,
+    ]);
+
+    expect($assignment->contact->is($contact))->toBeTrue()
+        ->and($assignment->contactFunction->is($function))->toBeTrue()
+        ->and($contact->fresh()->functionAssignments->first()->is($assignment))->toBeTrue()
+        ->and($function->fresh()->assignments->first()->is($assignment))->toBeTrue();
+});
+
+it('permet de créer les associations adresse/usage avec leur factory et de naviguer dans les deux sens', function (): void {
+    $address = ClientAddress::factory()->create();
+    $type = ClientAddressType::factory()->create();
+
+    $assignment = ClientAddressTypeAssignment::factory()->create([
+        'client_address_id' => $address->id,
+        'client_address_type_id' => $type->id,
+    ]);
+
+    expect($assignment->address->is($address))->toBeTrue()
+        ->and($assignment->addressType->is($type))->toBeTrue()
+        ->and($address->fresh()->typeAssignments->first()->is($assignment))->toBeTrue()
+        ->and($type->fresh()->assignments->first()->is($assignment))->toBeTrue();
+});
