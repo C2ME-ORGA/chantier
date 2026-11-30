@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use Database\Factories\ClientContactFunctionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -11,9 +12,9 @@ final class ClientContactFunction extends Model
 {
     use HasFactory;
 
-    protected static function newFactory(): \Database\Factories\ClientContactFunctionFactory
+    protected static function newFactory(): ClientContactFunctionFactory
     {
-        return \Database\Factories\ClientContactFunctionFactory::new();
+        return ClientContactFunctionFactory::new();
     }
 
     protected $fillable = ['code', 'name', 'is_active'];
