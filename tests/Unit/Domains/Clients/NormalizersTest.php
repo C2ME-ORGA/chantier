@@ -48,7 +48,7 @@ it('convertit un téléphone français national au format E.164', function (): v
 
 it('normalise un téléphone international en conservant son indicatif', function (): void {
     expect(app(PhoneNormalizer::class)->normalize('+44 (0)20 7946 0958'))
-        ->toBe('+4402079460958');
+        ->toBe('+442079460958');
 });
 
 it('convertit le préfixe international 00 en signe plus', function (): void {
