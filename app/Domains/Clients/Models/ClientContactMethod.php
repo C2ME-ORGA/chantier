@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use Database\Factories\ClientContactMethodFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Validation\ValidationException;
@@ -10,9 +11,9 @@ final class ClientContactMethod extends ArchivableModel
 {
     use HasFactory;
 
-    protected static function newFactory(): \Database\Factories\ClientContactMethodFactory
+    protected static function newFactory(): ClientContactMethodFactory
     {
-        return \Database\Factories\ClientContactMethodFactory::new();
+        return ClientContactMethodFactory::new();
     }
 
     protected $fillable = ['client_contact_id', 'channel', 'type', 'value', 'is_primary'];
