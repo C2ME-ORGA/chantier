@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use Database\Factories\ClientContactFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,9 +14,9 @@ final class ClientContact extends ArchivableModel
 {
     use HasFactory;
 
-    protected static function newFactory(): \Database\Factories\ClientContactFactory
+    protected static function newFactory(): ClientContactFactory
     {
-        return \Database\Factories\ClientContactFactory::new();
+        return ClientContactFactory::new();
     }
 
     protected $fillable = ['client_id', 'client_establishment_id', 'title', 'first_name', 'last_name', 'job_title', 'is_primary'];
