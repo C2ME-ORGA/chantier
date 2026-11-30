@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class ClientAddressType extends ArchivableModel
 {
+    /** @use HasFactory<ClientAddressTypeFactory> */
     use HasFactory;
 
     protected static function newFactory(): ClientAddressTypeFactory
@@ -23,11 +24,13 @@ final class ClientAddressType extends ArchivableModel
         return ['is_system' => 'boolean', 'is_active' => 'boolean', 'archived_at' => 'datetime'];
     }
 
+    /** @return HasMany<ClientAddressTypeAssignment, $this> */
     public function assignments(): HasMany
     {
         return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment');
     }
 
+    /** @return BelongsToMany<ClientAddress, $this, ClientAddressTypeAssignment, 'pivot'> */
     public function addresses(): BelongsToMany
     {
         return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientAddress', 'client_address_type_assignments')->using('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment')->withPivot(['id', 'is_primary'])->withTimestamps();
