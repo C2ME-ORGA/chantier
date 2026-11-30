@@ -2,17 +2,27 @@
 
 namespace App\Domains\Clients\Models;
 
+use Database\Factories\ClientAddressTypeAssignmentFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Validation\ValidationException;
 
 final class ClientAddressTypeAssignment extends Pivot
 {
+    /** @use HasFactory<ClientAddressTypeAssignmentFactory> */
+    use HasFactory;
+
     public $incrementing = true;
 
     protected $table = 'client_address_type_assignments';
 
     protected $fillable = ['client_address_id', 'client_address_type_id', 'is_primary'];
+
+    protected static function newFactory(): ClientAddressTypeAssignmentFactory
+    {
+        return ClientAddressTypeAssignmentFactory::new();
+    }
 
     protected function casts(): array
     {
@@ -48,12 +58,12 @@ final class ClientAddressTypeAssignment extends Pivot
     /** @return BelongsTo<ClientAddress, $this> */
     public function address(): BelongsTo
     {
-        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddress', 'client_address_id');
+        return $this->belongsTo(ClientAddress::class, 'client_address_id');
     }
 
     /** @return BelongsTo<ClientAddressType, $this> */
     public function addressType(): BelongsTo
     {
-        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddressType', 'client_address_type_id');
+        return $this->belongsTo(ClientAddressType::class, 'client_address_type_id');
     }
 }
