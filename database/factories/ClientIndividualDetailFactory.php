@@ -10,5 +10,6 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class ClientIndividualDetailFactory extends Factory
 {
     protected $model = ClientIndividualDetail::class;
+
     public function definition(): array { return ['client_id' => Client::factory()->individual(), 'title' => fake()->randomElement(['M.', 'Mme']), 'first_name' => fake()->firstName(), 'last_name' => fake()->lastName()]; }
 }
