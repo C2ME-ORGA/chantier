@@ -18,6 +18,11 @@ final class PhoneNormalizer
             throw new InvalidArgumentException('Le numéro de téléphone contient des caractères non autorisés.');
         }
 
+        // A parenthesized trunk prefix is omitted in international E.164 notation.
+        if (str_starts_with($value, '+') || str_starts_with($value, '00')) {
+            $value = preg_replace('/\\s*\\(0\\)/', '', $value, 1) ?? $value;
+        }
+
         $normalized = preg_replace('/[\s().\-]/u', '', $value);
 
         if (! is_string($normalized)) {
