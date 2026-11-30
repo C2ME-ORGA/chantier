@@ -52,8 +52,12 @@ return new class extends Migration
 
         Schema::create('client_contact_function_assignments', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('client_contact_id')->constrained('client_contacts')->cascadeOnDelete();
-            $table->foreignId('client_contact_function_id')->constrained('client_contact_functions')->restrictOnDelete();
+            $table->foreignId('client_contact_id')
+                ->constrained('client_contacts', indexName: 'ccfa_contact_fk')
+                ->cascadeOnDelete();
+            $table->foreignId('client_contact_function_id')
+                ->constrained('client_contact_functions', indexName: 'ccfa_function_fk')
+                ->restrictOnDelete();
             $table->boolean('is_primary')->default(false);
             $table->timestamps();
 
