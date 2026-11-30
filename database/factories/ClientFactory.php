@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class ClientFactory extends Factory
 {
     protected $model = Client::class;
+
     public function definition(): array { return ['reference' => 'CLI-'.fake()->unique()->numerify('######'), 'type' => 'company']; }
+
     public function individual(): static { return $this->state(fn () => ['type' => 'individual']); }
 }
