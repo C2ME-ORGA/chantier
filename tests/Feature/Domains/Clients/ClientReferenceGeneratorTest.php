@@ -1,0 +1,27 @@
+<?php
+
+use App\Domains\Clients\Services\ClientReferenceGenerator;
+use Illuminate\Support\Facades\DB;
+
+it('generates sequential client references with six digits', function (): void {
+    $generator = new ClientReferenceGenerator;
+
+    expect($generator->generate())->toBe('CLI-000001')
+        ->and($generator->generate())->toBe('CLI-000002')
+        ->and($generator->generate())->toBe('CLI-000003');
+});
+
+it('does not truncate references after six digits', function (): void {
+    DB::table('client_reference_sequences')
+        ->where('name', 'client')
+        ->update(['next_value' => 1000000]);
+
+    expect((new ClientReferenceGenerator)->generate())->toBe('CLI-1000000');
+});
+
+it('fails explicitly when the client sequence is missing', function (): void {
+    DB::table('client_reference_sequences')->where('name', 'client')->delete();
+
+    expect(fn () => (new ClientReferenceGenerator)->generate())
+        ->toThrow(RuntimeException::class, 'La séquence des références clients est introuvable.');
+});
