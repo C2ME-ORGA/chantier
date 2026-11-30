@@ -28,8 +28,7 @@ it('verifies a normalized and locally valid SIREN through the official Sirene AP
         ->and($result->identifier)->toBe('732829320')
         ->and($result->data)->toMatchArray(['siren' => '732829320']);
 
-    Http::assertSent(fn ($request): bool =>
-        $request->url() === 'https://api.insee.fr/api-sirene/3.11/siren/732829320'
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.insee.fr/api-sirene/3.11/siren/732829320'
         && $request->hasHeader('X-INSEE-Api-Key-Integration', 'test-api-key')
     );
 });
