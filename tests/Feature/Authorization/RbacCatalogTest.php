@@ -5,8 +5,10 @@ use App\Domains\Identity\Catalog\RoleCatalog;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Filament\Panel;
+use Illuminate\Support\Facades\Cache;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
     $this->seed(RbacCatalogSeeder::class);
@@ -172,4 +174,44 @@ test('la synchronisation remplace les permissions des rôles gérés sans touche
         ->and($administratif->fresh()->hasPermissionTo($permissionManuelle))->toBeFalse()
         ->and($roleExterne->fresh()->hasPermissionTo($permissionManuelle))->toBeTrue()
         ->and($utilisateur->fresh()->hasPermissionTo($permissionManuelle))->toBeTrue();
+});
+
+test('tous les rôles et permissions du référentiel utilisent exclusivement le guard web', function () {
+    expect(Role::query()->pluck('guard_name')->unique()->all())->toBe(['web'])
+        ->and(Permission::query()->pluck('guard_name')->unique()->all())->toBe(['web'])
+        ->and(Role::query()->pluck('name')->sort()->values()->all())
+        ->toBe(collect(array_keys(RoleCatalog::all()))->sort()->values()->all())
+        ->and(Permission::query()->pluck('name')->sort()->values()->all())
+        ->toBe(collect(array_keys(PermissionCatalog::all()))->sort()->values()->all());
+});
+
+test('la matrice complète des rôles détermine l’accès au panel Filament', function () {
+    $panel = Mockery::mock(Panel::class);
+    $panelRoles = PermissionCatalog::all()['identity.admin_panel.access'];
+
+    foreach (RoleCatalog::all() as $roleName => $label) {
+        $user = User::factory()->create();
+        $user->assignRole($roleName);
+
+        expect($user->canAccessPanel($panel))
+            ->toBe(in_array($roleName, $panelRoles, true), "Accès panel incorrect pour {$roleName} ({$label}).");
+    }
+});
+
+test('le seeder invalide un cache préchauffé et restaure la matrice RBAC', function () {
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->forgetCachedPermissions();
+    $registrar->getPermissions();
+
+    expect(Cache::has(config('permission.cache.key')))->toBeTrue();
+
+    $permission = Permission::findOrCreate('legacy.cached.permission', 'web');
+    $administratif = Role::findByName('ADM', 'web');
+    $administratif->givePermissionTo($permission);
+
+    $this->seed(RbacCatalogSeeder::class);
+
+    expect(Cache::has(config('permission.cache.key')))->toBeFalse()
+        ->and($administratif->fresh()->hasPermissionTo('legacy.cached.permission'))->toBeFalse()
+        ->and($administratif->fresh()->hasPermissionTo('clients.prospects.view'))->toBeTrue();
 });
