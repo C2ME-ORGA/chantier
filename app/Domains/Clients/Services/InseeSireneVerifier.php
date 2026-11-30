@@ -3,19 +3,35 @@
 namespace App\Domains\Clients\Services;
 
 use App\Domains\Clients\Data\InseeVerificationResult;
+use App\Domains\Clients\Normalizers\SirenNormalizer;
+use App\Domains\Clients\Normalizers\SiretNormalizer;
+use App\Domains\Clients\Rules\SirenRule;
+use App\Domains\Clients\Rules\SiretRule;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Validator;
 use Throwable;
 
 final class InseeSireneVerifier
 {
     public function verifySiren(string $siren): InseeVerificationResult
     {
+        $siren = (new SirenNormalizer)->normalize($siren);
+        Validator::make(['siren' => $siren], ['siren' => [new SirenRule]])->validate();
+
         return $this->verify('siren', $siren, 'uniteLegale');
     }
 
-    public function verifySiret(string $siret): InseeVerificationResult
+    public function verifySiret(string $siret, ?string $siren = null): InseeVerificationResult
     {
+        $siret = (new SiretNormalizer)->normalize($siret);
+        $normalizedSiren = $siren === null ? null : (new SirenNormalizer)->normalize($siren);
+
+        Validator::make(
+            ['siret' => $siret],
+            ['siret' => [new SiretRule($normalizedSiren)]],
+        )->validate();
+
         return $this->verify('siret', $siret, 'etablissement');
     }
 
