@@ -18,7 +18,7 @@ final class SirenRule implements ValidationRule
         }
 
         try {
-            $siren = (new SirenNormalizer())->normalize($value);
+            $siren = (new SirenNormalizer)->normalize($value);
         } catch (InvalidArgumentException) {
             $fail('Le SIREN contient un format invalide.');
 

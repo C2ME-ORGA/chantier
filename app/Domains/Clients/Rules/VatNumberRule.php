@@ -24,7 +24,7 @@ final class VatNumberRule implements ValidationRule
         }
 
         try {
-            $vatNumber = (new VatNumberNormalizer())->normalize($value);
+            $vatNumber = (new VatNumberNormalizer)->normalize($value);
         } catch (InvalidArgumentException) {
             $fail('Le numéro de TVA contient un format invalide.');
 

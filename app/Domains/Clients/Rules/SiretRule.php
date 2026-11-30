@@ -21,7 +21,7 @@ final class SiretRule implements ValidationRule
         }
 
         try {
-            $siret = (new SiretNormalizer())->normalize($value);
+            $siret = (new SiretNormalizer)->normalize($value);
         } catch (InvalidArgumentException) {
             $fail('Le SIRET contient un format invalide.');
 
@@ -42,7 +42,7 @@ final class SiretRule implements ValidationRule
 
         if ($this->siren !== null) {
             try {
-                $siren = (new SirenNormalizer())->normalize($this->siren);
+                $siren = (new SirenNormalizer)->normalize($this->siren);
             } catch (InvalidArgumentException) {
                 $fail('Le SIREN associé au SIRET est invalide.');
 

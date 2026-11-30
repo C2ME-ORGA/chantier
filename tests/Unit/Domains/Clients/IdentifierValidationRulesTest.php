@@ -16,27 +16,27 @@ function validateClientIdentifierRule(object $rule, mixed $value): array
 }
 
 it('accepte un SIREN de neuf chiffres avec une clé Luhn valide', function (): void {
-    expect(validateClientIdentifierRule(new SirenRule(), '732 829 320'))->toBe([]);
+    expect(validateClientIdentifierRule(new SirenRule, '732 829 320'))->toBe([]);
 });
 
 it('refuse un SIREN de longueur incorrecte', function (): void {
-    expect(validateClientIdentifierRule(new SirenRule(), '73282932'))->not->toBe([]);
+    expect(validateClientIdentifierRule(new SirenRule, '73282932'))->not->toBe([]);
 });
 
 it('refuse un SIREN dont la clé Luhn est invalide', function (): void {
-    expect(validateClientIdentifierRule(new SirenRule(), '732829321'))->not->toBe([]);
+    expect(validateClientIdentifierRule(new SirenRule, '732829321'))->not->toBe([]);
 });
 
 it('accepte un SIRET de quatorze chiffres avec une clé Luhn valide', function (): void {
-    expect(validateClientIdentifierRule(new SiretRule(), '732 829 320 00074'))->toBe([]);
+    expect(validateClientIdentifierRule(new SiretRule, '732 829 320 00074'))->toBe([]);
 });
 
 it('refuse un SIRET de longueur incorrecte', function (): void {
-    expect(validateClientIdentifierRule(new SiretRule(), '7328293200007'))->not->toBe([]);
+    expect(validateClientIdentifierRule(new SiretRule, '7328293200007'))->not->toBe([]);
 });
 
 it('refuse un SIRET dont la clé Luhn est invalide', function (): void {
-    expect(validateClientIdentifierRule(new SiretRule(), '73282932000075'))->not->toBe([]);
+    expect(validateClientIdentifierRule(new SiretRule, '73282932000075'))->not->toBe([]);
 });
 
 it('vérifie la cohérence du SIRET avec le SIREN de la société', function (): void {
@@ -45,21 +45,21 @@ it('vérifie la cohérence du SIRET avec le SIREN de la société', function ():
 });
 
 it('accepte un numéro de TVA français avec une clé correcte', function (): void {
-    expect(validateClientIdentifierRule(new VatNumberRule(), 'FR44 732 829 320'))->toBe([]);
+    expect(validateClientIdentifierRule(new VatNumberRule, 'FR44 732 829 320'))->toBe([]);
 });
 
 it('refuse un numéro de TVA français avec une clé incorrecte', function (): void {
-    expect(validateClientIdentifierRule(new VatNumberRule(), 'FR40 732 829 320'))->not->toBe([]);
+    expect(validateClientIdentifierRule(new VatNumberRule, 'FR40 732 829 320'))->not->toBe([]);
 });
 
 it('refuse un préfixe de TVA qui ne correspond pas à un pays pris en charge', function (): void {
-    expect(validateClientIdentifierRule(new VatNumberRule(), 'ZZ123456789'))->not->toBe([]);
+    expect(validateClientIdentifierRule(new VatNumberRule, 'ZZ123456789'))->not->toBe([]);
 });
 
 it('accepte la structure normalisée d’un numéro de TVA européen hors France', function (): void {
-    expect(validateClientIdentifierRule(new VatNumberRule(), 'DE123456789'))->toBe([]);
+    expect(validateClientIdentifierRule(new VatNumberRule, 'DE123456789'))->toBe([]);
 });
 
 it('refuse une valeur non textuelle pour les identifiants', function (): void {
-    expect(validateClientIdentifierRule(new SirenRule(), 732829320))->not->toBe([]);
+    expect(validateClientIdentifierRule(new SirenRule, 732829320))->not->toBe([]);
 });
