@@ -26,7 +26,7 @@ it('normalizes and validates all supported client identifier fields', function (
 it('validates the SIRET against the normalized SIREN', function (): void {
     expect(fn () => (new ClientIdentifierNormalizer)->normalizeAndValidate([
         'siren' => '732 829 320',
-        'siret' => '123 456 789 00012',
+        'siret' => '123 456 789 00015',
     ]))->toThrow(ValidationException::class);
 });
 
