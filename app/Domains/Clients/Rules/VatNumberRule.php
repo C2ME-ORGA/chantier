@@ -11,8 +11,8 @@ final class VatNumberRule implements ValidationRule
 {
     private const array COUNTRY_CODES = [
         'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'EL', 'ES',
-        'FI', 'FR', 'GB', 'GR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU',
-        'LV', 'MC', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'XI',
+        'FI', 'FR', 'GB', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU',
+        'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'XI',
     ];
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
