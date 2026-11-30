@@ -39,6 +39,11 @@ final readonly class InseeVerificationResult
 
     public function wasFound(): bool
     {
-        return $this->status !== InseeVerificationStatus::NOT_FOUND;
+        return $this->isVerified();
+    }
+
+    public function isUnavailable(): bool
+    {
+        return $this->status === InseeVerificationStatus::UNAVAILABLE;
     }
 }
