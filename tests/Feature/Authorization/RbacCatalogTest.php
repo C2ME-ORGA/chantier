@@ -5,10 +5,10 @@ use App\Domains\Identity\Catalog\RoleCatalog;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Filament\Panel;
+use Illuminate\Support\Facades\Cache;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
-use Illuminate\Support\Facades\Cache;
 
 beforeEach(function () {
     $this->seed(RbacCatalogSeeder::class);
@@ -175,7 +175,6 @@ test('la synchronisation remplace les permissions des rôles gérés sans touche
         ->and($roleExterne->fresh()->hasPermissionTo($permissionManuelle))->toBeTrue()
         ->and($utilisateur->fresh()->hasPermissionTo($permissionManuelle))->toBeTrue();
 });
-
 
 test('tous les rôles et permissions du référentiel utilisent exclusivement le guard web', function () {
     expect(Role::query()->pluck('guard_name')->unique()->all())->toBe(['web'])
