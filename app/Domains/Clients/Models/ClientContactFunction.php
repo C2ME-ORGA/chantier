@@ -11,9 +11,9 @@ final class ClientContactFunction extends Model
 {
     use HasFactory;
 
-    protected static function newFactory(): \\Database\\Factories\\ClientContactFunctionFactory
+    protected static function newFactory(): \Database\Factories\ClientContactFunctionFactory
     {
-        return \\Database\\Factories\\ClientContactFunctionFactory::new();
+        return \Database\Factories\ClientContactFunctionFactory::new();
     }
 
     protected $fillable = ['code', 'name', 'is_active'];
