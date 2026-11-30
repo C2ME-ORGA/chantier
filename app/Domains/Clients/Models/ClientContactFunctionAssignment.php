@@ -9,8 +9,11 @@ use Illuminate\Validation\ValidationException;
 final class ClientContactFunctionAssignment extends Pivot
 {
     public $incrementing = true;
+
     protected $table = 'client_contact_function_assignments';
+
     protected $fillable = ['client_contact_id', 'client_contact_function_id', 'is_primary'];
+
     protected function casts(): array { return ['is_primary' => 'boolean']; }
 
     protected static function booted(): void
@@ -30,5 +33,6 @@ final class ClientContactFunctionAssignment extends Pivot
     }
 
     public function contact(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContact', 'client_contact_id'); }
+
     public function contactFunction(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_id'); }
 }
