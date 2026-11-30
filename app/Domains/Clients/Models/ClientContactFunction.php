@@ -17,7 +17,10 @@ final class ClientContactFunction extends Model
     }
 
     protected $fillable = ['code', 'name', 'is_active'];
+
     protected function casts(): array { return ['is_active' => 'boolean']; }
+
     public function assignments(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment'); }
+
     public function contacts(): BelongsToMany { return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientContact', 'client_contact_function_assignments')->using('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment')->withPivot(['id', 'is_primary'])->withTimestamps(); }
 }
