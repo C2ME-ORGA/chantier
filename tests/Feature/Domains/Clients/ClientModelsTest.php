@@ -123,3 +123,17 @@ it('rend le seeder de démonstration répétable sans dupliquer les clients', fu
         'DEMO-CLIENT-003',
     ])->count())->toBe(3);
 });
+
+
+it('refuse le seeder de démonstration en production', function (): void {
+    $originalEnvironment = app()->environment();
+
+    app()->detectEnvironment(fn (): string => 'production');
+
+    try {
+        expect(fn () => app(ClientsDemoSeeder::class)->run())
+            ->toThrow(LogicException::class, 'ClientsDemoSeeder is disabled in production.');
+    } finally {
+        app()->detectEnvironment(fn (): string => $originalEnvironment);
+    }
+});
