@@ -3,8 +3,8 @@
 namespace Database\Factories;
 
 use App\Domains\Clients\Models\ClientContact;
-use App\Domains\Clients\Models\ClientContactFunctionAssignment;
 use App\Domains\Clients\Models\ClientContactFunction;
+use App\Domains\Clients\Models\ClientContactFunctionAssignment;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<ClientContactFunctionAssignment> */
