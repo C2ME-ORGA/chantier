@@ -3,6 +3,7 @@
 namespace App\Domains\Clients\Models;
 
 use App\Models\User;
+use Database\Factories\ClientNoteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,9 +12,9 @@ final class ClientNote extends Model
 {
     use HasFactory;
 
-    protected static function newFactory(): \Database\Factories\ClientNoteFactory
+    protected static function newFactory(): ClientNoteFactory
     {
-        return \Database\Factories\ClientNoteFactory::new();
+        return ClientNoteFactory::new();
     }
 
     protected $fillable = ['client_id', 'user_id', 'content', 'noted_at'];
