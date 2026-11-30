@@ -16,8 +16,12 @@ final class ClientEstablishment extends ArchivableModel
     }
 
     protected $fillable = ['client_id', 'name', 'siret', 'is_head_office'];
+
     protected function casts(): array { return ['is_head_office' => 'boolean', 'archived_at' => 'datetime']; }
+
     public function client(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\Client'); }
+
     public function contacts(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContact'); }
+
     public function addresses(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddress'); }
 }
