@@ -11,9 +11,9 @@ final class ClientNote extends Model
 {
     use HasFactory;
 
-    protected static function newFactory(): \\Database\\Factories\\ClientNoteFactory
+    protected static function newFactory(): \Database\Factories\ClientNoteFactory
     {
-        return \\Database\\Factories\\ClientNoteFactory::new();
+        return \Database\Factories\ClientNoteFactory::new();
     }
 
     protected $fillable = ['client_id', 'user_id', 'content', 'noted_at'];
