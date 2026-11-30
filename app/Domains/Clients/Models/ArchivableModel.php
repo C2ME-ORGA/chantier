@@ -4,10 +4,11 @@ namespace App\Domains\Clients\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use LogicException;
 
 /**
- * @property \Illuminate\Support\Carbon|null $archived_at
+ * @property Carbon|null $archived_at
  */
 abstract class ArchivableModel extends Model
 {
@@ -20,7 +21,7 @@ abstract class ArchivableModel extends Model
     }
 
     /**
-     * @param Builder<static> $query
+     * @param  Builder<static>  $query
      * @return Builder<static>
      */
     public function scopeWithArchived(Builder $query): Builder

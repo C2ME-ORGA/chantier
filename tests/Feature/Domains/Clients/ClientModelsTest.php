@@ -124,7 +124,6 @@ it('rend le seeder de démonstration répétable sans dupliquer les clients', fu
     ])->count())->toBe(3);
 });
 
-
 it('refuse le seeder de démonstration en production', function (): void {
     $originalEnvironment = app()->environment();
 
