@@ -17,7 +17,10 @@ final class ClientNote extends Model
     }
 
     protected $fillable = ['client_id', 'user_id', 'content', 'noted_at'];
+
     protected function casts(): array { return ['noted_at' => 'datetime']; }
+
     public function client(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\Client'); }
+
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
 }
