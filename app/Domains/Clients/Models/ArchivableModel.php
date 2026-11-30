@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Domains\Clients\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use LogicException;
+
+abstract class ArchivableModel extends Model
+{
+    protected static function booted(): void
+    {
+        static::addGlobalScope('active', fn (Builder $query) => $query->whereNull($query->getModel()->qualifyColumn('archived_at')));
+        static::deleting(function (Model $model): void {
+            throw new LogicException(sprintf('Physical deletion is disabled for %s; archive the record instead.', $model::class));
+        });
+    }
+
+    public function scopeWithArchived(Builder $query): Builder
+    {
+        return $query->withoutGlobalScope('active');
+    }
+
+    public function scopeOnlyArchived(Builder $query): Builder
+    {
+        return $query->withoutGlobalScope('active')->whereNotNull($query->getModel()->qualifyColumn('archived_at'));
+    }
+
+    public function archive(): bool
+    {
+        if ($this->archived_at !== null) {
+            return false;
+        }
+
+        $this->forceFill(['archived_at' => now()]);
+
+        return $this->save();
+    }
+
+    public function restoreArchived(): bool
+    {
+        if ($this->archived_at === null) {
+            return false;
+        }
+
+        $this->forceFill(['archived_at' => null]);
+
+        return $this->save();
+    }
+
+    public function initializeArchivableModel(): void
+    {
+        $this->mergeCasts(['archived_at' => 'datetime']);
+    }
+}
