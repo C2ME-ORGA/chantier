@@ -16,6 +16,7 @@ final class ClientContactMethod extends ArchivableModel
     }
 
     protected $fillable = ['client_contact_id', 'channel', 'type', 'value', 'is_primary'];
+
     protected function casts(): array { return ['is_primary' => 'boolean', 'archived_at' => 'datetime']; }
 
     protected static function booted(): void
