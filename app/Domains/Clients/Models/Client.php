@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use Database\Factories\ClientFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -10,9 +11,9 @@ final class Client extends ArchivableModel
 {
     use HasFactory;
 
-    protected static function newFactory(): \Database\Factories\ClientFactory
+    protected static function newFactory(): ClientFactory
     {
-        return \Database\Factories\ClientFactory::new();
+        return ClientFactory::new();
     }
 
     protected $fillable = ['reference', 'type'];
