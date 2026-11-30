@@ -4,6 +4,10 @@ use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactMethod;
+use App\Domains\Clients\Models\ClientContactFunction;
+use App\Domains\Clients\Models\ClientContactFunctionAssignment;
+use App\Domains\Clients\Models\ClientAddressType;
+use App\Domains\Clients\Models\ClientAddressTypeAssignment;
 use App\Domains\Clients\Models\ClientEstablishment;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -57,3 +61,52 @@ it('refuse deux moyens principaux de même canal et type pour un contact', funct
     ClientContactMethod::factory()->for($contact, 'contact')->create(['channel' => 'email', 'type' => 'professional', 'is_primary' => true]);
     ClientContactMethod::factory()->for($contact, 'contact')->create(['channel' => 'email', 'type' => 'professional', 'is_primary' => true]);
 })->throws(ValidationException::class);
+
+
+it('autorise une adresse principale distincte pour le client et chacun de ses établissements', function (): void {
+    $client = Client::factory()->create();
+    $establishment = ClientEstablishment::factory()->for($client)->create();
+    $type = ClientAddressType::factory()->create();
+
+    $clientAddress = ClientAddress::factory()->create(['client_id' => $client->id]);
+    $establishmentAddress = ClientAddress::factory()->forEstablishment($establishment->id)->create();
+
+    ClientAddressTypeAssignment::create([
+        'client_address_id' => $clientAddress->id,
+        'client_address_type_id' => $type->id,
+        'is_primary' => true,
+    ]);
+
+    ClientAddressTypeAssignment::create([
+        'client_address_id' => $establishmentAddress->id,
+        'client_address_type_id' => $type->id,
+        'is_primary' => true,
+    ]);
+
+    expect($clientAddress->fresh()->typeAssignments)->toHaveCount(1)
+        ->and($establishmentAddress->fresh()->typeAssignments)->toHaveCount(1);
+});
+
+it('autorise une fonction principale identique sur deux établissements distincts', function (): void {
+    $client = Client::factory()->create();
+    $firstEstablishment = ClientEstablishment::factory()->for($client)->create();
+    $secondEstablishment = ClientEstablishment::factory()->for($client)->create();
+    $function = ClientContactFunction::factory()->create();
+    $firstContact = ClientContact::factory()->forEstablishment($firstEstablishment->id)->create();
+    $secondContact = ClientContact::factory()->forEstablishment($secondEstablishment->id)->create();
+
+    ClientContactFunctionAssignment::create([
+        'client_contact_id' => $firstContact->id,
+        'client_contact_function_id' => $function->id,
+        'is_primary' => true,
+    ]);
+
+    ClientContactFunctionAssignment::create([
+        'client_contact_id' => $secondContact->id,
+        'client_contact_function_id' => $function->id,
+        'is_primary' => true,
+    ]);
+
+    expect($firstContact->fresh()->functionAssignments)->toHaveCount(1)
+        ->and($secondContact->fresh()->functionAssignments)->toHaveCount(1);
+});
