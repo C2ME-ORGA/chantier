@@ -115,6 +115,25 @@ it('autorise une fonction principale identique sur deux établissements distinct
         ->and($secondContact->fresh()->functionAssignments)->toHaveCount(1);
 });
 
+it('refuse deux contacts privilégiés pour la même fonction et le même établissement', function (): void {
+    $establishment = ClientEstablishment::factory()->create();
+    $function = ClientContactFunction::factory()->create();
+    $firstContact = ClientContact::factory()->forEstablishment($establishment->id)->create();
+    $secondContact = ClientContact::factory()->forEstablishment($establishment->id)->create();
+
+    ClientContactFunctionAssignment::create([
+        'client_contact_id' => $firstContact->id,
+        'client_contact_function_id' => $function->id,
+        'is_primary' => true,
+    ]);
+
+    ClientContactFunctionAssignment::create([
+        'client_contact_id' => $secondContact->id,
+        'client_contact_function_id' => $function->id,
+        'is_primary' => true,
+    ]);
+})->throws(ValidationException::class, 'Un seul contact privilégié est autorisé par fonction et par établissement.');
+
 it('rend le seeder de démonstration répétable sans dupliquer les clients', function (): void {
     $seeder = app(ClientsDemoSeeder::class);
 
