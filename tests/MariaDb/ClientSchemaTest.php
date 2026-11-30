@@ -4,7 +4,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 test('le schema client est présent sur MariaDB 10.11', function (): void {
-    expect(DB::connection()->getDriverName())->toBe('mysql');
+    expect(DB::connection()->getDriverName())->toBeIn(['mysql', 'mariadb']);
 
     foreach ([
         'clients',
