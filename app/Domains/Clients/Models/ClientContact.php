@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Domains\Clients\Models;
+
+use Database\Factories\ClientContactFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
+
+final class ClientContact extends ArchivableModel
+{
+    /** @use HasFactory<ClientContactFactory> */
+    use HasFactory;
+
+    protected static function newFactory(): ClientContactFactory
+    {
+        return ClientContactFactory::new();
+    }
+
+    protected $fillable = ['client_id', 'client_establishment_id', 'title', 'first_name', 'last_name', 'job_title', 'is_primary'];
+
+    protected function casts(): array
+    {
+        return ['is_primary' => 'boolean', 'archived_at' => 'datetime'];
+    }
+
+    protected static function booted(): void
+    {
+        parent::booted();
+        self::saving(function (self $contact): void {
+            if (($contact->client_id === null) === ($contact->client_establishment_id === null)) {
+                throw ValidationException::withMessages(['client_id' => 'Un contact doit être rattaché soit au client, soit à un établissement.']);
+            }
+
+            if (! $contact->is_primary) {
+                return;
+            }
+
+            $clientId = $contact->client_id;
+
+            if ($clientId === null) {
+                $establishment = ClientEstablishment::withArchived()->find($contact->client_establishment_id);
+
+                if ($establishment === null) {
+                    throw ValidationException::withMessages([
+                        'client_establishment_id' => 'L’établissement de rattachement du contact est introuvable.',
+                    ]);
+                }
+
+                $clientId = $establishment->client_id;
+            }
+
+            $query = self::query()
+                ->where('is_primary', true)
+                ->when($contact->exists, fn ($query) => $query->whereKeyNot($contact->getKey()));
+
+            $query->where(function ($q) use ($clientId): void {
+                $q->where('client_id', $clientId)
+                    ->orWhereIn('client_establishment_id', ClientEstablishment::withArchived()
+                        ->where('client_id', $clientId)
+                        ->select('id'));
+            });
+
+            if ($query->exists()) {
+                throw ValidationException::withMessages(['is_primary' => 'Un seul contact principal est autorisé par client.']);
+            }
+        });
+    }
+
+    /** @return BelongsTo<Client, $this> */
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo('App\Domains\Clients\Models\Client');
+    }
+
+    /** @return BelongsTo<ClientEstablishment, $this> */
+    public function establishment(): BelongsTo
+    {
+        return $this->belongsTo('App\Domains\Clients\Models\ClientEstablishment', 'client_establishment_id');
+    }
+
+    /** @return HasMany<ClientContactMethod, $this> */
+    public function methods(): HasMany
+    {
+        return $this->hasMany('App\Domains\Clients\Models\ClientContactMethod');
+    }
+
+    /** @return HasMany<ClientContactFunctionAssignment, $this> */
+    public function functionAssignments(): HasMany
+    {
+        return $this->hasMany('App\Domains\Clients\Models\ClientContactFunctionAssignment');
+    }
+
+    /** @return BelongsToMany<ClientContactFunction, $this, ClientContactFunctionAssignment, 'pivot'> */
+    public function functions(): BelongsToMany
+    {
+        return $this->belongsToMany('App\Domains\Clients\Models\ClientContactFunction', 'client_contact_function_assignments')->using('App\Domains\Clients\Models\ClientContactFunctionAssignment')->withPivot(['id', 'is_primary'])->withTimestamps();
+    }
+}
