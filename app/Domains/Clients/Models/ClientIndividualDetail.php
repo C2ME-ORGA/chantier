@@ -16,5 +16,6 @@ final class ClientIndividualDetail extends Model
     }
 
     protected $fillable = ['client_id', 'title', 'first_name', 'last_name'];
+
     public function client(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\Client'); }
 }
