@@ -14,6 +14,6 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(RbacCatalogSeeder::class);
+        $this->call([\n            RbacCatalogSeeder::class,\n            ClientsDemoSeeder::class,\n        ]);
     }
 }
