@@ -17,7 +17,7 @@ final class ClientContactMethod extends ArchivableModel
     {
         parent::booted();
         static::saving(function (self $method): void {
-            if ($method->is_primary && self::query()->where('client_contact_id', $method->client_contact_id)->where('channel', $method->channel)->where('type', $method->type)->where('is_primary', true)->whereKeyNot($method->getKey())->exists()) {
+            if ($method->is_primary && self::query()->where('client_contact_id', $method->client_contact_id)->where('channel', $method->channel)->where('type', $method->type)->where('is_primary', true)->when($method->exists, fn ($query) => $query->whereKeyNot($method->getKey()))->exists()) {
                 throw ValidationException::withMessages(['is_primary' => 'Un seul moyen principal est autorisé par contact, canal et type.']);
             }
         });
