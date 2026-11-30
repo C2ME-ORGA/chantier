@@ -21,13 +21,19 @@ final class ClientContactFunctionAssignment extends Pivot
         static::saving(function (self $assignment): void {
             if (! $assignment->is_primary) { return; }
             $contact = ClientContact::withArchived()->find($assignment->client_contact_id);
-            $clientId = $contact?->client_id ?? ($contact?->client_establishment_id ? ClientEstablishment::withArchived()->whereKey($contact->client_establishment_id)->value('client_id') : null);
-            $query = self::query()->where('client_contact_function_id', $assignment->client_contact_function_id)->where('is_primary', true)->when($assignment->exists, fn ($query) => $query->whereKeyNot($assignment->getKey()));
-            if ($clientId !== null) {
-                $query->whereHas('contact', function ($q) use ($clientId): void {
-                    $q->where('client_id', $clientId)->orWhereIn('client_establishment_id', ClientEstablishment::withArchived()->where('client_id', $clientId)->select('id'));
-                });
-            }
+            $query = self::query()
+                ->where('client_contact_function_id', $assignment->client_contact_function_id)
+                ->where('is_primary', true)
+                ->when($assignment->exists, fn ($query) => $query->whereKeyNot($assignment->getKey()));
+
+            $query->whereHas('contact', function ($q) use ($contact): void {
+                if ($contact?->client_id !== null) {
+                    $q->where('client_id', $contact->client_id);
+                } else {
+                    $q->where('client_establishment_id', $contact?->client_establishment_id);
+                }
+            });
+
             if ($query->exists()) { throw ValidationException::withMessages(['is_primary' => 'Une seule attribution principale est autorisée par fonction et client.']); }
         });
     }
