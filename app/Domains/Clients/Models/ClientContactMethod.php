@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ClientContactMethod extends ArchivableModel
 {
+    /** @use HasFactory<ClientContactMethodFactory> */
     use HasFactory;
 
     protected static function newFactory(): ClientContactMethodFactory
@@ -33,6 +34,7 @@ final class ClientContactMethod extends ArchivableModel
         });
     }
 
+    /** @return BelongsTo<ClientContact, $this> */
     public function contact(): BelongsTo
     {
         return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContact', 'client_contact_id');
