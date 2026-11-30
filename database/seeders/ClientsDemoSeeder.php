@@ -7,7 +7,6 @@ use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientAddressType;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactFunction;
-use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Models\User;
 use Illuminate\Database\Seeder;
