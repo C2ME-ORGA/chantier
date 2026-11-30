@@ -1,13 +1,13 @@
 <?php
 
-namespace App\\Domains\\Clients\\Models;
+namespace App\Domains\Clients\Models;
 
-use Database\\Factories\\ClientContactFactory;
-use Illuminate\\Database\\Eloquent\\Factories\\HasFactory;
-use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
-use Illuminate\\Database\\Eloquent\\Relations\\BelongsToMany;
-use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
-use Illuminate\\Validation\\ValidationException;
+use Database\Factories\ClientContactFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 final class ClientContact extends ArchivableModel
 {
@@ -72,30 +72,30 @@ final class ClientContact extends ArchivableModel
     /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
-        return $this->belongsTo('App\\Domains\\Clients\\Models\\Client');
+        return $this->belongsTo('App\Domains\Clients\Models\Client');
     }
 
     /** @return BelongsTo<ClientEstablishment, $this> */
     public function establishment(): BelongsTo
     {
-        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientEstablishment', 'client_establishment_id');
+        return $this->belongsTo('App\Domains\Clients\Models\ClientEstablishment', 'client_establishment_id');
     }
 
     /** @return HasMany<ClientContactMethod, $this> */
     public function methods(): HasMany
     {
-        return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactMethod');
+        return $this->hasMany('App\Domains\Clients\Models\ClientContactMethod');
     }
 
     /** @return HasMany<ClientContactFunctionAssignment, $this> */
     public function functionAssignments(): HasMany
     {
-        return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment');
+        return $this->hasMany('App\Domains\Clients\Models\ClientContactFunctionAssignment');
     }
 
     /** @return BelongsToMany<ClientContactFunction, $this, ClientContactFunctionAssignment, 'pivot'> */
     public function functions(): BelongsToMany
     {
-        return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_assignments')->using('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment')->withPivot(['id', 'is_primary'])->withTimestamps();
+        return $this->belongsToMany('App\Domains\Clients\Models\ClientContactFunction', 'client_contact_function_assignments')->using('App\Domains\Clients\Models\ClientContactFunctionAssignment')->withPivot(['id', 'is_primary'])->withTimestamps();
     }
 }
