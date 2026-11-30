@@ -25,7 +25,7 @@ final class ClientContact extends ArchivableModel
             }
             if ($contact->is_primary) {
                 $clientId = $contact->client_id ?? ClientEstablishment::query()->whereKey($contact->client_establishment_id)->value('client_id');
-                $query = self::query()->where('is_primary', true)->whereKeyNot($contact->getKey());
+                $query = self::query()->where('is_primary', true)->when($contact->exists, fn ($query) => $query->whereKeyNot($contact->getKey()));
                 $query->where(function ($q) use ($clientId): void {
                     $q->where('client_id', $clientId)->orWhereIn('client_establishment_id', ClientEstablishment::query()->where('client_id', $clientId)->select('id'));
                 });
