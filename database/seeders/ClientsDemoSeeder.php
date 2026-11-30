@@ -6,6 +6,7 @@ use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientAddressType;
 use App\Domains\Clients\Models\ClientContact;
+use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientContactFunction;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Models\User;
@@ -28,7 +29,7 @@ class ClientsDemoSeeder extends Seeder
 
         $contact = ClientContact::withArchived()->firstOrCreate(['client_establishment_id' => $establishment->id, 'last_name' => 'Martin'], ['first_name' => 'Camille', 'job_title' => 'Direction', 'is_primary' => true]);
         $contact->restoreArchived();
-        $contact->methods()->withArchived()->firstOrCreate(['channel' => 'email', 'type' => 'professional'], ['value' => 'camille.martin@example.test', 'is_primary' => true]);
+        ClientContactMethod::withArchived()->firstOrCreate(['client_contact_id' => $contact->id, 'channel' => 'email', 'type' => 'professional'], ['value' => 'camille.martin@example.test', 'is_primary' => true]);
 
         $function = ClientContactFunction::firstOrCreate(['code' => 'DEMO_DECISION'], ['name' => 'Décideur', 'is_active' => true]);
         $contact->functionAssignments()->firstOrCreate(['client_contact_function_id' => $function->id], ['is_primary' => true]);
@@ -42,7 +43,7 @@ class ClientsDemoSeeder extends Seeder
         $individual = Client::withArchived()->firstOrCreate(['reference' => 'DEMO-CLIENT-002'], ['type' => 'individual']);
         $individual->restoreArchived();
         $individual->individualDetails()->firstOrCreate([], ['title' => 'Mme', 'first_name' => 'Alex', 'last_name' => 'Exemple']);
-        $individual->contacts()->withArchived()->firstOrCreate(['last_name' => 'Exemple'], ['first_name' => 'Alex', 'is_primary' => true]);
+        ClientContact::withArchived()->firstOrCreate(['client_id' => $individual->id, 'last_name' => 'Exemple'], ['first_name' => 'Alex', 'is_primary' => true]);
         $individual->notes()->firstOrCreate(['content' => 'Fiche de démonstration — données fictives uniquement.'], ['user_id' => User::query()->value('id'), 'noted_at' => now()]);
 
         $archived = Client::withArchived()->firstOrCreate(['reference' => 'DEMO-CLIENT-003'], ['type' => 'company']);
