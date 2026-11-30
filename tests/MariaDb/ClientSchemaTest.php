@@ -47,7 +47,6 @@ test('les clés étrangères client et établissement sont présentes sur MariaD
         ->toContain('client_id', 'client_establishment_id');
 });
 
-
 test('les identifiants techniques utilisent BIGINT UNSIGNED sur MariaDB', function (): void {
     $columns = DB::select(
         "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, COLUMN_TYPE
