@@ -10,9 +10,9 @@ final class ClientContactMethod extends ArchivableModel
 {
     use HasFactory;
 
-    protected static function newFactory(): \\Database\\Factories\\ClientContactMethodFactory
+    protected static function newFactory(): \Database\Factories\ClientContactMethodFactory
     {
-        return \\Database\\Factories\\ClientContactMethodFactory::new();
+        return \Database\Factories\ClientContactMethodFactory::new();
     }
 
     protected $fillable = ['client_contact_id', 'channel', 'type', 'value', 'is_primary'];
