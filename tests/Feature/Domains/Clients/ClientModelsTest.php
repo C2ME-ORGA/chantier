@@ -54,6 +54,6 @@ it('refuse deux contacts principaux pour un même client', function (): void {
 
 it('refuse deux moyens principaux de même canal et type pour un contact', function (): void {
     $contact = ClientContact::factory()->create();
-    ClientContactMethod::factory()->for($contact)->create(['channel' => 'email', 'type' => 'professional', 'is_primary' => true]);
-    ClientContactMethod::factory()->for($contact)->create(['channel' => 'email', 'type' => 'professional', 'is_primary' => true]);
+    ClientContactMethod::factory()->for($contact, 'contact')->create(['channel' => 'email', 'type' => 'professional', 'is_primary' => true]);
+    ClientContactMethod::factory()->for($contact, 'contact')->create(['channel' => 'email', 'type' => 'professional', 'is_primary' => true]);
 })->throws(ValidationException::class);
