@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use Database\Factories\ClientEstablishmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,9 +11,9 @@ final class ClientEstablishment extends ArchivableModel
 {
     use HasFactory;
 
-    protected static function newFactory(): \Database\Factories\ClientEstablishmentFactory
+    protected static function newFactory(): ClientEstablishmentFactory
     {
-        return \Database\Factories\ClientEstablishmentFactory::new();
+        return ClientEstablishmentFactory::new();
     }
 
     protected $fillable = ['client_id', 'name', 'siret', 'is_head_office'];
