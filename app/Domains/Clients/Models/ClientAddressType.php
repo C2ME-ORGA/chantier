@@ -10,9 +10,9 @@ final class ClientAddressType extends ArchivableModel
 {
     use HasFactory;
 
-    protected static function newFactory(): \\Database\\Factories\\ClientAddressTypeFactory
+    protected static function newFactory(): \Database\Factories\ClientAddressTypeFactory
     {
-        return \\Database\\Factories\\ClientAddressTypeFactory::new();
+        return \Database\Factories\ClientAddressTypeFactory::new();
     }
 
     protected $fillable = ['code', 'name', 'is_system', 'is_active'];
