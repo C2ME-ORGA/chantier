@@ -55,7 +55,10 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['client_address_id', 'client_address_type_id'], 'client_address_type_assignment_unique');
-            $table->index(['client_address_type_id', 'is_primary']);
+            $table->index(
+                ['client_address_type_id', 'is_primary'],
+                'cata_type_primary_idx'
+            );
         });
     }
 
