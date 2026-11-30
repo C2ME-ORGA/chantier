@@ -19,7 +19,7 @@ final class ClientContactFunctionAssignment extends Pivot
             if (! $assignment->is_primary) { return; }
             $contact = ClientContact::withArchived()->find($assignment->client_contact_id);
             $clientId = $contact?->client_id ?? ($contact?->client_establishment_id ? ClientEstablishment::withArchived()->whereKey($contact->client_establishment_id)->value('client_id') : null);
-            $query = self::query()->where('client_contact_function_id', $assignment->client_contact_function_id)->where('is_primary', true)->whereKeyNot($assignment->getKey());
+            $query = self::query()->where('client_contact_function_id', $assignment->client_contact_function_id)->where('is_primary', true)->when($assignment->exists, fn ($query) => $query->whereKeyNot($assignment->getKey()));
             if ($clientId !== null) {
                 $query->whereHas('contact', function ($q) use ($clientId): void {
                     $q->where('client_id', $clientId)->orWhereIn('client_establishment_id', ClientEstablishment::withArchived()->where('client_id', $clientId)->select('id'));
