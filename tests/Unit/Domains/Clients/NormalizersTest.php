@@ -50,6 +50,11 @@ it('normalise un téléphone international en conservant son indicatif', functio
         ->toBe('+442079460958');
 });
 
+it('conserve les parenthèses de présentation des indicatifs régionaux internationaux', function (): void {
+    expect(new PhoneNormalizer()->normalize('+1 (202) 555-0123'))
+        ->toBe('+12025550123');
+});
+
 it('convertit le préfixe international 00 en signe plus', function (): void {
     expect(new PhoneNormalizer()->normalize('0033 2 51 00 12 34'))
         ->toBe('+33251001234');
