@@ -58,7 +58,7 @@ final class ClientContact extends ArchivableModel
 
             $query->where(function ($q) use ($clientId): void {
                 $q->where('client_id', $clientId)
-                    ->orWhereIn('client_establishment_id', ClientEstablishment::query()
+                    ->orWhereIn('client_establishment_id', ClientEstablishment::withArchived()
                         ->where('client_id', $clientId)
                         ->select('id'));
             });
