@@ -46,3 +46,21 @@ test('les clés étrangères client et établissement sont présentes sur MariaD
         ->and(collect($addressForeignKeys)->pluck('COLUMN_NAME')->all())
         ->toContain('client_id', 'client_establishment_id');
 });
+
+
+test('les identifiants techniques utilisent BIGINT UNSIGNED sur MariaDB', function (): void {
+    $columns = DB::select(
+        "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, COLUMN_TYPE
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND ((TABLE_NAME = 'clients' AND COLUMN_NAME = 'id')
+             OR (TABLE_NAME = 'client_company_details' AND COLUMN_NAME = 'client_id'))"
+    );
+
+    expect($columns)->toHaveCount(2);
+
+    foreach ($columns as $column) {
+        expect($column->DATA_TYPE)->toBe('bigint')
+            ->and($column->COLUMN_TYPE)->toContain('unsigned');
+    }
+});
