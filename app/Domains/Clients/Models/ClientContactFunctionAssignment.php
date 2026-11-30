@@ -40,7 +40,7 @@ final class ClientContactFunctionAssignment extends Pivot
             });
 
             if ($query->exists()) {
-                throw ValidationException::withMessages(['is_primary' => 'Une seule attribution principale est autorisée par fonction et client.']);
+                throw ValidationException::withMessages(['is_primary' => 'Un seul contact privilégié est autorisé par fonction et par établissement.']);
             }
         });
     }
