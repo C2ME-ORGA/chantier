@@ -135,6 +135,18 @@ test('refuse d attribuer un rôle provenant d un guard incompatible', function (
     expect(fn () => $user->assignRole($role))->toThrow(GuardDoesNotMatch::class);
 });
 
+test('refuse d attribuer une permission provenant d un guard incompatible', function () {
+    $permission = Permission::create([
+        'name' => 'api.resource.access',
+        'guard_name' => 'api',
+    ]);
+
+    $user = User::factory()->create();
+
+    expect(fn () => $user->givePermissionTo($permission))
+        ->toThrow(GuardDoesNotMatch::class);
+});
+
 test('supprime les relations lorsqu un rôle est supprimé', function () {
     $permission = Permission::create(['name' => 'chantiers.consulter']);
     $role = Role::create(['name' => 'conducteur']);

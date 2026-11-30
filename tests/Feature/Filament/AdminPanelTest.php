@@ -214,6 +214,15 @@ test('denies access to a user without the panel permission', function () {
     expect($user->canAccessPanel(Filament::getPanel('admin')))->toBeFalse();
 });
 
+test('refuse l’accès direct au panel à un salarié authentifié sans permission panel', function () {
+    $user = User::factory()->create();
+    $user->assignRole('SAL');
+
+    $this->actingAs($user)
+        ->get('/admin')
+        ->assertForbidden();
+});
+
 test('allows a user with panel permission and an enrolled MFA secret', function () {
     $user = User::factory()->create();
     $user->assignRole('ADM');
