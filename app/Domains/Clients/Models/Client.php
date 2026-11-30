@@ -10,16 +10,21 @@ final class Client extends ArchivableModel
 {
     use HasFactory;
 
+    protected static function newFactory(): \\Database\\Factories\\ClientFactory
+    {
+        return \\Database\\Factories\\ClientFactory::new();
+    }
+
     protected $fillable = ['reference', 'type'];
 
-    public function companyDetails(): HasOne { return $this->hasOne(ClientCompanyDetail::class); }
-    public function individualDetails(): HasOne { return $this->hasOne(ClientIndividualDetail::class); }
-    public function establishments(): HasMany { return $this->hasMany(ClientEstablishment::class); }
-    public function contacts(): HasMany { return $this->hasMany(ClientContact::class)->whereNull('client_establishment_id'); }
-    public function allContacts(): HasMany { return $this->hasMany(ClientContact::class); }
-    public function addresses(): HasMany { return $this->hasMany(ClientAddress::class)->whereNull('client_establishment_id'); }
-    public function allAddresses(): HasMany { return $this->hasMany(ClientAddress::class); }
-    public function notes(): HasMany { return $this->hasMany(ClientNote::class); }
+    public function companyDetails(): HasOne { return $this->hasOne('App\\Domains\\Clients\\Models\\ClientCompanyDetail'); }
+    public function individualDetails(): HasOne { return $this->hasOne('App\\Domains\\Clients\\Models\\ClientIndividualDetail'); }
+    public function establishments(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientEstablishment'); }
+    public function contacts(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContact')->whereNull('client_establishment_id'); }
+    public function allContacts(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContact'); }
+    public function addresses(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddress')->whereNull('client_establishment_id'); }
+    public function allAddresses(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddress'); }
+    public function notes(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientNote'); }
 
     protected function casts(): array { return ['archived_at' => 'datetime']; }
 }
