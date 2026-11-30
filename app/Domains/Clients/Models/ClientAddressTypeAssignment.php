@@ -9,8 +9,11 @@ use Illuminate\Validation\ValidationException;
 final class ClientAddressTypeAssignment extends Pivot
 {
     public $incrementing = true;
+
     protected $table = 'client_address_type_assignments';
+
     protected $fillable = ['client_address_id', 'client_address_type_id', 'is_primary'];
+
     protected function casts(): array { return ['is_primary' => 'boolean']; }
 
     protected static function booted(): void
@@ -31,5 +34,6 @@ final class ClientAddressTypeAssignment extends Pivot
     }
 
     public function address(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddress', 'client_address_id'); }
+
     public function addressType(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddressType', 'client_address_type_id'); }
 }
