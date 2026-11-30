@@ -11,8 +11,13 @@ final class ClientNote extends Model
 {
     use HasFactory;
 
+    protected static function newFactory(): \\Database\\Factories\\ClientNoteFactory
+    {
+        return \\Database\\Factories\\ClientNoteFactory::new();
+    }
+
     protected $fillable = ['client_id', 'user_id', 'content', 'noted_at'];
     protected function casts(): array { return ['noted_at' => 'datetime']; }
-    public function client(): BelongsTo { return $this->belongsTo(Client::class); }
+    public function client(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\Client'); }
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
 }
