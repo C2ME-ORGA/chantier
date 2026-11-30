@@ -18,6 +18,7 @@ final class ClientAddress extends ArchivableModel
     }
 
     protected $fillable = ['client_id', 'client_establishment_id', 'label', 'line_1', 'line_2', 'line_3', 'postal_code', 'city', 'region', 'country_code', 'country'];
+
     protected function casts(): array { return ['archived_at' => 'datetime']; }
 
     protected static function booted(): void
@@ -31,7 +32,10 @@ final class ClientAddress extends ArchivableModel
     }
 
     public function client(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\Client'); }
+
     public function establishment(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientEstablishment', 'client_establishment_id'); }
+
     public function typeAssignments(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment'); }
+
     public function types(): BelongsToMany { return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientAddressType', 'client_address_type_assignments')->using('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment')->withPivot(['id', 'is_primary'])->withTimestamps(); }
 }
