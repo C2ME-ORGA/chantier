@@ -1,17 +1,17 @@
 <?php
 
-namespace App\\Domains\\Clients\\Services;
+namespace App\Domains\Clients\Services;
 
-use App\\Domains\\Clients\\Normalizers\\EmailNormalizer;
-use App\\Domains\\Clients\\Normalizers\\PhoneNormalizer;
-use App\\Domains\\Clients\\Normalizers\\SirenNormalizer;
-use App\\Domains\\Clients\\Normalizers\\SiretNormalizer;
-use App\\Domains\\Clients\\Normalizers\\VatNumberNormalizer;
-use App\\Domains\\Clients\\Rules\\SirenRule;
-use App\\Domains\\Clients\\Rules\\SiretRule;
-use App\\Domains\\Clients\\Rules\\VatNumberRule;
-use Illuminate\\Support\\Facades\\Validator;
-use Illuminate\\Validation\\ValidationException;
+use App\Domains\Clients\Normalizers\EmailNormalizer;
+use App\Domains\Clients\Normalizers\PhoneNormalizer;
+use App\Domains\Clients\Normalizers\SirenNormalizer;
+use App\Domains\Clients\Normalizers\SiretNormalizer;
+use App\Domains\Clients\Normalizers\VatNumberNormalizer;
+use App\Domains\Clients\Rules\SirenRule;
+use App\Domains\Clients\Rules\SiretRule;
+use App\Domains\Clients\Rules\VatNumberRule;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 final class ClientIdentifierNormalizer
@@ -31,15 +31,7 @@ final class ClientIdentifierNormalizer
     {
         $normalized = $attributes;
 
-        $normalizers = [
-            'siren' => SirenNormalizer::class,
-            'siret' => SiretNormalizer::class,
-            'vat_number' => VatNumberNormalizer::class,
-            'email' => EmailNormalizer::class,
-            'phone' => PhoneNormalizer::class,
-        ];
-
-        foreach ($normalizers as $field => $normalizerClass) {
+        foreach (['siren', 'siret', 'vat_number', 'email', 'phone'] as $field) {
             if (! array_key_exists($field, $normalized)) {
                 continue;
             }
@@ -59,7 +51,13 @@ final class ClientIdentifierNormalizer
             }
 
             try {
-                $normalized[$field] = (new $normalizerClass)->normalize($value);
+                $normalized[$field] = match ($field) {
+                    'siren' => (new SirenNormalizer)->normalize($value),
+                    'siret' => (new SiretNormalizer)->normalize($value),
+                    'vat_number' => (new VatNumberNormalizer)->normalize($value),
+                    'email' => (new EmailNormalizer)->normalize($value),
+                    'phone' => (new PhoneNormalizer)->normalize($value),
+                };
             } catch (InvalidArgumentException $exception) {
                 throw ValidationException::withMessages([
                     $field => $exception->getMessage(),
