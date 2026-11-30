@@ -21,14 +21,19 @@ final class ClientAddressTypeAssignment extends Pivot
         static::saving(function (self $assignment): void {
             if (! $assignment->is_primary) { return; }
             $address = ClientAddress::withArchived()->find($assignment->client_address_id);
-            $owner = $address?->client_id ? 'client:'.$address->client_id : 'establishment:'.$address?->client_establishment_id;
-            $query = self::query()->where('client_address_type_id', $assignment->client_address_type_id)->where('is_primary', true)->when($assignment->exists, fn ($query) => $query->whereKeyNot($assignment->getKey()));
-            if (str_starts_with((string) $owner, 'client:')) {
-                $clientId = (int) substr($owner, 7);
-                $query->whereHas('address', fn ($q) => $q->where('client_id', $clientId)->orWhereIn('client_establishment_id', ClientEstablishment::withArchived()->where('client_id', $clientId)->select('id')));
-            } else {
-                $query->whereHas('address', fn ($q) => $q->where('client_establishment_id', $address?->client_establishment_id));
-            }
+            $query = self::query()
+                ->where('client_address_type_id', $assignment->client_address_type_id)
+                ->where('is_primary', true)
+                ->when($assignment->exists, fn ($query) => $query->whereKeyNot($assignment->getKey()));
+
+            $query->whereHas('address', function ($q) use ($address): void {
+                if ($address?->client_id !== null) {
+                    $q->where('client_id', $address->client_id);
+                } else {
+                    $q->where('client_establishment_id', $address?->client_establishment_id);
+                }
+            });
+
             if ($query->exists()) { throw ValidationException::withMessages(['is_primary' => 'Une seule adresse principale est autorisée par type et propriétaire.']); }
         });
     }
