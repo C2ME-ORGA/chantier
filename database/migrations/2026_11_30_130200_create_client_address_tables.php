@@ -45,8 +45,12 @@ return new class extends Migration
 
         Schema::create('client_address_type_assignments', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('client_address_id')->constrained('client_addresses')->cascadeOnDelete();
-            $table->foreignId('client_address_type_id')->constrained('client_address_types')->restrictOnDelete();
+            $table->foreignId('client_address_id')
+                ->constrained('client_addresses', indexName: 'cata_address_fk')
+                ->cascadeOnDelete();
+            $table->foreignId('client_address_type_id')
+                ->constrained('client_address_types', indexName: 'cata_type_fk')
+                ->restrictOnDelete();
             $table->boolean('is_primary')->default(false);
             $table->timestamps();
 
