@@ -32,6 +32,10 @@ it('refuse un contact sans rattachement exclusif', function (): void {
     ClientContact::factory()->create(['client_id' => null, 'client_establishment_id' => null]);
 })->throws(ValidationException::class);
 
+it('refuse un contact principal dont l’établissement est introuvable', function (): void {
+    ClientContact::factory()->forEstablishment(999999)->create(['is_primary' => true]);
+})->throws(ValidationException::class, 'L’établissement de rattachement du contact est introuvable.');
+
 it('refuse une adresse rattachée simultanément au client et à un établissement', function (): void {
     $establishment = ClientEstablishment::factory()->create();
     ClientAddress::factory()->create(['client_id' => $establishment->client_id, 'client_establishment_id' => $establishment->id]);
