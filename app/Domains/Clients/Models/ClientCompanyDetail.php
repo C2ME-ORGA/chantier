@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 final class ClientCompanyDetail extends Model
 {
+    /** @use HasFactory<ClientCompanyDetailFactory> */
     use HasFactory;
 
     protected static function newFactory(): ClientCompanyDetailFactory
@@ -23,6 +24,7 @@ final class ClientCompanyDetail extends Model
         return ['share_capital' => 'decimal:2', 'incorporation_date' => 'date'];
     }
 
+    /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo('App\\Domains\\Clients\\Models\\Client');
