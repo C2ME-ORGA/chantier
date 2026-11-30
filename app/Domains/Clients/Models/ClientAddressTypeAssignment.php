@@ -14,12 +14,17 @@ final class ClientAddressTypeAssignment extends Pivot
 
     protected $fillable = ['client_address_id', 'client_address_type_id', 'is_primary'];
 
-    protected function casts(): array { return ['is_primary' => 'boolean']; }
+    protected function casts(): array
+    {
+        return ['is_primary' => 'boolean'];
+    }
 
     protected static function booted(): void
     {
-        static::saving(function (self $assignment): void {
-            if (! $assignment->is_primary) { return; }
+        self::saving(function (self $assignment): void {
+            if (! $assignment->is_primary) {
+                return;
+            }
             $address = ClientAddress::withArchived()->find($assignment->client_address_id);
             $query = self::query()
                 ->where('client_address_type_id', $assignment->client_address_type_id)
@@ -34,11 +39,19 @@ final class ClientAddressTypeAssignment extends Pivot
                 }
             });
 
-            if ($query->exists()) { throw ValidationException::withMessages(['is_primary' => 'Une seule adresse principale est autorisée par type et propriétaire.']); }
+            if ($query->exists()) {
+                throw ValidationException::withMessages(['is_primary' => 'Une seule adresse principale est autorisée par type et propriétaire.']);
+            }
         });
     }
 
-    public function address(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddress', 'client_address_id'); }
+    public function address(): BelongsTo
+    {
+        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddress', 'client_address_id');
+    }
 
-    public function addressType(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddressType', 'client_address_type_id'); }
+    public function addressType(): BelongsTo
+    {
+        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddressType', 'client_address_type_id');
+    }
 }

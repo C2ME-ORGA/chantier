@@ -18,17 +18,23 @@ final class ClientContactMethod extends ArchivableModel
 
     protected $fillable = ['client_contact_id', 'channel', 'type', 'value', 'is_primary'];
 
-    protected function casts(): array { return ['is_primary' => 'boolean', 'archived_at' => 'datetime']; }
+    protected function casts(): array
+    {
+        return ['is_primary' => 'boolean', 'archived_at' => 'datetime'];
+    }
 
     protected static function booted(): void
     {
         parent::booted();
-        static::saving(function (self $method): void {
+        self::saving(function (self $method): void {
             if ($method->is_primary && self::query()->where('client_contact_id', $method->client_contact_id)->where('channel', $method->channel)->where('type', $method->type)->where('is_primary', true)->when($method->exists, fn ($query) => $query->whereKeyNot($method->getKey()))->exists()) {
                 throw ValidationException::withMessages(['is_primary' => 'Un seul moyen principal est autorisé par contact, canal et type.']);
             }
         });
     }
 
-    public function contact(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContact', 'client_contact_id'); }
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContact', 'client_contact_id');
+    }
 }

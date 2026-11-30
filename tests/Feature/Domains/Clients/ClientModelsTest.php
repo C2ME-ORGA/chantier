@@ -2,14 +2,14 @@
 
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientAddress;
-use App\Domains\Clients\Models\ClientContact;
-use App\Domains\Clients\Models\ClientContactMethod;
-use App\Domains\Clients\Models\ClientContactFunction;
-use App\Domains\Clients\Models\ClientContactFunctionAssignment;
 use App\Domains\Clients\Models\ClientAddressType;
 use App\Domains\Clients\Models\ClientAddressTypeAssignment;
-use Database\Seeders\ClientsDemoSeeder;
+use App\Domains\Clients\Models\ClientContact;
+use App\Domains\Clients\Models\ClientContactFunction;
+use App\Domains\Clients\Models\ClientContactFunctionAssignment;
+use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientEstablishment;
+use Database\Seeders\ClientsDemoSeeder;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
@@ -63,7 +63,6 @@ it('refuse deux moyens principaux de même canal et type pour un contact', funct
     ClientContactMethod::factory()->for($contact, 'contact')->create(['channel' => 'email', 'type' => 'professional', 'is_primary' => true]);
 })->throws(ValidationException::class);
 
-
 it('autorise une adresse principale distincte pour le client et chacun de ses établissements', function (): void {
     $client = Client::factory()->create();
     $establishment = ClientEstablishment::factory()->for($client)->create();
@@ -111,7 +110,6 @@ it('autorise une fonction principale identique sur deux établissements distinct
     expect($firstContact->fresh()->functionAssignments)->toHaveCount(1)
         ->and($secondContact->fresh()->functionAssignments)->toHaveCount(1);
 });
-
 
 it('rend le seeder de démonstration répétable sans dupliquer les clients', function (): void {
     $seeder = app(ClientsDemoSeeder::class);

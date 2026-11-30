@@ -10,5 +10,8 @@ class ClientContactFunctionFactory extends Factory
 {
     protected $model = ClientContactFunction::class;
 
-    public function definition(): array { return ['code' => strtoupper(fake()->unique()->lexify('ROLE????')), 'name' => fake()->jobTitle(), 'is_active' => true]; }
+    public function definition(): array
+    {
+        return ['code' => strtoupper(fake()->unique()->lexify('ROLE????')), 'name' => fake()->jobTitle(), 'is_active' => true];
+    }
 }

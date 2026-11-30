@@ -14,12 +14,17 @@ final class ClientContactFunctionAssignment extends Pivot
 
     protected $fillable = ['client_contact_id', 'client_contact_function_id', 'is_primary'];
 
-    protected function casts(): array { return ['is_primary' => 'boolean']; }
+    protected function casts(): array
+    {
+        return ['is_primary' => 'boolean'];
+    }
 
     protected static function booted(): void
     {
-        static::saving(function (self $assignment): void {
-            if (! $assignment->is_primary) { return; }
+        self::saving(function (self $assignment): void {
+            if (! $assignment->is_primary) {
+                return;
+            }
             $contact = ClientContact::withArchived()->find($assignment->client_contact_id);
             $query = self::query()
                 ->where('client_contact_function_id', $assignment->client_contact_function_id)
@@ -34,11 +39,19 @@ final class ClientContactFunctionAssignment extends Pivot
                 }
             });
 
-            if ($query->exists()) { throw ValidationException::withMessages(['is_primary' => 'Une seule attribution principale est autorisée par fonction et client.']); }
+            if ($query->exists()) {
+                throw ValidationException::withMessages(['is_primary' => 'Une seule attribution principale est autorisée par fonction et client.']);
+            }
         });
     }
 
-    public function contact(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContact', 'client_contact_id'); }
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContact', 'client_contact_id');
+    }
 
-    public function contactFunction(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_id'); }
+    public function contactFunction(): BelongsTo
+    {
+        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_id');
+    }
 }

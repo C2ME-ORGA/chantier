@@ -4,10 +4,9 @@ namespace App\Domains\Clients\Models;
 
 use Database\Factories\ClientContactFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
 final class ClientContact extends ArchivableModel
@@ -21,12 +20,15 @@ final class ClientContact extends ArchivableModel
 
     protected $fillable = ['client_id', 'client_establishment_id', 'title', 'first_name', 'last_name', 'job_title', 'is_primary'];
 
-    protected function casts(): array { return ['is_primary' => 'boolean', 'archived_at' => 'datetime']; }
+    protected function casts(): array
+    {
+        return ['is_primary' => 'boolean', 'archived_at' => 'datetime'];
+    }
 
     protected static function booted(): void
     {
         parent::booted();
-        static::saving(function (self $contact): void {
+        self::saving(function (self $contact): void {
             if (($contact->client_id === null) === ($contact->client_establishment_id === null)) {
                 throw ValidationException::withMessages(['client_id' => 'Un contact doit être rattaché soit au client, soit à un établissement.']);
             }
@@ -43,13 +45,28 @@ final class ClientContact extends ArchivableModel
         });
     }
 
-    public function client(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\Client'); }
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo('App\\Domains\\Clients\\Models\\Client');
+    }
 
-    public function establishment(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientEstablishment', 'client_establishment_id'); }
+    public function establishment(): BelongsTo
+    {
+        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientEstablishment', 'client_establishment_id');
+    }
 
-    public function methods(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactMethod'); }
+    public function methods(): HasMany
+    {
+        return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactMethod');
+    }
 
-    public function functionAssignments(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment'); }
+    public function functionAssignments(): HasMany
+    {
+        return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment');
+    }
 
-    public function functions(): BelongsToMany { return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_assignments')->using('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment')->withPivot(['id', 'is_primary'])->withTimestamps(); }
+    public function functions(): BelongsToMany
+    {
+        return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_assignments')->using('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment')->withPivot(['id', 'is_primary'])->withTimestamps();
+    }
 }

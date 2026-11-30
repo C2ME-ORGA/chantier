@@ -10,5 +10,8 @@ class ClientAddressTypeFactory extends Factory
 {
     protected $model = ClientAddressType::class;
 
-    public function definition(): array { return ['code' => strtoupper(fake()->unique()->lexify('ADDR????')), 'name' => fake()->randomElement(['Facturation', 'Livraison', 'Chantier']), 'is_system' => false, 'is_active' => true]; }
+    public function definition(): array
+    {
+        return ['code' => strtoupper(fake()->unique()->lexify('ADDR????')), 'name' => fake()->randomElement(['Facturation', 'Livraison', 'Chantier']), 'is_system' => false, 'is_active' => true];
+    }
 }

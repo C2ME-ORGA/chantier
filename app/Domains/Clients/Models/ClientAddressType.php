@@ -18,9 +18,18 @@ final class ClientAddressType extends ArchivableModel
 
     protected $fillable = ['code', 'name', 'is_system', 'is_active'];
 
-    protected function casts(): array { return ['is_system' => 'boolean', 'is_active' => 'boolean', 'archived_at' => 'datetime']; }
+    protected function casts(): array
+    {
+        return ['is_system' => 'boolean', 'is_active' => 'boolean', 'archived_at' => 'datetime'];
+    }
 
-    public function assignments(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment'); }
+    public function assignments(): HasMany
+    {
+        return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment');
+    }
 
-    public function addresses(): BelongsToMany { return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientAddress', 'client_address_type_assignments')->using('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment')->withPivot(['id', 'is_primary'])->withTimestamps(); }
+    public function addresses(): BelongsToMany
+    {
+        return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientAddress', 'client_address_type_assignments')->using('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment')->withPivot(['id', 'is_primary'])->withTimestamps();
+    }
 }

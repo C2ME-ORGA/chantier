@@ -5,8 +5,8 @@ namespace App\Domains\Clients\Models;
 use Database\Factories\ClientAddressFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
 final class ClientAddress extends ArchivableModel
@@ -20,23 +20,38 @@ final class ClientAddress extends ArchivableModel
 
     protected $fillable = ['client_id', 'client_establishment_id', 'label', 'line_1', 'line_2', 'line_3', 'postal_code', 'city', 'region', 'country_code', 'country'];
 
-    protected function casts(): array { return ['archived_at' => 'datetime']; }
+    protected function casts(): array
+    {
+        return ['archived_at' => 'datetime'];
+    }
 
     protected static function booted(): void
     {
         parent::booted();
-        static::saving(function (self $address): void {
+        self::saving(function (self $address): void {
             if (($address->client_id === null) === ($address->client_establishment_id === null)) {
                 throw ValidationException::withMessages(['client_id' => 'Une adresse doit être rattachée soit au client, soit à un établissement.']);
             }
         });
     }
 
-    public function client(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\Client'); }
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo('App\\Domains\\Clients\\Models\\Client');
+    }
 
-    public function establishment(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientEstablishment', 'client_establishment_id'); }
+    public function establishment(): BelongsTo
+    {
+        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientEstablishment', 'client_establishment_id');
+    }
 
-    public function typeAssignments(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment'); }
+    public function typeAssignments(): HasMany
+    {
+        return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment');
+    }
 
-    public function types(): BelongsToMany { return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientAddressType', 'client_address_type_assignments')->using('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment')->withPivot(['id', 'is_primary'])->withTimestamps(); }
+    public function types(): BelongsToMany
+    {
+        return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientAddressType', 'client_address_type_assignments')->using('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment')->withPivot(['id', 'is_primary'])->withTimestamps();
+    }
 }
