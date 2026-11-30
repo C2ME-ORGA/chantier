@@ -10,9 +10,9 @@ final class ClientCompanyDetail extends Model
 {
     use HasFactory;
 
-    protected static function newFactory(): \\Database\\Factories\\ClientCompanyDetailFactory
+    protected static function newFactory(): \Database\Factories\ClientCompanyDetailFactory
     {
-        return \\Database\\Factories\\ClientCompanyDetailFactory::new();
+        return \Database\Factories\ClientCompanyDetailFactory::new();
     }
 
     protected $fillable = ['client_id', 'legal_name', 'trade_name', 'siren', 'vat_number', 'legal_form', 'share_capital', 'ape_code', 'incorporation_date', 'website'];
