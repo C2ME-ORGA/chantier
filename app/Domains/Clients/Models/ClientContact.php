@@ -13,9 +13,9 @@ final class ClientContact extends ArchivableModel
 {
     use HasFactory;
 
-    protected static function newFactory(): \\Database\\Factories\\ClientContactFactory
+    protected static function newFactory(): \Database\Factories\ClientContactFactory
     {
-        return \\Database\\Factories\\ClientContactFactory::new();
+        return \Database\Factories\ClientContactFactory::new();
     }
 
     protected $fillable = ['client_id', 'client_establishment_id', 'title', 'first_name', 'last_name', 'job_title', 'is_primary'];
