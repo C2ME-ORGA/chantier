@@ -115,28 +115,26 @@ test('le catalogue respecte les conventions atomiques et la règle DIR', functio
         ->not->toContain('bank_payments.execute');
 });
 
-test('DIR possède exactement toutes les permissions fonctionnelles du catalogue', function () {
-    $direction = Role::findByName('DIR', 'web');
+test('chaque rôle possède exactement les permissions définies dans le catalogue', function () {
+    foreach (RoleCatalog::all() as $roleName => $label) {
+        $role = Role::findByName($roleName, 'web');
 
-    $expected = collect(PermissionCatalog::all())
-        ->reject(fn (array $roles, string $permission) => in_array($permission, [
-            'identity.admin_panel.access',
-        ], true))
-        ->keys()
-        ->sort()
-        ->values()
-        ->all();
+        $expected = collect(PermissionCatalog::all())
+            ->filter(fn (array $assignedRoles) => in_array($roleName, $assignedRoles, true))
+            ->keys()
+            ->sort()
+            ->values()
+            ->all();
 
-    $actual = $direction->permissions()
-        ->where('name', '!=', 'identity.admin_panel.access')
-        ->pluck('name')
-        ->sort()
-        ->values()
-        ->all();
+        $actual = $role->permissions()
+            ->pluck('name')
+            ->sort()
+            ->values()
+            ->all();
 
-    expect($actual)->toBe($expected);
+        expect($actual)->toBe($expected, "Permissions inattendues pour le rôle {$roleName} ({$label}).");
+    }
 });
-
 test('Sanctum authentifie un utilisateur et conserve la résolution des permissions Spatie web', function () {
     $user = User::factory()->create();
     $user->assignRole('DIR');
