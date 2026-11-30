@@ -45,11 +45,13 @@ final class ClientAddressTypeAssignment extends Pivot
         });
     }
 
+    /** @return BelongsTo<ClientAddress, $this> */
     public function address(): BelongsTo
     {
         return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddress', 'client_address_id');
     }
 
+    /** @return BelongsTo<ClientAddressType, $this> */
     public function addressType(): BelongsTo
     {
         return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientAddressType', 'client_address_type_id');
