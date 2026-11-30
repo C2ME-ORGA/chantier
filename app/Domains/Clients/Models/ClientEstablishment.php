@@ -10,9 +10,9 @@ final class ClientEstablishment extends ArchivableModel
 {
     use HasFactory;
 
-    protected static function newFactory(): \\Database\\Factories\\ClientEstablishmentFactory
+    protected static function newFactory(): \Database\Factories\ClientEstablishmentFactory
     {
-        return \\Database\\Factories\\ClientEstablishmentFactory::new();
+        return \Database\Factories\ClientEstablishmentFactory::new();
     }
 
     protected $fillable = ['client_id', 'name', 'siret', 'is_head_office'];
