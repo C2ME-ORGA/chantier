@@ -190,7 +190,6 @@ it('permet de créer les associations adresse/usage avec leur factory et de navi
         ->and($type->fresh()->assignments->first()->is($assignment))->toBeTrue();
 });
 
-
 it('applique les scopes actif et archive à chaque modèle archivable', function (): void {
     foreach ([
         Client::class,
