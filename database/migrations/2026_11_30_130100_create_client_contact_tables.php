@@ -62,7 +62,10 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['client_contact_id', 'client_contact_function_id'], 'client_contact_function_assignment_unique');
-            $table->index(['client_contact_function_id', 'is_primary']);
+            $table->index(
+                ['client_contact_function_id', 'is_primary'],
+                'ccfa_function_primary_idx'
+            );
         });
     }
 
