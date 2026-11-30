@@ -189,3 +189,75 @@ it('permet de créer les associations adresse/usage avec leur factory et de navi
         ->and($address->fresh()->typeAssignments->first()->is($assignment))->toBeTrue()
         ->and($type->fresh()->assignments->first()->is($assignment))->toBeTrue();
 });
+
+
+it('applique les scopes actif et archive à chaque modèle archivable', function (): void {
+    foreach ([
+        Client::class,
+        ClientEstablishment::class,
+        ClientContact::class,
+        ClientContactMethod::class,
+        ClientAddress::class,
+        ClientAddressType::class,
+    ] as $modelClass) {
+        $model = $modelClass::factory()->create();
+
+        expect($modelClass::query()->find($model->getKey()))->not->toBeNull();
+
+        $model->archive();
+
+        expect($modelClass::query()->find($model->getKey()))->toBeNull()
+            ->and($modelClass::onlyArchived()->find($model->getKey()))->not->toBeNull()
+            ->and($modelClass::withArchived()->find($model->getKey()))->not->toBeNull();
+
+        $model->restoreArchived();
+
+        expect($modelClass::query()->find($model->getKey()))->not->toBeNull()
+            ->and($modelClass::onlyArchived()->find($model->getKey()))->toBeNull();
+    }
+});
+
+it('construit un graphe client cohérent avec les factories sur plusieurs établissements', function (): void {
+    $client = Client::factory()->create();
+    $firstEstablishment = ClientEstablishment::factory()->for($client)->create();
+    $secondEstablishment = ClientEstablishment::factory()->for($client)->create();
+
+    $firstContact = ClientContact::factory()->forEstablishment($firstEstablishment->id)->create();
+    $secondContact = ClientContact::factory()->forEstablishment($secondEstablishment->id)->create();
+    $firstMethod = ClientContactMethod::factory()->for($firstContact, 'contact')->create();
+    $secondMethod = ClientContactMethod::factory()->for($secondContact, 'contact')->create();
+
+    $function = ClientContactFunction::factory()->create();
+    $firstAssignment = ClientContactFunctionAssignment::factory()->create([
+        'client_contact_id' => $firstContact->id,
+        'client_contact_function_id' => $function->id,
+    ]);
+    $secondAssignment = ClientContactFunctionAssignment::factory()->create([
+        'client_contact_id' => $secondContact->id,
+        'client_contact_function_id' => $function->id,
+    ]);
+
+    $firstAddress = ClientAddress::factory()->forEstablishment($firstEstablishment->id)->create();
+    $secondAddress = ClientAddress::factory()->forEstablishment($secondEstablishment->id)->create();
+    $addressType = ClientAddressType::factory()->create();
+    $firstAddressAssignment = ClientAddressTypeAssignment::factory()->create([
+        'client_address_id' => $firstAddress->id,
+        'client_address_type_id' => $addressType->id,
+    ]);
+    $secondAddressAssignment = ClientAddressTypeAssignment::factory()->create([
+        'client_address_id' => $secondAddress->id,
+        'client_address_type_id' => $addressType->id,
+    ]);
+
+    expect($client->establishments)->toHaveCount(2)
+        ->and($firstEstablishment->contacts->first()->is($firstContact))->toBeTrue()
+        ->and($secondEstablishment->contacts->first()->is($secondContact))->toBeTrue()
+        ->and($firstContact->methods->first()->is($firstMethod))->toBeTrue()
+        ->and($secondContact->methods->first()->is($secondMethod))->toBeTrue()
+        ->and($firstAssignment->contact->is($firstContact))->toBeTrue()
+        ->and($secondAssignment->contact->is($secondContact))->toBeTrue()
+        ->and($firstAddressAssignment->address->is($firstAddress))->toBeTrue()
+        ->and($secondAddressAssignment->address->is($secondAddress))->toBeTrue()
+        ->and($firstAddress->establishment->is($firstEstablishment))->toBeTrue()
+        ->and($secondAddress->establishment->is($secondEstablishment))->toBeTrue();
+});
