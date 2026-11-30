@@ -10,8 +10,13 @@ final class ClientAddressType extends ArchivableModel
 {
     use HasFactory;
 
+    protected static function newFactory(): \\Database\\Factories\\ClientAddressTypeFactory
+    {
+        return \\Database\\Factories\\ClientAddressTypeFactory::new();
+    }
+
     protected $fillable = ['code', 'name', 'is_system', 'is_active'];
     protected function casts(): array { return ['is_system' => 'boolean', 'is_active' => 'boolean', 'archived_at' => 'datetime']; }
-    public function assignments(): HasMany { return $this->hasMany(ClientAddressTypeAssignment::class); }
-    public function addresses(): BelongsToMany { return $this->belongsToMany(ClientAddress::class, 'client_address_type_assignments')->using(ClientAddressTypeAssignment::class)->withPivot(['id', 'is_primary'])->withTimestamps(); }
+    public function assignments(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment'); }
+    public function addresses(): BelongsToMany { return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientAddress', 'client_address_type_assignments')->using('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment')->withPivot(['id', 'is_primary'])->withTimestamps(); }
 }
