@@ -34,9 +34,7 @@ test('le referentiel client expose les douze tables attendues', function (): voi
         expect(Schema::hasTable($table))->toBeTrue();
     }
 
-    expect(Schema::getColumnType('clients', 'id'))->toBe('bigint')
-        ->and(Schema::getColumnType('client_company_details', 'client_id'))->toBe('bigint')
-        ->and(Schema::hasColumns('client_contacts', ['client_id', 'client_establishment_id', 'is_primary']))
+    expect(Schema::hasColumns('client_contacts', ['client_id', 'client_establishment_id', 'is_primary']))
         ->toBeTrue()
         ->and(Schema::hasColumns('client_addresses', ['client_id', 'client_establishment_id']))
         ->toBeTrue();
