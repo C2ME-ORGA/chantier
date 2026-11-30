@@ -2,17 +2,27 @@
 
 namespace App\Domains\Clients\Models;
 
+use Database\Factories\ClientContactFunctionAssignmentFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Validation\ValidationException;
 
 final class ClientContactFunctionAssignment extends Pivot
 {
+    /** @use HasFactory<ClientContactFunctionAssignmentFactory> */
+    use HasFactory;
+
     public $incrementing = true;
 
     protected $table = 'client_contact_function_assignments';
 
     protected $fillable = ['client_contact_id', 'client_contact_function_id', 'is_primary'];
+
+    protected static function newFactory(): ClientContactFunctionAssignmentFactory
+    {
+        return ClientContactFunctionAssignmentFactory::new();
+    }
 
     protected function casts(): array
     {
@@ -48,12 +58,12 @@ final class ClientContactFunctionAssignment extends Pivot
     /** @return BelongsTo<ClientContact, $this> */
     public function contact(): BelongsTo
     {
-        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContact', 'client_contact_id');
+        return $this->belongsTo(ClientContact::class, 'client_contact_id');
     }
 
     /** @return BelongsTo<ClientContactFunction, $this> */
     public function contactFunction(): BelongsTo
     {
-        return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_id');
+        return $this->belongsTo(ClientContactFunction::class, 'client_contact_function_id');
     }
 }
