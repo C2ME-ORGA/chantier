@@ -1,13 +1,13 @@
 <?php
 
-namespace App\Domains\Clients\Models;
+namespace App\\Domains\\Clients\\Models;
 
-use Database\Factories\ClientContactFactory;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Validation\ValidationException;
+use Database\\Factories\\ClientContactFactory;
+use Illuminate\\Database\\Eloquent\\Factories\\HasFactory;
+use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
+use Illuminate\\Database\\Eloquent\\Relations\\BelongsToMany;
+use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
+use Illuminate\\Validation\\ValidationException;
 
 final class ClientContact extends ArchivableModel
 {
@@ -33,15 +33,38 @@ final class ClientContact extends ArchivableModel
             if (($contact->client_id === null) === ($contact->client_establishment_id === null)) {
                 throw ValidationException::withMessages(['client_id' => 'Un contact doit être rattaché soit au client, soit à un établissement.']);
             }
-            if ($contact->is_primary) {
-                $clientId = $contact->client_id ?? ClientEstablishment::query()->whereKey($contact->client_establishment_id)->value('client_id');
-                $query = self::query()->where('is_primary', true)->when($contact->exists, fn ($query) => $query->whereKeyNot($contact->getKey()));
-                $query->where(function ($q) use ($clientId): void {
-                    $q->where('client_id', $clientId)->orWhereIn('client_establishment_id', ClientEstablishment::query()->where('client_id', $clientId)->select('id'));
-                });
-                if ($query->exists()) {
-                    throw ValidationException::withMessages(['is_primary' => 'Un seul contact principal est autorisé par client.']);
+
+            if (! $contact->is_primary) {
+                return;
+            }
+
+            $clientId = $contact->client_id;
+
+            if ($clientId === null) {
+                $establishment = ClientEstablishment::withArchived()->find($contact->client_establishment_id);
+
+                if ($establishment === null) {
+                    throw ValidationException::withMessages([
+                        'client_establishment_id' => 'L’établissement de rattachement du contact est introuvable.',
+                    ]);
                 }
+
+                $clientId = $establishment->client_id;
+            }
+
+            $query = self::query()
+                ->where('is_primary', true)
+                ->when($contact->exists, fn ($query) => $query->whereKeyNot($contact->getKey()));
+
+            $query->where(function ($q) use ($clientId): void {
+                $q->where('client_id', $clientId)
+                    ->orWhereIn('client_establishment_id', ClientEstablishment::query()
+                        ->where('client_id', $clientId)
+                        ->select('id'));
+            });
+
+            if ($query->exists()) {
+                throw ValidationException::withMessages(['is_primary' => 'Un seul contact principal est autorisé par client.']);
             }
         });
     }
