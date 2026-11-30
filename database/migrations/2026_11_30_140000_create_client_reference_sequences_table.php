@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Database\\Schema\\Blueprint;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * @phase expand
@@ -42,7 +42,7 @@ return new class extends Migration
             ->orderBy('id')
             ->pluck('reference')
             ->each(function (string $reference) use (&$maxValue): void {
-                if (preg_match('/^CLI-(\\d+)$/D', $reference, $matches) === 1) {
+                if (preg_match('/^CLI-(\d+)$/D', $reference, $matches) === 1) {
                     $maxValue = max($maxValue, (int) $matches[1]);
                 }
             });
