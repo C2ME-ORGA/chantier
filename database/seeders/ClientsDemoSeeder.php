@@ -9,7 +9,6 @@ use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactFunction;
 use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientEstablishment;
-use App\Domains\Clients\Models\ClientNote;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use LogicException;
