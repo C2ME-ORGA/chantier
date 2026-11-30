@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ClientAddress extends ArchivableModel
 {
+    /** @use HasFactory<ClientAddressFactory> */
     use HasFactory;
 
     protected static function newFactory(): ClientAddressFactory
@@ -35,21 +36,25 @@ final class ClientAddress extends ArchivableModel
         });
     }
 
+    /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo('App\\Domains\\Clients\\Models\\Client');
     }
 
+    /** @return BelongsTo<ClientEstablishment, $this> */
     public function establishment(): BelongsTo
     {
         return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientEstablishment', 'client_establishment_id');
     }
 
+    /** @return HasMany<ClientAddressTypeAssignment, $this> */
     public function typeAssignments(): HasMany
     {
         return $this->hasMany('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment');
     }
 
+    /** @return BelongsToMany<ClientAddressType, $this, ClientAddressTypeAssignment, 'pivot'> */
     public function types(): BelongsToMany
     {
         return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientAddressType', 'client_address_type_assignments')->using('App\\Domains\\Clients\\Models\\ClientAddressTypeAssignment')->withPivot(['id', 'is_primary'])->withTimestamps();
