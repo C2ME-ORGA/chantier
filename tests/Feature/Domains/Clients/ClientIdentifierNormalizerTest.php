@@ -1,7 +1,7 @@
 <?php
 
-use App\\Domains\\Clients\\Services\\ClientIdentifierNormalizer;
-use Illuminate\\Validation\\ValidationException;
+use App\Domains\Clients\Services\ClientIdentifierNormalizer;
+use Illuminate\Validation\ValidationException;
 
 it('normalizes and validates all supported client identifier fields', function (): void {
     $result = (new ClientIdentifierNormalizer)->normalizeAndValidate([
