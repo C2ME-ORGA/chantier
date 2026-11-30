@@ -8,6 +8,7 @@ use App\Domains\Clients\Models\ClientContactFunction;
 use App\Domains\Clients\Models\ClientContactFunctionAssignment;
 use App\Domains\Clients\Models\ClientAddressType;
 use App\Domains\Clients\Models\ClientAddressTypeAssignment;
+use Database\Seeders\ClientsDemoSeeder;
 use App\Domains\Clients\Models\ClientEstablishment;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -109,4 +110,18 @@ it('autorise une fonction principale identique sur deux établissements distinct
 
     expect($firstContact->fresh()->functionAssignments)->toHaveCount(1)
         ->and($secondContact->fresh()->functionAssignments)->toHaveCount(1);
+});
+
+
+it('rend le seeder de démonstration répétable sans dupliquer les clients', function (): void {
+    $seeder = app(ClientsDemoSeeder::class);
+
+    $seeder->run();
+    $seeder->run();
+
+    expect(Client::withArchived()->whereIn('reference', [
+        'DEMO-CLIENT-001',
+        'DEMO-CLIENT-002',
+        'DEMO-CLIENT-003',
+    ])->count())->toBe(3);
 });
