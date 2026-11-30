@@ -29,6 +29,6 @@ final class ClientContactFunctionAssignment extends Pivot
         });
     }
 
-    public function contact(): BelongsTo { return $this->belongsTo(ClientContact::class, 'client_contact_id'); }
-    public function contactFunction(): BelongsTo { return $this->belongsTo(ClientContactFunction::class, 'client_contact_function_id'); }
+    public function contact(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContact', 'client_contact_id'); }
+    public function contactFunction(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_id'); }
 }
