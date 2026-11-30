@@ -7,6 +7,8 @@ use Database\Seeders\RbacCatalogSeeder;
 use Filament\Panel;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+use Illuminate\Support\Facades\Cache;
 
 beforeEach(function () {
     $this->seed(RbacCatalogSeeder::class);
