@@ -13,6 +13,11 @@ final class ClientContact extends ArchivableModel
 {
     use HasFactory;
 
+    protected static function newFactory(): \\Database\\Factories\\ClientContactFactory
+    {
+        return \\Database\\Factories\\ClientContactFactory::new();
+    }
+
     protected $fillable = ['client_id', 'client_establishment_id', 'title', 'first_name', 'last_name', 'job_title', 'is_primary'];
     protected function casts(): array { return ['is_primary' => 'boolean', 'archived_at' => 'datetime']; }
 
@@ -36,9 +41,9 @@ final class ClientContact extends ArchivableModel
         });
     }
 
-    public function client(): BelongsTo { return $this->belongsTo(Client::class); }
-    public function establishment(): BelongsTo { return $this->belongsTo(ClientEstablishment::class, 'client_establishment_id'); }
-    public function methods(): HasMany { return $this->hasMany(ClientContactMethod::class); }
-    public function functionAssignments(): HasMany { return $this->hasMany(ClientContactFunctionAssignment::class); }
-    public function functions(): BelongsToMany { return $this->belongsToMany(ClientContactFunction::class, 'client_contact_function_assignments')->using(ClientContactFunctionAssignment::class)->withPivot(['id', 'is_primary'])->withTimestamps(); }
+    public function client(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\Client'); }
+    public function establishment(): BelongsTo { return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientEstablishment', 'client_establishment_id'); }
+    public function methods(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactMethod'); }
+    public function functionAssignments(): HasMany { return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment'); }
+    public function functions(): BelongsToMany { return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_assignments')->using('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment')->withPivot(['id', 'is_primary'])->withTimestamps(); }
 }
