@@ -13,7 +13,7 @@ it('expose les relations principales du référentiel clients', function (): voi
     $details = $client->companyDetails()->create(['legal_name' => 'C2ME Exemple']);
     $establishment = ClientEstablishment::factory()->for($client)->create();
     $contact = ClientContact::factory()->forEstablishment($establishment->id)->create();
-    $method = ClientContactMethod::factory()->for($contact)->create();
+    $method = ClientContactMethod::factory()->for($contact, 'contact')->create();
     $address = ClientAddress::factory()->forEstablishment($establishment->id)->create();
 
     expect($client->companyDetails->is($details))->toBeTrue()
