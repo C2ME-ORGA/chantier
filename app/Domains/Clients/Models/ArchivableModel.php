@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
+/**
+ * @property \\Illuminate\\Support\\Carbon|null $archived_at
+ */
 abstract class ArchivableModel extends Model
 {
     protected static function booted(): void
@@ -16,11 +19,17 @@ abstract class ArchivableModel extends Model
         });
     }
 
+    /** @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeWithArchived(Builder $query): Builder
     {
         return $query->withoutGlobalScope('active');
     }
 
+    /** @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeOnlyArchived(Builder $query): Builder
     {
         return $query->withoutGlobalScope('active')->whereNotNull($query->getModel()->qualifyColumn('archived_at'));
@@ -46,10 +55,5 @@ abstract class ArchivableModel extends Model
         $this->forceFill(['archived_at' => null]);
 
         return $this->save();
-    }
-
-    public function initializeArchivableModel(): void
-    {
-        $this->mergeCasts(['archived_at' => 'datetime']);
     }
 }
