@@ -10,7 +10,7 @@ return [
     | This file is for storing the credentials for third party services such
     | as Resend, Postmark, AWS, and more. This file provides the de facto
     | location for this type of information, allowing packages to have
-    | a conventional file to locate the various service credentials.
+    | a conventional place to find the various service credentials.
     |
     */
 
@@ -33,6 +33,13 @@ return [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
+    ],
+
+    'insee' => [
+        'sirene_base_url' => env('INSEE_SIRENE_BASE_URL', 'https://api.insee.fr/api-sirene/3.11'),
+        'sirene_api_key' => env('INSEE_SIRENE_API_KEY'),
+        'connect_timeout' => (int) env('INSEE_CONNECT_TIMEOUT', 2),
+        'timeout' => (int) env('INSEE_TIMEOUT', 5),
     ],
 
 ];
