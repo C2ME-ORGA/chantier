@@ -10,9 +10,9 @@ final class Client extends ArchivableModel
 {
     use HasFactory;
 
-    protected static function newFactory(): \\Database\\Factories\\ClientFactory
+    protected static function newFactory(): \Database\Factories\ClientFactory
     {
-        return \\Database\\Factories\\ClientFactory::new();
+        return \Database\Factories\ClientFactory::new();
     }
 
     protected $fillable = ['reference', 'type'];
