@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use Database\Factories\ClientIndividualDetailFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,9 +11,9 @@ final class ClientIndividualDetail extends Model
 {
     use HasFactory;
 
-    protected static function newFactory(): \Database\Factories\ClientIndividualDetailFactory
+    protected static function newFactory(): ClientIndividualDetailFactory
     {
-        return \Database\Factories\ClientIndividualDetailFactory::new();
+        return ClientIndividualDetailFactory::new();
     }
 
     protected $fillable = ['client_id', 'title', 'first_name', 'last_name'];
