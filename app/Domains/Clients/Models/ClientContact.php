@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ClientContact extends ArchivableModel
 {
+    /** @use HasFactory<ClientContactFactory> */
     use HasFactory;
 
     protected static function newFactory(): ClientContactFactory
@@ -45,26 +46,31 @@ final class ClientContact extends ArchivableModel
         });
     }
 
+    /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo('App\\Domains\\Clients\\Models\\Client');
     }
 
+    /** @return BelongsTo<ClientEstablishment, $this> */
     public function establishment(): BelongsTo
     {
         return $this->belongsTo('App\\Domains\\Clients\\Models\\ClientEstablishment', 'client_establishment_id');
     }
 
+    /** @return HasMany<ClientContactMethod, $this> */
     public function methods(): HasMany
     {
         return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactMethod');
     }
 
+    /** @return HasMany<ClientContactFunctionAssignment, $this> */
     public function functionAssignments(): HasMany
     {
         return $this->hasMany('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment');
     }
 
+    /** @return BelongsToMany<ClientContactFunction, $this, ClientContactFunctionAssignment, 'pivot'> */
     public function functions(): BelongsToMany
     {
         return $this->belongsToMany('App\\Domains\\Clients\\Models\\ClientContactFunction', 'client_contact_function_assignments')->using('App\\Domains\\Clients\\Models\\ClientContactFunctionAssignment')->withPivot(['id', 'is_primary'])->withTimestamps();
