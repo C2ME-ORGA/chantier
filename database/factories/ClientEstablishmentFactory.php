@@ -10,5 +10,6 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class ClientEstablishmentFactory extends Factory
 {
     protected $model = ClientEstablishment::class;
+
     public function definition(): array { return ['client_id' => Client::factory(), 'name' => fake()->city(), 'siret' => null, 'is_head_office' => false]; }
 }
