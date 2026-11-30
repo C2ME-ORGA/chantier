@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -158,5 +159,5 @@ test('les notes empêchent la suppression physique du client référencé', func
     ]);
 
     expect(fn () => DB::table('clients')->where('id', $clientId)->delete())
-        ->toThrow(Throwable::class);
+        ->toThrow(QueryException::class, 'FOREIGN KEY constraint failed');
 });
