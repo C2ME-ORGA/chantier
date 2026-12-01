@@ -145,8 +145,62 @@ Le validateur impose que le tag RC corresponde à la version stable, que l'arbre
 
 Le schéma v1 n'est pas accepté. Il n'existe pas de conversion implicite entre v1 et v2.
 
-## 6. Portée de cette version
+## 6. Publication OVH et promotion — lot 2
 
-Le présent lot établit le contrat et son validateur. Les workflows de déploiement et les serveurs ne sont pas modifiés dans ce lot.
+### Publication staging
 
-La publication OVH, l'appel n8n, le contrôle anti-écrasement au moment de l'upload et la promotion production exclusivement depuis OVH seront intégrés dans les lots suivants. Pendant cette transition, les artefacts GitHub Actions restent temporairement disponibles.
+Le workflow `.github/workflows/deploy-staging.yml` conserve temporairement son déploiement SSH existant :
+
+1. Le job `deploy` construit le paquet une seule fois avec `build-package.sh`.
+2. Le paquet et son checksum sont publiés comme artefact GitHub Actions temporaire afin de les transférer entre jobs.
+3. Le job déploie ce paquet en staging et valide le point de santé HTTP `/up`.
+4. Après la réussite du déploiement et du health check, le job `publish-ovh`, associé à l'environnement GitHub `artifact-publish`, télécharge le même artefact GitHub.
+5. `.github/scripts/deploy/publish-ovh-artifact.sh` normalise les noms vers `package.tar.gz` et `package.tar.gz.sha256`, puis publie le paquet, le checksum et le manifeste staging dans OVH.
+
+Aucun paquet n'est reconstruit dans le job de publication. Les secrets OVH restent dans l'environnement `artifact-publish` ; ils ne sont pas ajoutés à l'environnement `staging`.
+
+### Protection des objets
+
+Chaque écriture utilise `PutObject` avec `If-None-Match: *`. OVHcloud évalue cette condition atomiquement et refuse une clé déjà occupée avec `412 Precondition Failed`. Le script ne fait aucun remplacement ni retry qui contournerait cette condition.
+
+La publication échoue également si :
+
+- le bucket ne retourne pas de VersionId non nul ;
+- la relecture du paquet à partir du VersionId retourné échoue ;
+- le SHA-256 ou la taille relus diffèrent du paquet construit ;
+- le checksum relu ne correspond pas au paquet ;
+- le manifeste relu diffère du manifeste validé localement.
+
+Le script de publication est testé avec un faux endpoint S3 local : publication nominale, seconde écriture refusée, checksum local incohérent et publication du manifeste de production.
+
+La protection est une création conditionnelle, pas une garantie WORM : un acteur autorisé à créer un delete marker ou à supprimer des versions peut toujours agir sur le bucket. Object Lock n'est ni supposé ni activé dans ce lot.
+
+### Promotion production
+
+Le job `validate-promotion` utilise lui aussi l'environnement `artifact-publish`. Le résolveur :
+
+- conserve les contrôles GitHub existants sur les tags, l'ascendance, les arbres Git, les runs et les artefacts temporaires ;
+- télécharge le paquet GitHub temporaire et son manifeste v2 ;
+- récupère dans OVH le paquet via le `storage.package_version_id` exact ;
+- compare SHA-256, taille et contenu binaire entre l'artefact GitHub et la version OVH ;
+- vérifie le checksum OVH ;
+- récupère le manifeste staging OVH, vérifie qu'il est identique au manifeste GitHub, et récupère son VersionId S3.
+
+Le workflow production ne reconstruit pas le paquet. Pendant la phase transitoire, il continue à transférer le paquet depuis l'artefact GitHub ; le résolveur exige néanmoins que celui-ci soit strictement identique à la version OVH référencée.
+
+Après le déploiement production et le health check, le workflow crée un manifeste production v2, puis le publie dans OVH par le même mécanisme conditionnel. Le manifeste production référence la clé, le VersionId et le SHA-256 du paquet RC staging ; aucun second paquet n'est publié.
+
+### Rétention GitHub temporaire
+
+Les artefacts GitHub Actions `chantier-package-*` et `chantier-manifest-*` sont conservés 90 jours pendant la transition, car le workflow production actuel en dépend encore. Ils ne constituent pas le stockage durable de référence. Leur suppression ou leur réduction de rétention interviendra lorsque la promotion et l'orchestration n8n utiliseront directement OVH.
+
+### Limites de ce lot
+
+- Les workflows de déploiement staging et production ont été adaptés au manifeste v2 et à la publication OVH.
+- Le déploiement reste déclenché et exécuté directement par GitHub Actions via SSH. L'orchestration n8n n'est pas encore branchée.
+- Aucun serveur, aaPanel, vhost, compte Linux ou configuration n8n n'a été modifié.
+- Aucun secret n'est inscrit dans les artefacts ou manifestes.
+- Aucun test de publication réel n'est lancé sur le bucket de production depuis la CI ; les tests automatisés utilisent un faux endpoint S3.
+- Les artefacts GitHub Actions restent temporairement nécessaires à la promotion actuelle.
+
+Les prochaines étapes pourront remplacer le transfert SSH par l'orchestration n8n, puis supprimer la dépendance temporaire aux artefacts GitHub Actions.
