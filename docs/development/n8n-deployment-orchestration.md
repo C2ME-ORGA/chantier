@@ -2,7 +2,7 @@
 
 - Dépôt : `C2ME-ORGA/chantier`.
 - Version n8n cible : `2.49.8`.
-- Branche de travail : `feat/n8n-staging-dispatch`.
+- Branche de travail : `feat/n8n-staging-dispatch-v2`.
 - Contrat d'artefact : manifeste v2 défini dans `.github/scripts/lib/manifest.php`.
 - Stockage : bucket OVH privé `c2me-chantier-deployments`.
 - Ce document décrit la cible ; il ne signifie pas que les workflows n8n ou les serveurs ont été modifiés.
@@ -79,6 +79,8 @@ Le payload proposé est versionné indépendamment du manifeste d'artefact :
   "tree_sha": "40 caractères hexadécimaux",
   "github_run_id": "identifiant numérique",
   "github_run_attempt": 1,
+  "artifact_id": "identifiant numérique de l'artefact GitHub",
+  "artifact_name": "chantier-package-v1.2.0-rc.1",
   "artifact": {
     "bucket": "c2me-chantier-deployments",
     "package_key": "clé S3 canonique",
