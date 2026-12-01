@@ -230,8 +230,8 @@ fetch_all_artifacts "$artifacts_endpoint" "$manifest_name" "$manifest_lines"
 package_count="$(count_lines "$package_lines")"
 manifest_count="$(count_lines "$manifest_lines")"
 
-[[ "$package_count" -eq 1 ]] || fail "artefact de paquet absent ou ambigu pour $candidate_tag"
-[[ "$manifest_count" -eq 1 ]] || fail "artefact de manifeste absent ou ambigu pour $candidate_tag"
+[[ "$package_count" -eq 1 ]] || fail "artefact de paquet absent ou en situation d'ambiguïté pour $candidate_tag"
+[[ "$manifest_count" -eq 1 ]] || fail "artefact de manifeste absent ou en situation d'ambiguïté pour $candidate_tag"
 
 tab="$(printf '\t')"
 IFS="$tab" read -r package_artifact_id package_expired _package_name _package_size <<< "$(head -n 1 "$package_lines")"
