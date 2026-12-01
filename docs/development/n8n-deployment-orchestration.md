@@ -99,7 +99,7 @@ Pour staging, le manifeste de déploiement est créé et publié après le succ�
 2. GitHub construit le paquet et publie le paquet et le checksum dans OVH avec écriture conditionnelle.
 3. GitHub envoie la demande signifiée par Header Auth au webhook n8n.
 4. n8n répond HTTP 202 avec le `correlation_id`.
-5. n8n télécharge le manifeste staging candidat et vérifie sa provenance ; si le manifeste final ne peut exister qu'après déploiement, n8n vérifie les objets package/checksum et les métadonnées de build, puis crée le manifeste final après succès.
+5. n8n vérifie les métadonnées du run GitHub via l'API GitHub (dépôt, workflow, tag, commit, run_id et run_attempt), puis vérifie la clé S3 canonique, le VersionId, le checksum et la taille des objets package/checksum. Le manifeste staging v2 final n'existe pas encore à ce stade : il sera créé après le déploiement réussi.
 6. n8n télécharge la version exacte du paquet par VersionId, contrôle la taille, le checksum et le SHA-256.
 7. n8n se connecte via SSH à l'hôte par `172.18.0.1:5679`, avec le compte staging dédié, vérifie la clé d'hôte et transfère le paquet.
 8. n8n exécute le script distant de déploiement existant et le contrôle distant, avec des arguments validés et échappés.
