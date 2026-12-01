@@ -123,6 +123,9 @@ jobs:
       DEPLOY_ROUTE_CACHE: ${{ vars.DEPLOY_ROUTE_CACHE }}
       DEPLOY_QUEUE_RESTART: ${{ vars.DEPLOY_QUEUE_RESTART }}
       GITHUB_REPOSITORY_NAME: ${{ github.repository }}
+      OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
+      OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
+      OVH_S3_REGION: ${{ vars.OVH_S3_REGION }}
       CANDIDATE_TAG: ${{ needs.validate-promotion.outputs.candidate_tag }}
       RELEASE_COMMIT: ${{ needs.validate-promotion.outputs.release_commit }}
       RELEASE_TREE: ${{ needs.validate-promotion.outputs.release_tree }}
