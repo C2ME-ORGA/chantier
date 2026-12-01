@@ -51,6 +51,9 @@ jobs:
       - name: Run OVH publication tests
         run: bash .github/scripts/tests/test-ovh-publication.sh
 
+      - name: Run n8n contract tests
+        run: bash .github/scripts/tests/test-n8n-contract.sh
+
       - name: Run backup and restore script tests
         run: bash scripts/ops/tests/test-backup-restore.sh
 
