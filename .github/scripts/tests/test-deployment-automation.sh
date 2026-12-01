@@ -635,7 +635,66 @@ FAKE_GH
   chmod +x "$fake_bin/gh"
 }
 
-write_fake_gh
+write_fake_aws() {
+  cat > "$fake_bin/aws" <<'FAKE_AWS'
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ "$1" == "s3api" && "$2" == "get-object" ]] || {
+  echo "fake aws: commande inattendue" >&2
+  exit 1
+}
+
+key=""
+version_id=""
+destination=""
+shift 2
+while (($#)); do
+  case "$1" in
+    --endpoint-url|--region|--bucket|--output) shift 2 ;;
+    --key) key="$2"; shift 2 ;;
+    --version-id) version_id="$2"; shift 2 ;;
+    --no-cli-pager) shift ;;
+    *) destination="$1"; shift ;;
+  esac
+done
+
+case "$key" in
+  */package.tar.gz)
+    source="$GH_MOCK_DIR/s3/package.tar.gz"
+    expected_version="ovh-package-version-123"
+    ;;
+  */package.tar.gz.sha256)
+    source="$GH_MOCK_DIR/s3/package.tar.gz.sha256"
+    expected_version="ovh-checksum-version-123"
+    ;;
+  */staging-manifest.json)
+    source="$GH_MOCK_DIR/s3/staging-manifest.json"
+    expected_version="ovh-manifest-version-123"
+    ;;
+  *)
+    echo "fake aws: clé inattendue: $key" >&2
+    exit 1
+    ;;
+esac
+
+[[ -f "$source" && -n "$destination" ]] || {
+  echo "fake aws: objet ou destination absent" >&2
+  exit 1
+}
+if [[ -n "$version_id" && "$version_id" != "$expected_version" ]]; then
+  echo "fake aws: VersionId inattendu" >&2
+  exit 1
+fi
+
+mkdir -p "$(dirname "$destination")"
+cp "$source" "$destination"
+printf '{"VersionId":"%s"}\n' "$expected_version"
+FAKE_AWS
+  chmod +x "$fake_bin/aws"
+}
+
+write_fake_aws
 
 init_promotion_repo() {
   local repo="$1"
@@ -670,7 +729,7 @@ write_runs() {
   local conclusion="$3"
 
   cat > "$file" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"completed","conclusion":"${conclusion}","head_sha":"${head_sha}","event":"push","head_branch":"v0.2.0-rc.1","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"completed","conclusion":"${conclusion}","head_sha":"${head_sha}","event":"push","head_branch":"v0.2.0-rc.1","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 }
 
@@ -744,6 +803,11 @@ run_promotion() {
     GITHUB_REPOSITORY=C2ME-ORGA/chantier \
     WORK_DIR="$work_dir/promo-work" \
     GITHUB_OUTPUT="$promotion_output" \
+    OVH_S3_ENDPOINT=https://s3.eu-west-par.io.cloud.ovh.net \
+    OVH_S3_BUCKET=c2me-chantier-deployments \
+    OVH_S3_REGION=eu-west-par \
+    AWS_ACCESS_KEY_ID=test-access-key \
+    AWS_SECRET_ACCESS_KEY=test-secret-key \
     bash "$resolve_promotion"
   )
 }
@@ -759,11 +823,16 @@ prepare_promotion_case() {
   printf 'paquet\n' > "$gh_mock_dir/payload.txt"
   tar -czf "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz" -C "$gh_mock_dir" payload.txt
   package_sha="$(sha256_of "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz")"
+  package_size="$(wc -c < "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz" | tr -d '[:space:]')"
 
   printf '%s  chantier-v0.2.0-rc.1.tar.gz\n' "$package_sha" \
     > "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz.sha256"
 
   write_manifest_fixture "$gh_mock_dir/manifest/manifest.json" "$package_sha"
+  mkdir -p "$gh_mock_dir/s3"
+  cp "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz" "$gh_mock_dir/s3/package.tar.gz"
+  printf '%s  package.tar.gz\n' "$package_sha" > "$gh_mock_dir/s3/package.tar.gz.sha256"
+  cp "$gh_mock_dir/manifest/manifest.json" "$gh_mock_dir/s3/staging-manifest.json"
   write_runs "$gh_mock_dir/runs.json" "$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')" success
   write_artifacts "$gh_mock_dir/artifacts.json" false false
 }
