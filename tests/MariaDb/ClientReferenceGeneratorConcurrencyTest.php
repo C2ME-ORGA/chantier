@@ -34,11 +34,16 @@ it('generates unique sequential references across concurrent MariaDB processes',
     $processes = [];
 
     $script = sprintf(
-        "<?php\nrequire %s;\n$app = require %s;\n",
+        <<<'PHP'
+<?php
+require %s;
+$app = require %s;
+$kernel = $app->make(%s);
+$kernel->bootstrap();
+echo (new %s)->generate();
+PHP,
         var_export(base_path('vendor/autoload.php'), true),
         var_export(base_path('bootstrap/app.php'), true),
-    ).sprintf(
-        "$kernel = $app->make(%s);\n$kernel->bootstrap();\necho (new %s)->generate();\n",
         var_export(Kernel::class, true),
         var_export(ClientReferenceGenerator::class, true),
     );
