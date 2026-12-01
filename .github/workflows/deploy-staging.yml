@@ -94,6 +94,7 @@ jobs:
       sha256: ${{ steps.publish.outputs.sha256 }}
       size_bytes: ${{ steps.publish.outputs.size_bytes }}
     env:
+      GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ github.ref_name }}
       OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
       OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
