@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-script_dir="$(cd "$(dirname "$BASH_SOURCE[0]}")" && pwd)"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 project_root="$(cd "$script_dir/../../.." && pwd)"
 manifest_tool="$project_root/.github/scripts/lib/manifest.php"
 github_data_tool="$project_root/.github/scripts/lib/github-data.php"
