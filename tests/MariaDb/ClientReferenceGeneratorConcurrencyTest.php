@@ -1,7 +1,7 @@
 <?php
 
-use App\\Domains\\Clients\\Services\\ClientReferenceGenerator;
-use Illuminate\\Support\\Facades\\DB;
+use App\Domains\Clients\Services\ClientReferenceGenerator;
+use Illuminate\Support\Facades\DB;
 
 it('generates unique sequential references across concurrent MariaDB processes', function (): void {
     if (! function_exists('proc_open')) {
@@ -36,7 +36,7 @@ it('generates unique sequential references across concurrent MariaDB processes',
         'require %s; $app = require %s; $kernel = $app->make(%s); $kernel->bootstrap(); echo (new %s)->generate();',
         var_export(base_path('vendor/autoload.php'), true),
         var_export(base_path('bootstrap/app.php'), true),
-        var_export(\\Illuminate\\Contracts\\Console\\Kernel::class, true),
+        var_export(\Illuminate\Contracts\Console\Kernel::class, true),
         var_export(ClientReferenceGenerator::class, true),
     );
 
