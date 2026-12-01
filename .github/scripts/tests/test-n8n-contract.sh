@@ -22,7 +22,8 @@ grep -q 'N8N_DEPLOYMENT_WEBHOOK_URL" == https://\*' "$dispatcher"
 grep -q 'curl --proto '\''=https' "$dispatcher"
 grep -q '\$r\["correlation_id"\] !== \$argv\[2\]' "$dispatcher"
 
-php "$validator" < "$tmp/callback.json" >/dev/null
+php "$validator" < "$tmp/callback.json" > "$tmp/validated.json"
+php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(str_contains($d["summary"], "\\n") || str_contains($d["summary"], "\\r")) exit(1);' "$tmp/validated.json"
 
 # Un callback d’échec staging ne dépend pas des références S3 du paquet.
 php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["status"]="failure"; foreach (["tree_sha","artifact_id","artifact_name","package_key","package_version_id","checksum_key","checksum_version_id","sha256","size_bytes","deployment_completed_at"] as $k) unset($d[$k]); echo json_encode($d);' "$tmp/callback.json" > "$tmp/staging-failure.json"
@@ -46,8 +47,15 @@ assert_rejected "événement" '$d["event"]="deployment.requested";'
 assert_rejected "clé paquet non canonique" '$d["package_key"]="chantier/other/package.tar.gz";'
 assert_rejected "VersionId paquet absent" '$d["package_version_id"]="";'
 assert_rejected "checksum invalide" '$d["sha256"]="invalid";'
+assert_rejected "date calendaire impossible" '$d["deployment_completed_at"]="2026-02-30T10:00:00Z";'
+assert_rejected "date mal formée" '$d["deployment_completed_at"]="2026-12-01 10:00:00";'
+
+# Les retours à la ligne du résumé sont neutralisés avant toute exposition en output.
+php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["summary"]="Deployment\\nEOF\\nINJECTED=value"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/summary-control.json"
+php "$validator" < "$tmp/summary-control.json" > "$tmp/summary-normalized.json"
+php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(preg_match("/[\\\\r\\\\n\\\\x00-\\\\x1F\\\\x7F]/", $d["summary"])) exit(1);' "$tmp/summary-normalized.json"
 
 php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["environment"]="production"; $d["tag"]="v1.2.0"; $d["correlation_id"]="C2ME-ORGA/chantier:production:123456:1"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/production.json"
 php "$validator" < "$tmp/production.json" >/dev/null
 
-echo "Contrat callback n8n : 11 scénarios réussis."
+echo "Contrat callback n8n : 13 scénarios réussis."
