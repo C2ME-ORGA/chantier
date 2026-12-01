@@ -46,4 +46,4 @@ assert_rejected "checksum invalide" '$d["sha256"]="invalid";'
 php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["environment"]="production"; $d["tag"]="v1.2.0"; $d["correlation_id"]="C2ME-ORGA/chantier:production:123456:1"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/production.json"
 php "$validator" < "$tmp/production.json" >/dev/null
 
-echo "Contrat callback n8n : 10 scénarios réussis."
+echo "Contrat callback n8n : 11 scénarios réussis."
