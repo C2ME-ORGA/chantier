@@ -5,10 +5,10 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "$BASH_SOURCE[0]")" && pwd)"
-project_root="$(cd "$script_dir/../.." && pwd)"
-publisher="$script_dir/deploy/publish-ovh-artifact.sh"
-manifest_publisher="$script_dir/deploy/publish-ovh-manifest.sh"
-manifest_tool="$script_dir/lib/manifest.php"
+project_root="$(cd "$script_dir/../../.." && pwd)"
+publisher="$script_dir/../deploy/publish-ovh-artifact.sh"
+manifest_publisher="$script_dir/../deploy/publish-ovh-manifest.sh"
+manifest_tool="$project_root/.github/scripts/lib/manifest.php"
 work_dir="$(mktemp -d)"
 fake_bin="$work_dir/bin"
 storage="$work_dir/storage"
@@ -172,6 +172,7 @@ package_key="chantier/releases/$tag/$commit/$run_id-$run_attempt/package.tar.gz"
 checksum_key="chantier/releases/$tag/$commit/$run_id-$run_attempt/package.tar.gz.sha256"
 staging_manifest_key="chantier/releases/$tag/$commit/$run_id-$run_attempt/staging-manifest.json"
 package_version_id="$(php "$manifest_tool" get "$manifest_dir/manifest.json" storage.package_version_id)"
+staging_manifest_version_id="$(awk -F= '$1 == "manifest_version_id" {print $2}' "$work_dir/github-output")"
 package_size="$(wc -c < "$package_dir/chantier-$tag.tar.gz" | tr -d '[:space:]')"
 
 php "$manifest_tool" create "$production_manifest" \
@@ -218,7 +219,7 @@ php "$manifest_tool" create "$production_manifest" \
   "staging.run_id=$run_id" \
   "staging.run_attempt=$run_attempt" \
   "staging.manifest_key=$staging_manifest_key" \
-  "staging.manifest_version_id=$(php "$manifest_tool" get "$manifest_dir/manifest.json" storage.package_version_id)" \
+  "staging.manifest_version_id=$staging_manifest_version_id" \
   "staging.package_key=$package_key" \
   "staging.package_version_id=$package_version_id" \
   "staging.package_sha256=$package_sha" \
