@@ -59,23 +59,82 @@ jobs:
         id: payload
         env:
           CLIENT_PAYLOAD: ${{ toJson(github.event.client_payload) }}
+          CALLBACK_ENVIRONMENT: ${{ github.event.client_payload.environment }}
         run: |
           printf '%s' "$CLIENT_PAYLOAD" | php .github/scripts/lib/validate-n8n-callback.php > "$RUNNER_TEMP/callback.json"
-          {
-            echo "sha=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["commit_sha"];' "$RUNNER_TEMP/callback.json")"
-            echo "status=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["status"];' "$RUNNER_TEMP/callback.json")"
-            echo "tag=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["tag"];' "$RUNNER_TEMP/callback.json")"
-            echo "run_id=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["github_run_id"];' "$RUNNER_TEMP/callback.json")"
-            echo "run_attempt=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["github_run_attempt"];' "$RUNNER_TEMP/callback.json")"
-            for field in tree_sha artifact_id artifact_name package_key package_version_id checksum_key checksum_version_id sha256 size_bytes deployment_completed_at; do
-              value="$(php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); $v=$d[$argv[2]]??""; if(!is_scalar($v)){exit(1);} echo $v;' "$RUNNER_TEMP/callback.json" "$field")"
-              echo "$field=$value"
-            done
-            echo "correlation_id=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["correlation_id"];' "$RUNNER_TEMP/callback.json")"
-            echo "summary<<EOF"
-            php -r '$d=json_decode(file_get_contents($argv[1]),true); echo str_replace(["\r","\n"]," ",$d["summary"]);' "$RUNNER_TEMP/callback.json"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+          php <<'PHP'
+          <?php
+          declare(strict_types=1);
+
+          $payload = json_decode((string) file_get_contents(getenv('RUNNER_TEMP').'/callback.json'), true, 512, JSON_THROW_ON_ERROR);
+          $environment = getenv('CALLBACK_ENVIRONMENT');
+          $status = $payload['status'];
+
+          $outputs = [
+              'sha' => $payload['commit_sha'],
+              'status' => $status,
+              'tag' => $payload['tag'],
+              'run_id' => $payload['github_run_id'],
+              'run_attempt' => (string) $payload['github_run_attempt'],
+              'correlation_id' => $payload['correlation_id'],
+              'summary' => (string) preg_replace('/[\\x00-\\x1F\\x7F]+/u', ' ', $payload['summary']),
+          ];
+
+          // N'expose les métadonnées S3/artefact que pour un staging réussi.
+          if ($environment === 'staging' && $status === 'success') {
+              $prefix = sprintf('chantier/releases/%s/%s/%s-%s', $payload['tag'], $payload['commit_sha'], $payload['github_run_id'], $payload['github_run_attempt']);
+              $patterns = [
+                  'tree_sha' => '/^[0-9a-f]{40}$/',
+                  'artifact_id' => '/^[0-9]+$/',
+                  'artifact_name' => '/^chantier-package-v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[1-9][0-9]*$/',
+                  'package_version_id' => '/^(?!null$)[^\\x00-\\x1F\\x7F]+$/',
+                  'checksum_version_id' => '/^(?!null$)[^\\x00-\\x1F\\x7F]+$/',
+                  'sha256' => '/^[0-9a-f]{64}$/',
+                  'size_bytes' => '/^[1-9][0-9]*$/',
+                  'deployment_completed_at' => '/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/',
+              ];
+              foreach ($patterns as $field => $pattern) {
+                  $value = $payload[$field] ?? null;
+                  if ((! is_string($value) && ! is_int($value)) || preg_match($pattern, (string) $value) !== 1) {
+                      fwrite(STDERR, "Métadonnée callback invalide : {$field}\\n");
+                      exit(1);
+                  }
+                  $outputs[$field] = (string) $value;
+              }
+              foreach ([
+                  'package_key' => $prefix.'/package.tar.gz',
+                  'checksum_key' => $prefix.'/package.tar.gz.sha256',
+              ] as $field => $expected) {
+                  if (($payload[$field] ?? null) !== $expected) {
+                      fwrite(STDERR, "Clé S3 callback non canonique : {$field}\\n");
+                      exit(1);
+                  }
+                  $outputs[$field] = $expected;
+              }
+              if ($payload['artifact_name'] !== 'chantier-package-'.$payload['tag']) {
+                  fwrite(STDERR, "Nom d'artefact callback incohérent.\\n");
+                  exit(1);
+              }
+          }
+
+          foreach ($outputs as $name => $value) {
+              if (! is_string($value) || preg_match('/[\\r\\n\\x00-\\x1F\\x7F]/', $value) === 1) {
+                  fwrite(STDERR, "Valeur de sortie GitHub invalide : {$name}\\n");
+                  exit(1);
+              }
+          }
+
+          $handle = fopen((string) getenv('GITHUB_OUTPUT'), 'ab');
+          if ($handle === false) {
+              throw new RuntimeException('Impossible d’ouvrir GITHUB_OUTPUT.');
+          }
+          foreach ($outputs as $name => $value) {
+              if (fwrite($handle, $name.'='.$value."\\n") === false) {
+                  throw new RuntimeException('Échec d’écriture dans GITHUB_OUTPUT.');
+              }
+          }
+          fclose($handle);
+          PHP
 
       - name: Verify source workflow run
         env:
