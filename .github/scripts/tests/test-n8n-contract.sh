@@ -14,6 +14,9 @@ dispatcher="$root/.github/scripts/deploy/dispatch-n8n.sh"
 grep -q "Verify callback sender" "$workflow"
 grep -q 'EXPECTED_APP_SLUG' "$workflow"
 grep -q '\$expectedCorrelation = sprintf' "$dispatcher"
+grep -q 'N8N_DEPLOYMENT_WEBHOOK_URL" == https://\*' "$dispatcher"
+grep -q 'curl --proto '\''=https' "$dispatcher"
+grep -q '\$r\["correlation_id"\] !== \$argv\[2\]' "$dispatcher"
 
 php "$validator" < "$tmp/callback.json" >/dev/null
 
