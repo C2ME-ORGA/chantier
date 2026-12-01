@@ -841,7 +841,7 @@ prepare_promotion_case() {
 prepare_promotion_case
 : > "$promotion_output"
 
-if run_promotion >/dev/null 2>&1; then
+if run_promotion > "$work_dir/promotion.stdout" 2> "$work_dir/promotion.stderr"; then
   pass
   assert_contains "$promotion_output" "candidate_tag=v0.2.0-rc.1" "Promotion nominale"
   assert_contains "$promotion_output" "staging_run_id=123" "Promotion nominale"
@@ -851,6 +851,7 @@ if run_promotion >/dev/null 2>&1; then
   assert_contains "$promotion_output" "package_artifact_id=456" "Promotion nominale"
   assert_contains "$promotion_output" "sha256=$package_sha" "Promotion nominale"
 else
+  cat "$work_dir/promotion.stderr" >&2
   fail "Promotion nominale : la résolution aurait dû réussir."
 fi
 
