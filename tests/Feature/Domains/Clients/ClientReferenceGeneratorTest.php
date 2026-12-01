@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Services\ClientReferenceGenerator;
 use Illuminate\Support\Facades\DB;
 
@@ -24,4 +25,20 @@ it('fails explicitly when the client sequence is missing', function (): void {
 
     expect(fn () => (new ClientReferenceGenerator)->generate())
         ->toThrow(RuntimeException::class, 'La séquence des références clients est introuvable.');
+});
+
+
+it('generates the client reference automatically when creating a client', function (): void {
+    $client = Client::factory()->create(['reference' => 'CLI-999999']);
+
+    expect($client->reference)->toBe('CLI-000001');
+});
+
+it('prevents changing a client reference after creation', function (): void {
+    $client = Client::factory()->create();
+
+    expect(fn () => $client->update(['reference' => 'CLI-999999']))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+
+    expect($client->fresh()->reference)->toBe('CLI-000001');
 });
