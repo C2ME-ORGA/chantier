@@ -66,7 +66,6 @@ it('refuse une valeur non textuelle pour les identifiants', function (): void {
     expect(validateClientIdentifierRule(new SirenRule, 732829320))->not->toBe([]);
 });
 
-
 it('validates normalized email addresses with a reusable Laravel rule', function (): void {
     expect(validateClientIdentifierRule(new EmailRule, 'contact@c2me.fr'))->toBe([])
         ->and(validateClientIdentifierRule(new EmailRule, 'contact@@c2me.fr'))->not->toBe([]);
