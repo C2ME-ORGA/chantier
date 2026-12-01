@@ -457,6 +457,49 @@ if [[ "$(php "$manifest_tool" get "$manifest_file" workflow.run_id)" == "123" ]]
 if [[ "$(php "$manifest_tool" get "$manifest_file" github_artifact.id)" == "456" ]]; then pass; else fail "Lecture imbriquée du manifeste incorrecte."; fi
 if [[ "$(php "$manifest_tool" get "$manifest_file" package.sha256)" == "$(fake_sha256 d)" ]]; then pass; else fail "Les valeurs du manifeste doivent être conservées."; fi
 
+# Le schéma v2 est exclusif : les anciens manifestes et les anciens champs
+# d'identité d'artefact GitHub ne peuvent pas être acceptés.
+cp "$manifest_file" "$work_dir/manifest-v1.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["schema_version"]="1";file_put_contents($f,json_encode($d));' "$work_dir/manifest-v1.json"
+run_fails_with_message "Manifeste v1 refusé" "Version de schéma non supportée" \
+  php "$manifest_tool" validate "$work_dir/manifest-v1.json"
+
+cp "$manifest_file" "$work_dir/manifest-legacy-artifact.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["artifact"]=["id"=>"456","name"=>"legacy"];file_put_contents($f,json_encode($d));' "$work_dir/manifest-legacy-artifact.json"
+run_fails_with_message "Ancien champ artifact refusé" "Champ(s) non autorisé(s)" \
+  php "$manifest_tool" validate "$work_dir/manifest-legacy-artifact.json"
+
+cp "$manifest_file" "$work_dir/manifest-wrong-bucket.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["storage"]["bucket"]="another-bucket";file_put_contents($f,json_encode($d));' "$work_dir/manifest-wrong-bucket.json"
+run_fails_with_message "Bucket OVH inattendu refusé" "Bucket OVH Object Storage inattendu" \
+  php "$manifest_tool" validate "$work_dir/manifest-wrong-bucket.json"
+
+cp "$manifest_file" "$work_dir/manifest-key-collision.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["storage"]["package_key"]="chantier/releases/v0.2.0-rc.1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/999-1/package.tar.gz";file_put_contents($f,json_encode($d));' "$work_dir/manifest-key-collision.json"
+run_fails_with_message "Clé S3 non canonique refusée" "Clé S3 du paquet non conforme" \
+  php "$manifest_tool" validate "$work_dir/manifest-key-collision.json"
+
+cp "$manifest_file" "$work_dir/manifest-no-version-id.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);unset($d["storage"]["package_version_id"]);file_put_contents($f,json_encode($d));' "$work_dir/manifest-no-version-id.json"
+run_fails_with_message "Version S3 absente refusée" "Champ obligatoire absent" \
+  php "$manifest_tool" validate "$work_dir/manifest-no-version-id.json"
+
+cp "$manifest_file" "$work_dir/manifest-bad-checksum-key.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["storage"]["checksum_key"]="other/checksum";file_put_contents($f,json_encode($d));' "$work_dir/manifest-bad-checksum-key.json"
+run_fails_with_message "Clé checksum incohérente refusée" "Clé S3 du checksum incohérente" \
+  php "$manifest_tool" validate "$work_dir/manifest-bad-checksum-key.json"
+
+cp "$manifest_file" "$work_dir/manifest-zero-size.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["package"]["size_bytes"]="0";file_put_contents($f,json_encode($d));' "$work_dir/manifest-zero-size.json"
+run_fails_with_message "Taille de paquet nulle refusée" "entier strictement positif" \
+  php "$manifest_tool" validate "$work_dir/manifest-zero-size.json"
+
+cp "$manifest_file" "$work_dir/manifest-deployment-pending.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["deployment"]["status"]="pending";file_put_contents($f,json_encode($d));' "$work_dir/manifest-deployment-pending.json"
+run_fails_with_message "Déploiement non réussi refusé" "Valeur invalide pour deployment.status" \
+  php "$manifest_tool" validate "$work_dir/manifest-deployment-pending.json"
+
+
 run_fails "Clé de manifeste absente" \
   php "$manifest_tool" get "$manifest_file" artifact.absent
 
