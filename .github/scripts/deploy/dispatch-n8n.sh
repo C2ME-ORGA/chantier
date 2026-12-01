@@ -33,7 +33,8 @@ foreach ($required as $key) {
 }
 if (($data["schema_version"] ?? null) !== 1 || ($data["event"] ?? null) !== "deployment.requested") exit(1);
 if (($data["repository"] ?? null) !== "C2ME-ORGA/chantier") exit(1);
-if (!in_array($data["environment"] ?? null, ["staging","production"], true)) exit(1);
+if (($data["environment"] ?? null) !== "staging") exit(1);
+if (!is_string($data["tag"] ?? null) || !preg_match("/^v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[1-9][0-9]*$/", $data["tag"])) exit(1);
 if (!preg_match("/^[0-9a-f]{40}$/", $data["commit_sha"] ?? "")) exit(1);
 if (!preg_match("/^[0-9a-f]{40}$/", $data["tree_sha"] ?? "")) exit(1);
 if (!preg_match("/^[0-9]+$/", (string) ($data["github_run_id"] ?? ""))) exit(1);
