@@ -187,6 +187,7 @@ pass "publication du paquet seul avant déploiement, sans manifeste anticipé"
 
 # Le publisher générique accepte un manifeste staging canonique après succès du déploiement.
 staging_manifest="$work_dir/staging-manifest.json"
+package_size="$(wc -c < "$package_dir/chantier-$tag.tar.gz" | tr -d '[:space:]')"
 package_only_version="$(awk -F= '$1 == "package_version_id" {print $2}' "$package_only_output")"
 checksum_only_version="$(awk -F= '$1 == "checksum_version_id" {print $2}' "$package_only_output")"
 package_only_key="chantier/releases/$tag/$commit/987654322-1/package.tar.gz"
