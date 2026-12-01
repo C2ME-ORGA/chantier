@@ -9,6 +9,12 @@ cat > "$tmp/callback.json" <<'JSON'
 JSON
 
 validator="$root/.github/scripts/lib/validate-n8n-callback.php"
+workflow="$root/.github/workflows/n8n-deployment-callback.yml"
+dispatcher="$root/.github/scripts/deploy/dispatch-n8n.sh"
+grep -q "Verify callback sender" "$workflow"
+grep -q 'EXPECTED_APP_SLUG' "$workflow"
+grep -q '\$expectedCorrelation = sprintf' "$dispatcher"
+
 php "$validator" < "$tmp/callback.json" >/dev/null
 
 assert_rejected() {
