@@ -28,10 +28,27 @@ command -v php >/dev/null 2>&1 || fail "PHP absent du runner."
 
 php "$manifest_tool" validate "$manifest_file" >/dev/null
 environment="$(php "$manifest_tool" get "$manifest_file" environment)"
-[[ "$environment" == "production" ]] || fail "Seul un manifeste production peut être publié par ce script."
-
 manifest_key="$(php "$manifest_tool" get "$manifest_file" storage.manifest_key)"
-[[ "$manifest_key" == chantier/releases/*/production/*/production-manifest.json ]] || fail "Clé de manifeste production non canonique."
+
+case "$environment" in
+  staging)
+    tag="$(php "$manifest_tool" get "$manifest_file" tag)"
+    commit_sha="$(php "$manifest_tool" get "$manifest_file" commit_sha)"
+    run_id="$(php "$manifest_tool" get "$manifest_file" workflow.run_id)"
+    run_attempt="$(php "$manifest_tool" get "$manifest_file" workflow.run_attempt)"
+    [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]] || fail "Tag staging invalide."
+    [[ "$commit_sha" =~ ^[0-9a-f]{40}$ ]] || fail "Commit staging invalide."
+    [[ "$run_id" =~ ^[0-9]+$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || fail "Run staging invalide."
+    expected_key="chantier/releases/$tag/$commit_sha/$run_id-$run_attempt/staging-manifest.json"
+    [[ "$manifest_key" == "$expected_key" ]] || fail "Clé de manifeste staging non canonique."
+    ;;
+  production)
+    [[ "$manifest_key" == chantier/releases/*/production/*/production-manifest.json ]] || fail "Clé de manifeste production non canonique."
+    ;;
+  *)
+    fail "Environnement de manifeste non pris en charge."
+    ;;
+esac
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
