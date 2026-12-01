@@ -24,7 +24,7 @@ grep -q '\$r\["correlation_id"\] !== \$argv\[2\]' "$dispatcher"
 
 # Le workflow staging doit publier uniquement le paquet avant le dispatch n8n.
 staging_workflow="$root/.github/workflows/deploy-staging.yml"
-grep -q 'name: dispatch-n8n' "$staging_workflow"
+grep -q '^  dispatch-n8n:' "$staging_workflow"
 grep -q -- '--package-only' "$staging_workflow"
 grep -q 'N8N_DEPLOYMENT_WEBHOOK_URL' "$staging_workflow"
 grep -q 'N8N_DEPLOYMENT_WEBHOOK_TOKEN' "$staging_workflow"
