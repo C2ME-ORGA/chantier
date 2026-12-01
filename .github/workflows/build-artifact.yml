@@ -1,0 +1,232 @@
+name: build-artifact
+
+on:
+  workflow_run:
+    workflows:
+      - tests
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: artifact-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and publish production artifact
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: artifact-publish
+    env:
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      SOURCE_BRANCH: ${{ github.event.workflow_run.head_branch }}
+
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.18.0'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install production PHP dependencies
+        run: |
+          composer install \
+            --no-dev \
+            --no-interaction \
+            --prefer-dist \
+            --optimize-autoloader \
+            --no-progress
+
+          composer check-platform-reqs --no-dev
+
+      - name: Install Node dependencies and build frontend
+        run: |
+          npm ci
+          npm run build
+          test -f public/build/manifest.json
+
+      - name: Assemble production artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          STAGING="${RUNNER_TEMP}/chantier-artifact"
+          rm -rf "$STAGING"
+          mkdir -p "$STAGING"
+
+          cp -a \
+            app \
+            artisan \
+            bootstrap \
+            config \
+            database \
+            public \
+            resources \
+            routes \
+            vendor \
+            composer.json \
+            composer.lock \
+            "$STAGING/"
+
+          for optional_path in lang modules; do
+            if [[ -e "$optional_path" ]]; then
+              cp -a "$optional_path" "$STAGING/"
+            fi
+          done
+
+          # Runtime data is provided by the persistent shared/storage directory.
+          rm -rf "$STAGING/public/storage"
+          rm -f "$STAGING/public/hot"
+
+          # Remove environment files and development-only directories defensively.
+          find "$STAGING" -type f \( -name '.env' -o -name '.env.*' \) -delete
+          find "$STAGING" -type d \( -name '.git' -o -name 'node_modules' \) -prune -exec rm -rf {} +
+
+          test -f "$STAGING/vendor/autoload.php"
+          test -f "$STAGING/public/build/manifest.json"
+          test -d "$STAGING/bootstrap/cache"
+          test ! -d "$STAGING/storage"
+          test ! -d "$STAGING/node_modules"
+          test ! -e "$STAGING/public/hot"
+          test ! -e "$STAGING/public/storage"
+
+          if find "$STAGING" -type f \( -name '.env' -o -name '.env.*' \) -print -quit | grep -q .; then
+            echo "Environment file detected in artifact staging directory." >&2
+            exit 1
+          fi
+
+          cd "$STAGING"
+          zip -qr "$GITHUB_WORKSPACE/application.zip" .
+
+      - name: Generate checksum and release manifest
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sha256sum application.zip > application.zip.sha256
+
+          ARTIFACT_SHA256="$(sha256sum application.zip | cut -d ' ' -f 1)"
+          COMPOSER_LOCK_SHA256="$(sha256sum composer.lock | cut -d ' ' -f 1)"
+          PACKAGE_LOCK_SHA256="$(sha256sum package-lock.json | cut -d ' ' -f 1)"
+          BUILD_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          OBJECT_PREFIX="chantier/releases/${SOURCE_SHA}/${BUILD_ID}"
+          BUILT_AT="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+
+          jq -n \
+            --arg application "c2me-chantier" \
+            --arg repository "${GITHUB_REPOSITORY}" \
+            --arg branch "${SOURCE_BRANCH}" \
+            --arg commit "${SOURCE_SHA}" \
+            --arg build_id "$BUILD_ID" \
+            --arg built_at "$BUILT_AT" \
+            --arg php "$(php -r 'echo PHP_VERSION;')" \
+            --arg composer "$(composer --version --no-ansi | head -n 1)" \
+            --arg node "$(node --version)" \
+            --arg npm "$(npm --version)" \
+            --arg composer_lock_sha256 "$COMPOSER_LOCK_SHA256" \
+            --arg package_lock_sha256 "$PACKAGE_LOCK_SHA256" \
+            --arg filename "application.zip" \
+            --arg sha256 "$ARTIFACT_SHA256" \
+            --arg object_prefix "$OBJECT_PREFIX" \
+            --arg workflow_run_id "$GITHUB_RUN_ID" \
+            --arg workflow_run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{
+              application: $application,
+              repository: $repository,
+              branch: $branch,
+              commit: $commit,
+              build_id: $build_id,
+              built_at: $built_at,
+              workflow: {
+                run_id: $workflow_run_id,
+                run_attempt: $workflow_run_attempt
+              },
+              runtime: {
+                php: $php,
+                composer: $composer,
+                node: $node,
+                npm: $npm
+              },
+              dependencies: {
+                composer_lock_sha256: $composer_lock_sha256,
+                package_lock_sha256: $package_lock_sha256
+              },
+              artifact: {
+                filename: $filename,
+                sha256: $sha256,
+                object_prefix: $object_prefix
+              }
+            }' > manifest.json
+
+          echo "object_prefix=$OBJECT_PREFIX" >> "$GITHUB_OUTPUT"
+          echo "artifact_sha256=$ARTIFACT_SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Publish artifact to OVHcloud Object Storage
+        id: publish
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.OVH_S3_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.OVH_S3_SECRET_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.OVH_S3_REGION }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+          OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
+          OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          aws --version
+
+          PREFIX="${{ steps.metadata.outputs.object_prefix }}"
+          DESTINATION="s3://${OVH_S3_BUCKET}/${PREFIX}"
+
+          # Publish the manifest last: its presence indicates that the release is complete.
+          aws s3 cp application.zip "$DESTINATION/application.zip" \
+            --endpoint-url "$OVH_S3_ENDPOINT" \
+            --region "$AWS_DEFAULT_REGION" \
+            --content-type "application/zip" \
+            --only-show-errors
+
+          aws s3 cp application.zip.sha256 "$DESTINATION/application.zip.sha256" \
+            --endpoint-url "$OVH_S3_ENDPOINT" \
+            --region "$AWS_DEFAULT_REGION" \
+            --content-type "text/plain" \
+            --only-show-errors
+
+          aws s3 cp manifest.json "$DESTINATION/manifest.json" \
+            --endpoint-url "$OVH_S3_ENDPOINT" \
+            --region "$AWS_DEFAULT_REGION" \
+            --content-type "application/json" \
+            --only-show-errors
+
+          {
+            echo "### Production artifact published"
+            echo
+            echo "- Commit: `$SOURCE_SHA`"
+            echo "- Object prefix: `$PREFIX`"
+            echo "- SHA-256: `${{ steps.metadata.outputs.artifact_sha256 }}`"
+            echo "- Bucket: `$OVH_S3_BUCKET`"
+          } >> "$GITHUB_STEP_SUMMARY"
