@@ -3,6 +3,20 @@
 declare(strict_types=1);
 
 $payload = json_decode((string) file_get_contents('php://stdin'), true, 512, JSON_THROW_ON_ERROR);
+
+function is_valid_utc_timestamp(mixed $value): bool
+{
+    if (! is_string($value) || preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/', $value) !== 1) {
+        return false;
+    }
+
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d\\TH:i:s\\Z', $value, new DateTimeZone('UTC'));
+    $errors = DateTimeImmutable::getLastErrors();
+
+    return $date !== false
+        && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+        && $date->format('Y-m-d\\TH:i:s\\Z') === $value;
+}
 if (! is_array($payload)) {
     fwrite(STDERR, "Payload callback JSON invalide.\\n");
     exit(1);
@@ -62,8 +76,7 @@ $valid = ($payload['schema_version'] ?? null) === 1
         && preg_match('/^[0-9a-f]{64}$/', $payload['sha256']) === 1
         && is_int($payload['size_bytes'] ?? null)
         && $payload['size_bytes'] > 0
-        && is_string($payload['deployment_completed_at'] ?? null)
-        && preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/', $payload['deployment_completed_at']) === 1
+        && is_valid_utc_timestamp($payload['deployment_completed_at'] ?? null)
     )))
     && is_string($payload['summary'] ?? null)
     && strlen($payload['summary']) <= 1000;
@@ -93,5 +106,10 @@ if (! $valid) {
     fwrite(STDERR, "Payload callback n8n invalide ou non canonique.\\n");
     exit(1);
 }
+
+// GITHUB_OUTPUT consumes this summary in a fixed-delimiter multiline block.
+// Normalize all control characters to spaces so callback content cannot inject
+// additional output variables or terminate that block.
+$payload['summary'] = trim((string) preg_replace('/[\\x00-\\x1F\\x7F]+/u', ' ', $payload['summary']));
 
 echo json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
