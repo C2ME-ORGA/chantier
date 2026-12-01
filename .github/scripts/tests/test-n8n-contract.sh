@@ -24,6 +24,10 @@ grep -q '\$r\["correlation_id"\] !== \$argv\[2\]' "$dispatcher"
 
 php "$validator" < "$tmp/callback.json" >/dev/null
 
+# Un callback d’échec staging ne dépend pas des références S3 du paquet.
+php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["status"]="failure"; foreach (["tree_sha","artifact_id","artifact_name","package_key","package_version_id","checksum_key","checksum_version_id","sha256","size_bytes","deployment_completed_at"] as $k) unset($d[$k]); echo json_encode($d);' "$tmp/callback.json" > "$tmp/staging-failure.json"
+php "$validator" < "$tmp/staging-failure.json" >/dev/null
+
 assert_rejected() {
   local name="$1"
   local expression="$2"
