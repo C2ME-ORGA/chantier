@@ -32,7 +32,7 @@ php "$validator" < "$tmp/staging-failure.json" >/dev/null
 assert_rejected() {
   local name="$1"
   local expression="$2"
-  php -r '$d=json_decode(file_get_contents($argv[1]),true); eval($argv[2]); echo json_encode($d);' "$tmp/callback.json" "$expression" > "$tmp/invalid.json"
+  php -r '$d=json_decode(file_get_contents($argv[1]),true); eval($argv[2]); echo json_encode($d);' "$tmp/callback.json" "$expression" "${3:-}" > "$tmp/invalid.json"
   if php "$validator" < "$tmp/invalid.json" >/dev/null 2>&1; then
     echo "Échec : callback invalide accepté ($name)." >&2
     exit 1
@@ -49,6 +49,10 @@ assert_rejected "VersionId paquet absent" '$d["package_version_id"]="";'
 assert_rejected "checksum invalide" '$d["sha256"]="invalid";'
 assert_rejected "date calendaire impossible" '$d["deployment_completed_at"]="2026-02-30T10:00:00Z";'
 assert_rejected "date mal formée" '$d["deployment_completed_at"]="2026-12-01 10:00:00";'
+# Les métadonnées de succès refusent les retours à la ligne susceptibles d'injecter GITHUB_OUTPUT.
+for field in tree_sha artifact_id artifact_name package_key package_version_id checksum_key checksum_version_id sha256 size_bytes deployment_completed_at; do
+  assert_rejected "retour à la ligne dans $field" '$d[$argv[3]]="valid".chr(10)."INJECTED=value";' "$field"
+done
 
 # Les retours à la ligne du résumé sont neutralisés avant toute exposition en output.
 php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["summary"]="Deployment".chr(10)."EOF".chr(13).chr(10)."INJECTED=value"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/summary-control.json"
@@ -58,4 +62,4 @@ php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR)
 php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["environment"]="production"; $d["tag"]="v1.2.0"; $d["correlation_id"]="C2ME-ORGA/chantier:production:123456:1"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/production.json"
 php "$validator" < "$tmp/production.json" >/dev/null
 
-echo "Contrat callback n8n : 13 scénarios réussis."
+echo "Contrat callback n8n : scénarios nominaux et rejets d’injection réussis."
