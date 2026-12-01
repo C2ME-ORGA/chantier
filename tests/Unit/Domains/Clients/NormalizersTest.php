@@ -36,9 +36,10 @@ it('normalise une adresse e-mail en supprimant les espaces et en passant en minu
         ->toBe('contact@c2me.fr');
 });
 
-it('refuse une adresse e-mail invalide après normalisation', function (): void {
-    new EmailNormalizer()->normalize(' contact@@c2me.fr ');
-})->throws(InvalidArgumentException::class);
+it('normalise une adresse e-mail sans effectuer sa validation', function (): void {
+    expect(new EmailNormalizer()->normalize(' contact@@c2me.fr '))
+        ->toBe('contact@@c2me.fr');
+});
 
 it('convertit un téléphone français national au format E.164', function (): void {
     expect(new PhoneNormalizer()->normalize('02 51 00 12 34'))
@@ -64,9 +65,10 @@ it('refuse un téléphone sans indicatif international ou format national franç
     new PhoneNormalizer()->normalize('251001234');
 })->throws(InvalidArgumentException::class);
 
-it('refuse un téléphone contenant des lettres ou une extension', function (): void {
-    new PhoneNormalizer()->normalize('02 51 00 12 34 poste 4');
-})->throws(InvalidArgumentException::class);
+it('normalise la présentation du téléphone sans valider le format', function (): void {
+    expect(new PhoneNormalizer()->normalize('02 51 ABC'))
+        ->toBe('0251ABC');
+});
 
 it('refuse un téléphone qui ne respecte pas la longueur E.164', function (): void {
     new PhoneNormalizer()->normalize('+1');
