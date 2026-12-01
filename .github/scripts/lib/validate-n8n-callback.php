@@ -41,14 +41,14 @@ $valid = ($payload['schema_version'] ?? null) === 1
     && is_string($payload['commit_sha'] ?? null)
     && preg_match('/^[0-9a-f]{40}$/', $payload['commit_sha']) === 1
     && ($environment !== 'staging' || ($payload['status'] !== 'success' || (is_string($payload['tree_sha'] ?? null)
-        && preg_match('/^[0-9a-f]{40}$/', $payload['tree_sha']) === 1))
+        && preg_match('/^[0-9a-f]{40}$/', $payload['tree_sha']) === 1)))
     && is_string($payload['github_run_id'] ?? null)
     && preg_match('/^[0-9]+$/', $payload['github_run_id']) === 1
     && is_int($payload['github_run_attempt'] ?? null)
     && $payload['github_run_attempt'] > 0
     && is_string($payload['tag'] ?? null)
     && preg_match($tagPattern, $payload['tag']) === 1
-    && ($environment !== 'staging' || (
+    && ($environment !== 'staging' || ($payload['status'] !== 'success' || (
         is_string($payload['artifact_id'] ?? null)
         && preg_match('/^[0-9]+$/', $payload['artifact_id']) === 1
         && ($payload['artifact_name'] ?? null) === 'chantier-package-'.$payload['tag']
@@ -83,7 +83,7 @@ $prefix = sprintf(
 );
 $valid = $valid
     && $payload['correlation_id'] === $expectedCorrelation;
-if ($environment === 'staging') {
+if ($environment === 'staging' && ($payload['status'] ?? null) === 'success') {
     $valid = $valid
         && ($payload['package_key'] ?? null) === $prefix.'/package.tar.gz'
         && ($payload['checksum_key'] ?? null) === $prefix.'/package.tar.gz.sha256';
