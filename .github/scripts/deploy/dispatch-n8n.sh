@@ -44,9 +44,13 @@ $a = $data["artifact"];
 if (!is_array($a) || ($a["bucket"] ?? null) !== "c2me-chantier-deployments") exit(1);
 if (!preg_match("/^[0-9a-f]{64}$/", $a["sha256"] ?? "")) exit(1);
 if (!is_int($a["size_bytes"] ?? null) || $a["size_bytes"] < 1) exit(1);
-foreach (["package_key","package_version_id","checksum_key"] as $key) {
-    if (!is_string($a[$key] ?? null) || $a[$key] === "") exit(1);
+foreach (["package_key","package_version_id","checksum_key","checksum_version_id"] as $key) {
+    if (!is_string($a[$key] ?? null) || $a[$key] === "" || $a[$key] === "null"
+        || preg_match("/[\\\\x00-\\\\x1F\\\\x7F]/", $a[$key]) === 1) exit(1);
 }
+$prefix = sprintf("chantier/releases/%s/%s/%s-%s", $data["tag"], $data["commit_sha"], $data["github_run_id"], $data["github_run_attempt"]);
+if (($a["package_key"] ?? null) !== $prefix."/package.tar.gz"
+    || ($a["checksum_key"] ?? null) !== $prefix."/package.tar.gz.sha256") exit(1);
 ' "$payload_file" || fail "Payload de déploiement invalide."
 expected_correlation="$(php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); echo $d["correlation_id"];' "$payload_file")"
 
