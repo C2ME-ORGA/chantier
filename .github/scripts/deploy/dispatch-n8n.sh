@@ -27,13 +27,15 @@ command -v curl >/dev/null 2>&1 || fail "curl absent."
 
 php -r '
 $data = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
-$required = ["schema_version","event","correlation_id","environment","repository","tag","commit_sha","tree_sha","github_run_id","github_run_attempt","artifact"];
+$required = ["schema_version","event","correlation_id","environment","repository","tag","commit_sha","tree_sha","github_run_id","github_run_attempt","artifact_id","artifact_name","artifact"];
 foreach ($required as $key) {
     if (!array_key_exists($key, $data)) { fwrite(STDERR, "Champ requis absent: {$key}\n"); exit(1); }
 }
 if (($data["schema_version"] ?? null) !== 1 || ($data["event"] ?? null) !== "deployment.requested") exit(1);
 if (($data["repository"] ?? null) !== "C2ME-ORGA/chantier") exit(1);
 if (($data["environment"] ?? null) !== "staging") exit(1);
+if (!preg_match("/^[0-9]+$/", (string) ($data["artifact_id"] ?? ""))) exit(1);
+if (($data["artifact_name"] ?? null) !== "chantier-package-".$data["tag"]) exit(1);
 if (!is_string($data["tag"] ?? null) || !preg_match("/^v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[1-9][0-9]*$/", $data["tag"])) exit(1);
 if (!preg_match("/^[0-9a-f]{40}$/", $data["commit_sha"] ?? "")) exit(1);
 if (!preg_match("/^[0-9a-f]{40}$/", $data["tree_sha"] ?? "")) exit(1);
