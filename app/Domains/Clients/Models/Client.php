@@ -25,11 +25,11 @@ final class Client extends ArchivableModel
     {
         parent::booted();
 
-        static::creating(function (self $client): void {
+        self::creating(function (self $client): void {
             $client->reference = app(ClientReferenceGenerator::class)->generate();
         });
 
-        static::updating(function (self $client): void {
+        self::updating(function (self $client): void {
             if ($client->isDirty('reference')) {
                 throw ValidationException::withMessages([
                     'reference' => 'La référence client ne peut pas être modifiée après sa création.',
