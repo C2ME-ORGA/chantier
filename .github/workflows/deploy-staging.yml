@@ -18,103 +18,46 @@ defaults:
     shell: bash
 
 jobs:
-  deploy:
-    name: deploy-staging
+  build:
+    name: build-staging-package
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    environment: staging
-
     outputs:
       commit_sha: ${{ steps.tag.outputs.commit_sha }}
       tree_sha: ${{ steps.tag.outputs.tree_sha }}
       artifact_id: ${{ steps.artifact.outputs.artifact_id }}
       artifact_name: ${{ steps.artifact.outputs.artifact_name }}
-      deployment_completed_at: ${{ steps.completion.outputs.completed_at }}
-
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ github.ref_name }}
-      DEPLOY_ENVIRONMENT: ${{ vars.DEPLOY_ENVIRONMENT }}
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
-      APP_URL: ${{ vars.APP_URL }}
-      DEPLOY_PHP_BIN: ${{ vars.DEPLOY_PHP_BIN }}
-      DEPLOY_ROUTE_CACHE: ${{ vars.DEPLOY_ROUTE_CACHE }}
-      DEPLOY_QUEUE_RESTART: ${{ vars.DEPLOY_QUEUE_RESTART }}
       GITHUB_REPOSITORY_NAME: ${{ github.repository }}
-
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-
       - name: Validate release candidate tag
         id: tag
         run: |
           bash .github/scripts/deploy/validate-tag.sh \
-            --channel staging \
-            --tag "$RELEASE_TAG" \
-            --ref origin/develop
-
-      - name: Validate environment configuration
-        run: |
-          expected_environment='staging'
-          expected_path='/www/wwwroot/chantier-staging.c2me.ovh'
-          legacy_path='/www/wwwroot/chantier-staging'
-          expected_url='https://chantier-staging.c2me.ovh'
-
-          if [[ "$DEPLOY_PATH" == "$legacy_path" ]]; then
-            echo "DEPLOY_PATH utilise un chemin obsolète : $DEPLOY_PATH" >&2
-            exit 1
-          fi
-
-          if [[ "$DEPLOY_ENVIRONMENT" != "$expected_environment" ]]; then
-            echo "DEPLOY_ENVIRONMENT incohérent pour ce workflow." >&2
-            exit 1
-          fi
-
-          if [[ "$DEPLOY_PATH" != "$expected_path" ]]; then
-            echo "DEPLOY_PATH incohérent pour ce workflow." >&2
-            exit 1
-          fi
-
-          if [[ "$APP_URL" != "$expected_url" ]]; then
-            echo "APP_URL incohérent pour ce workflow." >&2
-            exit 1
-          fi
-
-          if [[ "$DEPLOY_ROUTE_CACHE" != 'true' && "$DEPLOY_ROUTE_CACHE" != 'false' ]]; then
-            echo "DEPLOY_ROUTE_CACHE doit valoir true ou false." >&2
-            exit 1
-          fi
-
-          if [[ "$DEPLOY_QUEUE_RESTART" != 'true' && "$DEPLOY_QUEUE_RESTART" != 'false' ]]; then
-            echo "DEPLOY_QUEUE_RESTART doit valoir true ou false." >&2
-            exit 1
-          fi
-
+            --channel staging --tag "$RELEASE_TAG" --ref origin/develop
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.4'
           tools: composer:v2
           coverage: none
-
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
           cache: npm
-
       - name: Build deployment package
         id: build
         run: |
-          bash .github/scripts/package/build-package.sh \
-            --tag "$RELEASE_TAG" \
-            --output-dir "$RUNNER_TEMP/artifact"
-
-      - name: Publish immutable package artifact
+          bash .github/scripts/package/build-package.sh --tag "$RELEASE_TAG" --output-dir "$RUNNER_TEMP/artifact"
+      - name: Publish immutable GitHub package artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chantier-package-${{ github.ref_name }}
@@ -122,206 +65,35 @@ jobs:
           retention-days: 90
           compression-level: 0
           if-no-files-found: error
-
       - name: Resolve published artifact metadata
         id: artifact
         run: |
-          artifact_name="chantier-package-${RELEASE_TAG}"
-
+          artifact_name="chantier-package-$RELEASE_TAG"
           for _ in 1 2 3 4 5; do
-            gh api "repos/${GITHUB_REPOSITORY_NAME}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" \
-              > "$RUNNER_TEMP/artifacts.json"
-
+            gh api "repos/$GITHUB_REPOSITORY_NAME/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
             line="$(php .github/scripts/lib/github-data.php artifacts "$RUNNER_TEMP/artifacts.json" "$artifact_name" | head -n 1)"
-
-            if [[ -n "$line" ]]; then
-              break
-            fi
-
+            [[ -n "$line" ]] && break
             sleep 5
           done
-
-          if [[ -z "${line:-}" ]]; then
-            echo "Artefact publié introuvable : $artifact_name" >&2
-            exit 1
-          fi
-
+          [[ -n "${line:-}" ]] || { echo "Artefact publié introuvable : $artifact_name" >&2; exit 1; }
           IFS=$'\t' read -r artifact_id artifact_expired artifact_label _artifact_size <<< "$line"
-
-          if [[ "$artifact_expired" != "false" ]]; then
-            echo "Artefact publié expiré : $artifact_name" >&2
-            exit 1
-          fi
-
-          {
-            echo "artifact_id=$artifact_id"
-            echo "artifact_name=$artifact_label"
-            echo "sha256=${{ steps.build.outputs.sha256 }}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Configure SSH
-        run: |
-          for name in SSH_HOST SSH_PORT SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "Secret manquant pour l'environnement staging : $name" >&2
-              exit 1
-            fi
-          done
-
-          mkdir -p "$HOME/.ssh"
-          chmod 700 "$HOME/.ssh"
-
-          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
-          chmod 600 "$HOME/.ssh/deploy_key"
-
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/known_hosts"
-
-          if ! ssh-keygen -F "$SSH_HOST" -f "$HOME/.ssh/known_hosts" >/dev/null 2>&1 \
-            && ! ssh-keygen -F "[$SSH_HOST]:$SSH_PORT" -f "$HOME/.ssh/known_hosts" >/dev/null 2>&1; then
-            echo "SSH_KNOWN_HOSTS ne contient pas l'hôte attendu." >&2
-            exit 1
-          fi
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-
-      - name: Transfer package
-        id: transfer
-        run: |
-          remote_package="/tmp/chantier-${RELEASE_TAG}-${GITHUB_RUN_ID}.tar.gz"
-
-          scp -P "$SSH_PORT" -i "$HOME/.ssh/deploy_key" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=15 \
-            "${{ steps.build.outputs.archive_path }}" \
-            "$SSH_USER@$SSH_HOST:$remote_package"
-
-          echo "remote_package=$remote_package" >> "$GITHUB_OUTPUT"
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-
-      - name: Deploy release
-        id: deploy
-        run: |
-          release_id="${RELEASE_TAG}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-
-          ssh -p "$SSH_PORT" -i "$HOME/.ssh/deploy_key" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=15 \
-            -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-            "$SSH_USER@$SSH_HOST" \
-            "DEPLOY_PHP_BIN='$DEPLOY_PHP_BIN' bash -s -- \
-              --environment '$DEPLOY_ENVIRONMENT' \
-              --release-id '$release_id' \
-              --version '$RELEASE_TAG' \
-              --commit '${{ steps.tag.outputs.commit_sha }}' \
-              --tree '${{ steps.tag.outputs.tree_sha }}' \
-              --artifact-id '${{ steps.artifact.outputs.artifact_id }}' \
-              --sha256 '${{ steps.build.outputs.sha256 }}' \
-              --package '${REMOTE_PACKAGE}' \
-              --expected-path '$DEPLOY_PATH' \
-              --route-cache '$DEPLOY_ROUTE_CACHE' \
-              --queue-restart '$DEPLOY_QUEUE_RESTART'" \
-            < .github/scripts/deploy/remote-deploy.sh
-
-          echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          REMOTE_PACKAGE: ${{ steps.transfer.outputs.remote_package }}
-
-      - name: Check deployment
-        run: |
-          ssh -p "$SSH_PORT" -i "$HOME/.ssh/deploy_key" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=15 \
-            "$SSH_USER@$SSH_HOST" \
-            "bash -s -- \
-              --environment '$DEPLOY_ENVIRONMENT' \
-              --release-id '${{ steps.deploy.outputs.release_id }}' \
-              --version '$RELEASE_TAG' \
-              --commit '${{ steps.tag.outputs.commit_sha }}' \
-              --sha256 '${{ steps.build.outputs.sha256 }}' \
-              --expected-path '$DEPLOY_PATH'" \
-            < .github/scripts/deploy/remote-check.sh
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-
-      - name: Check HTTP health endpoint
-        run: |
-          body="$RUNNER_TEMP/health.json"
-          code=""
-          status=""
-
-          for _ in 1 2 3 4 5 6; do
-            code="$(curl -sS -o "$body" -w '%{http_code}' --max-time 15 \
-              -H 'Accept: application/json' "${APP_URL}/up" || true)"
-
-            status=""
-            if [[ -s "$body" ]]; then
-              status="$(php .github/scripts/lib/manifest.php get "$body" status 2>/dev/null || true)"
-            fi
-
-            if [[ "$code" == "200" && "$status" == "up" ]]; then
-              echo "Point de santé disponible : HTTP 200, statut up." >&2
-              exit 0
-            fi
-
-            sleep 5
-          done
-
-          echo "Point de santé indisponible : code HTTP '$code', statut '$status'." >&2
-          exit 1
-
-      - name: Record successful staging deployment
-        id: completion
-        run: |
-          echo "completed_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
-
-      - name: Clean up remote package
-        if: always()
-        continue-on-error: true
-        run: |
-          ssh -p "$SSH_PORT" -i "$HOME/.ssh/deploy_key" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=15 \
-            "$SSH_USER@$SSH_HOST" "rm -f '${{ steps.transfer.outputs.remote_package }}'"
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-
-      - name: Summary
-        run: |
-          {
-            echo "## Déploiement staging"
-            echo ""
-            echo "- Version : \`$RELEASE_TAG\`"
-            echo "- Commit : \`${{ steps.tag.outputs.commit_sha }}\`"
-            echo "- Arbre Git : \`${{ steps.tag.outputs.tree_sha }}\`"
-            echo "- Artefact : \`${{ steps.artifact.outputs.artifact_name }}\` (#${{ steps.artifact.outputs.artifact_id }})"
-            echo "- Release : \`${{ steps.deploy.outputs.release_id }}\`"
-            echo "- Point de santé : \`${APP_URL}/up\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+          [[ "$artifact_expired" == "false" ]] || { echo "Artefact GitHub expiré." >&2; exit 1; }
+          { echo "artifact_id=$artifact_id"; echo "artifact_name=$artifact_label"; } >> "$GITHUB_OUTPUT"
 
   publish-ovh:
-    name: publish-ovh
-    needs: deploy
+    name: publish-staging-package-to-ovh
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: artifact-publish
-
+    outputs:
+      package_key: ${{ steps.publish.outputs.package_key }}
+      package_version_id: ${{ steps.publish.outputs.package_version_id }}
+      checksum_key: ${{ steps.publish.outputs.checksum_key }}
+      checksum_version_id: ${{ steps.publish.outputs.checksum_version_id }}
+      sha256: ${{ steps.publish.outputs.sha256 }}
+      size_bytes: ${{ steps.publish.outputs.size_bytes }}
     env:
-      GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ github.ref_name }}
       OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
       OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
@@ -330,62 +102,116 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.OVH_S3_SECRET_KEY }}
       AWS_DEFAULT_REGION: ${{ vars.OVH_S3_REGION }}
       AWS_EC2_METADATA_DISABLED: 'true'
-
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
-
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.4'
           coverage: none
-
-      - name: Download staging package artifact
+      - name: Download immutable GitHub package
         run: |
           mkdir -p "$RUNNER_TEMP/package"
-          gh run download "$GITHUB_RUN_ID" \
-            --repo "$GITHUB_REPOSITORY" \
-            --name "${{ needs.deploy.outputs.artifact_name }}" \
-            --dir "$RUNNER_TEMP/package"
-
-      - name: Publish package and staging manifest to OVH
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "${{ needs.build.outputs.artifact_name }}" --dir "$RUNNER_TEMP/package"
+      - name: Publish package and checksum only
         id: publish
         run: |
           bash .github/scripts/deploy/publish-ovh-artifact.sh \
             --tag "$RELEASE_TAG" \
-            --commit "${{ needs.deploy.outputs.commit_sha }}" \
-            --tree "${{ needs.deploy.outputs.tree_sha }}" \
-            --run-id "$GITHUB_RUN_ID" \
-            --run-attempt "$GITHUB_RUN_ATTEMPT" \
-            --artifact-id "${{ needs.deploy.outputs.artifact_id }}" \
-            --artifact-name "${{ needs.deploy.outputs.artifact_name }}" \
-            --deployment-completed-at "${{ needs.deploy.outputs.deployment_completed_at }}" \
-            --package-dir "$RUNNER_TEMP/package" \
-            --manifest-dir "$RUNNER_TEMP/manifest"
-
-      - name: Upload temporary GitHub manifest artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: chantier-manifest-${{ github.ref_name }}
-          path: ${{ runner.temp }}/manifest/manifest.json
-          retention-days: 90
-          if-no-files-found: error
-
-      - name: Summary
+            --commit "${{ needs.build.outputs.commit_sha }}" \
+            --tree "${{ needs.build.outputs.tree_sha }}" \
+            --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --artifact-id "${{ needs.build.outputs.artifact_id }}" \
+            --artifact-name "${{ needs.build.outputs.artifact_name }}" \
+            --package-only --package-dir "$RUNNER_TEMP/package"
+      - name: Publication summary
         run: |
           {
-            echo "## Publication OVH — staging"
+            echo "## Paquet staging publié dans OVH"
             echo ""
-            echo "- Paquet : `s3://$OVH_S3_BUCKET/${{ steps.publish.outputs.package_key }}`"
+            echo "- Version : `$RELEASE_TAG`"
+            echo "- Commit : `${{ needs.build.outputs.commit_sha }}`"
+            echo "- Package : `s3://$OVH_S3_BUCKET/${{ steps.publish.outputs.package_key }}`"
             echo "- Version S3 : `${{ steps.publish.outputs.package_version_id }}`"
             echo "- SHA-256 : `${{ steps.publish.outputs.sha256 }}`"
             echo "- Taille : `${{ steps.publish.outputs.size_bytes }} octets`"
-            echo "- Manifeste : `${{ steps.publish.outputs.manifest_key }}`"
-            echo "- Version du manifeste : `${{ steps.publish.outputs.manifest_version_id }}`"
-            echo "- Artefact GitHub conservé temporairement pour la promotion actuelle."
+            echo "- Manifeste : en attente du callback n8n après health check."
           } >> "$GITHUB_STEP_SUMMARY"
 
+  dispatch-n8n:
+    name: request-n8n-staging-deployment
+    needs: [build, publish-ovh]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      N8N_DEPLOYMENT_WEBHOOK_URL: ${{ secrets.N8N_DEPLOYMENT_WEBHOOK_URL }}
+      N8N_DEPLOYMENT_WEBHOOK_TOKEN: ${{ secrets.N8N_DEPLOYMENT_WEBHOOK_TOKEN }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - name: Build validated n8n request
+        env:
+          COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
+          TREE_SHA: ${{ needs.build.outputs.tree_sha }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          ARTIFACT_NAME: ${{ needs.build.outputs.artifact_name }}
+          PACKAGE_KEY: ${{ needs.publish-ovh.outputs.package_key }}
+          PACKAGE_VERSION_ID: ${{ needs.publish-ovh.outputs.package_version_id }}
+          CHECKSUM_KEY: ${{ needs.publish-ovh.outputs.checksum_key }}
+          CHECKSUM_VERSION_ID: ${{ needs.publish-ovh.outputs.checksum_version_id }}
+          PACKAGE_SHA256: ${{ needs.publish-ovh.outputs.sha256 }}
+          PACKAGE_SIZE_BYTES: ${{ needs.publish-ovh.outputs.size_bytes }}
+        run: |
+          correlation_id="$GITHUB_REPOSITORY:staging:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT"
+          jq -n \
+            --arg correlation_id "$correlation_id" --arg tag "$RELEASE_TAG" \
+            --arg commit_sha "$COMMIT_SHA" --arg tree_sha "$TREE_SHA" \
+            --arg run_id "$GITHUB_RUN_ID" --argjson run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg artifact_id "$ARTIFACT_ID" --arg artifact_name "$ARTIFACT_NAME" \
+            --arg package_key "$PACKAGE_KEY" --arg package_version_id "$PACKAGE_VERSION_ID" \
+            --arg checksum_key "$CHECKSUM_KEY" --arg checksum_version_id "$CHECKSUM_VERSION_ID" \
+            --arg sha256 "$PACKAGE_SHA256" --argjson size_bytes "$PACKAGE_SIZE_BYTES" \
+            '{
+              schema_version:1,event:"deployment.requested",correlation_id:$correlation_id,
+              environment:"staging",repository:"C2ME-ORGA/chantier",tag:$tag,
+              commit_sha:$commit_sha,tree_sha:$tree_sha,github_run_id:$run_id,
+              github_run_attempt:$run_attempt,
+              artifact:{bucket:"c2me-chantier-deployments",package_key:$package_key,
+                package_version_id:$package_version_id,checksum_key:$checksum_key,
+                checksum_version_id:$checksum_version_id,sha256:$sha256,size_bytes:$size_bytes}
+            }' > "$RUNNER_TEMP/n8n-deployment-request.json"
+          php -r '
+            $p=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR);
+            $prefix="chantier/releases/".$p["tag"]."/".$p["commit_sha"]."/".$p["github_run_id"]."-".$p["github_run_attempt"];
+            if (($p["artifact"]["package_key"]??null)!==$prefix."/package.tar.gz"
+                || ($p["artifact"]["checksum_key"]??null)!==$prefix."/package.tar.gz.sha256") {
+                fwrite(STDERR,"Clés S3 non canoniques.\\n"); exit(1);
+            }
+          ' "$RUNNER_TEMP/n8n-deployment-request.json"
+      - name: Dispatch asynchronous staging deployment
+        run: bash .github/scripts/deploy/dispatch-n8n.sh --payload "$RUNNER_TEMP/n8n-deployment-request.json"
+      - name: Dispatch summary
+        if: success()
+        run: |
+          {
+            echo "## Demande de déploiement staging acceptée par n8n"
+            echo ""
+            echo "- Corrélation : `$GITHUB_REPOSITORY:staging:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT`"
+            echo "- Version : `$RELEASE_TAG`"
+            echo "- Commit : `${{ needs.build.outputs.commit_sha }}`"
+            echo "- Le résultat final et le manifeste seront enregistrés par le callback n8n."
+          } >> "$GITHUB_STEP_SUMMARY"
