@@ -148,7 +148,18 @@ jobs:
           EXPECTED_CORRELATION: ${{ steps.payload.outputs.correlation_id }}
           DEPLOY_ENVIRONMENT: ${{ github.event.client_payload.environment }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/source-run.json"
+          # repository_dispatch peut précéder la fin du run source : éviter cette course.
+          source_status=""
+          for attempt in {1..24}; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/source-run.json"
+            source_status="$(jq -r '.status // empty' "$RUNNER_TEMP/source-run.json")"
+            [[ "$source_status" == "completed" ]] && break
+            sleep 5
+          done
+          [[ "$source_status" == "completed" ]] || {
+            echo "Le workflow source n'est pas terminé après 120 secondes." >&2
+            exit 1
+          }
 
           # Vérifie l'arbre Git du commit annoncé.
           if [[ "$DEPLOY_ENVIRONMENT" == "staging" && "$CALLBACK_STATUS" == "success" ]]; then
