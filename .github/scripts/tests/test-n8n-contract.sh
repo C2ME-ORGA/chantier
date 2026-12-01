@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+cat > "$tmp/callback.json" <<'JSON'
+{"schema_version":1,"event":"n8n_deployment_completed","correlation_id":"C2ME-ORGA/chantier:staging:123456:1","environment":"staging","repository":"C2ME-ORGA/chantier","tag":"v1.2.0-rc.1","commit_sha":"0123456789abcdef0123456789abcdef01234567","github_run_id":"123456","github_run_attempt":1,"status":"success","summary":"Deployment verified"}
+JSON
+
+validator="$root/.github/scripts/lib/validate-n8n-callback.php"
+workflow="$root/.github/workflows/n8n-deployment-callback.yml"
+dispatcher="$root/.github/scripts/deploy/dispatch-n8n.sh"
+grep -q "Verify callback sender" "$workflow"
+grep -q 'EXPECTED_APP_SLUG' "$workflow"
+grep -q '\$expectedCorrelation = sprintf' "$dispatcher"
+grep -q 'N8N_DEPLOYMENT_WEBHOOK_URL" == https://\*' "$dispatcher"
+grep -q 'curl --proto '\''=https' "$dispatcher"
+grep -q '\$r\["correlation_id"\] !== \$argv\[2\]' "$dispatcher"
+
+php "$validator" < "$tmp/callback.json" >/dev/null
+
+assert_rejected() {
+  local name="$1"
+  local expression="$2"
+  php -r '$d=json_decode(file_get_contents($argv[1]),true); eval($argv[2]); echo json_encode($d);' "$tmp/callback.json" "$expression" > "$tmp/invalid.json"
+  if php "$validator" < "$tmp/invalid.json" >/dev/null 2>&1; then
+    echo "Échec : callback invalide accepté ($name)." >&2
+    exit 1
+  fi
+}
+
+assert_rejected "statut" '$d["status"]="unknown";'
+assert_rejected "corrélation" '$d["correlation_id"]="C2ME-ORGA/chantier:staging:999999:1";'
+assert_rejected "tentative" '$d["github_run_attempt"]=0;'
+assert_rejected "tag staging" '$d["tag"]="v1.2.0";'
+assert_rejected "événement" '$d["event"]="deployment.requested";'
+
+php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["environment"]="production"; $d["tag"]="v1.2.0"; $d["correlation_id"]="C2ME-ORGA/chantier:production:123456:1"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/production.json"
+php "$validator" < "$tmp/production.json" >/dev/null
+
+echo "Contrat callback n8n : 7 scénarios réussis."
