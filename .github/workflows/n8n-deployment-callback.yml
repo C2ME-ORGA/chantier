@@ -73,7 +73,7 @@ jobs:
             done
             echo "correlation_id=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["correlation_id"];' "$RUNNER_TEMP/callback.json")"
             echo "summary<<EOF"
-            php -r '$d=json_decode(file_get_contents($argv[1]),true); echo str_replace(["\\r","\\n"]," ",$d["summary"]);' "$RUNNER_TEMP/callback.json"
+            php -r '$d=json_decode(file_get_contents($argv[1]),true); echo str_replace(["\r","\n"]," ",$d["summary"]);' "$RUNNER_TEMP/callback.json"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
@@ -92,7 +92,6 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/source-run.json"
 
           # Vérifie l'arbre Git du commit annoncé.
-          gh api "repos/$GITHUB_REPOSITORY/git/commits/$EXPECTED_SHA" > "$RUNNER_TEMP/source-commit.json"
           if [[ "$DEPLOY_ENVIRONMENT" == "staging" && "$CALLBACK_STATUS" == "success" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/git/commits/$EXPECTED_SHA" > "$RUNNER_TEMP/source-commit.json"
             actual_tree_sha="$(jq -r '.tree.sha // empty' "$RUNNER_TEMP/source-commit.json")"
@@ -137,7 +136,7 @@ jobs:
                 || basename((string)($run["path"] ?? "")) !== $expectedWorkflow
                 || ($run["repository"]["full_name"] ?? null) !== "C2ME-ORGA/chantier"
                 || $argv[7] !== $expectedCorrelation) {
-                fwrite(STDERR,"Le run source ne correspond pas au callback.\\n"); exit(1);
+                fwrite(STDERR,"Le run source ne correspond pas au callback.\n"); exit(1);
             }
           ' "$RUNNER_TEMP/source-run.json" "$DEPLOY_ENVIRONMENT" "$RUN_ID" "$RUN_ATTEMPT" "$EXPECTED_SHA" "$EXPECTED_TAG" "$EXPECTED_CORRELATION"
 
@@ -155,22 +154,23 @@ jobs:
           [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
           [[ "$ARTIFACT_NAME" == "chantier-package-$EXPECTED_TAG" ]]
 
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \\
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
             --jq '.artifacts[]' > "$RUNNER_TEMP/source-artifacts.jsonl"
           jq -s '.' "$RUNNER_TEMP/source-artifacts.jsonl" > "$RUNNER_TEMP/source-artifacts.json"
 
-          jq -e \\
-            --arg id "$ARTIFACT_ID" \\
-            --arg name "$ARTIFACT_NAME" \\
-            --arg run_id "$RUN_ID" \\
-            --arg head_sha "$EXPECTED_SHA" \\
+          jq -e \
+            --arg id "$ARTIFACT_ID" \
+            --arg name "$ARTIFACT_NAME" \
+            --arg run_id "$RUN_ID" \
+            --arg head_sha "$EXPECTED_SHA" \
+            --arg repository_id "$REPOSITORY_ID" \
             '[.[] | select((.id | tostring) == $id)] as $matches
              | ($matches | length) == 1
              and $matches[0].name == $name
              and $matches[0].expired == false
              and (($matches[0].workflow_run.id | tostring) == $run_id)
              and $matches[0].workflow_run.head_sha == $head_sha
-             and (($matches[0].workflow_run.repository_id | tostring) == $repository_id)]' \\
+             and (($matches[0].workflow_run.repository_id | tostring) == $repository_id)]' \
             "$RUNNER_TEMP/source-artifacts.json" >/dev/null || {
               echo "L'artefact GitHub ne correspond pas au run source, au nom, au commit ou est expiré." >&2
               exit 1
@@ -257,12 +257,12 @@ jobs:
         run: |
           conclusion=success
           [[ "$RESULT" == success ]] || conclusion=failure
-          jq -n \\
-            --arg name "n8n deployment / $DEPLOY_ENVIRONMENT" \\
-            --arg head_sha "$HEAD_SHA" \\
-            --arg conclusion "$conclusion" \\
-            --arg summary "$SUMMARY" \\
-            --arg correlation "$CORRELATION_ID" \\
-            '{name:$name,head_sha:$head_sha,status:"completed",conclusion:$conclusion,output:{title:"n8n deployment "+$conclusion,summary:($summary+"\\n\\nCorrelation: "+$correlation)}}' \\
+          jq -n \
+            --arg name "n8n deployment / $DEPLOY_ENVIRONMENT" \
+            --arg head_sha "$HEAD_SHA" \
+            --arg conclusion "$conclusion" \
+            --arg summary "$SUMMARY" \
+            --arg correlation "$CORRELATION_ID" \
+            '{name:$name,head_sha:$head_sha,status:"completed",conclusion:$conclusion,output:{title:"n8n deployment "+$conclusion,summary:($summary+"\n\nCorrelation: "+$correlation)}}' \
             > "$RUNNER_TEMP/check.json"
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "$RUNNER_TEMP/check.json"
