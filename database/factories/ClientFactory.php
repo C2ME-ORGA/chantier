@@ -12,7 +12,7 @@ class ClientFactory extends Factory
 
     public function definition(): array
     {
-        return ['reference' => 'CLI-'.fake()->unique()->numerify('######'), 'type' => 'company'];
+        return ['type' => 'company'];
     }
 
     public function individual(): static
