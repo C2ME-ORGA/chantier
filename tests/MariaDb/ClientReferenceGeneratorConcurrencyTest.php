@@ -40,7 +40,8 @@ require %s;
 $app = require %s;
 $kernel = $app->make(%s);
 $kernel->bootstrap();
-echo (new %s)->generate();
+$generator = $app->make(%s);
+echo $generator->generate();
 PHP,
         var_export(base_path('vendor/autoload.php'), true),
         var_export(base_path('bootstrap/app.php'), true),
