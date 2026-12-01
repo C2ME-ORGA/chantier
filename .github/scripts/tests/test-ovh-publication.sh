@@ -185,6 +185,40 @@ package_only_key="chantier/releases/$tag/$commit/987654322-1/staging-manifest.js
 [[ ! -e "$storage/$OVH_S3_BUCKET/$package_only_key" ]] || fail "Le mode package-only a créé un manifeste."
 pass "publication du paquet seul avant déploiement, sans manifeste anticipé"
 
+# Le publisher générique accepte un manifeste staging canonique après succès du déploiement.
+staging_manifest="$work_dir/staging-manifest.json"
+package_only_version="$(awk -F= '$1 == "package_version_id" {print $2}' "$package_only_output")"
+checksum_only_version="$(awk -F= '$1 == "checksum_version_id" {print $2}' "$package_only_output")"
+package_only_key="chantier/releases/$tag/$commit/987654322-1/package.tar.gz"
+checksum_only_key="$package_only_key.sha256"
+php "$manifest_tool" create "$staging_manifest" \
+  schema_version=2 environment=staging "version=$tag" "tag=$tag" channel=rc \
+  "commit_sha=$commit" "tree_sha=$tree" \
+  workflow.name=deploy-staging workflow.run_id=987654322 workflow.run_attempt=1 \
+  "package.version=$tag" "package.commit_sha=$commit" "package.tree_sha=$tree" \
+  package.filename=package.tar.gz "package.sha256=$package_sha" \
+  "package.size_bytes=$package_size" package.checksum_filename=package.tar.gz.sha256 \
+  package.workflow_run_id=987654322 package.workflow_run_attempt=1 \
+  storage.provider=ovh-s3 "storage.endpoint=$OVH_S3_ENDPOINT" \
+  "storage.bucket=$OVH_S3_BUCKET" "storage.region=$OVH_S3_REGION" \
+  "storage.package_key=$package_only_key" "storage.package_version_id=$package_only_version" \
+  "storage.checksum_key=$checksum_only_key" \
+  "storage.manifest_key=chantier/releases/$tag/$commit/987654322-1/staging-manifest.json" \
+  "github_artifact.name=$artifact_name" "github_artifact.id=$artifact_id" \
+  github_artifact.run_id=987654322 github_artifact.run_attempt=1 \
+  deployment.environment=staging deployment.status=success \
+  deployment.run_id=987654322 deployment.run_attempt=1 deployment.job=deploy \
+  deployment.completed_at="$completed_at" created_at="$completed_at"
+php "$manifest_tool" validate "$staging_manifest" >/dev/null
+export GITHUB_OUTPUT="$work_dir/staging-manifest-output"
+bash "$manifest_publisher" "$staging_manifest" >/dev/null
+grep -Fq "manifest_version_id=" "$GITHUB_OUTPUT" || fail "VersionId du manifeste staging absent."
+pass "publication conditionnelle du manifeste staging après validation"
+if bash "$manifest_publisher" "$staging_manifest" >/dev/null 2>&1; then
+  fail "un manifeste staging existant a été écrasé."
+fi
+pass "refus d'écrasement du manifeste staging"
+
 production_manifest="$work_dir/production-manifest.json"
 package_key="chantier/releases/$tag/$commit/$run_id-$run_attempt/package.tar.gz"
 checksum_key="chantier/releases/$tag/$commit/$run_id-$run_attempt/package.tar.gz.sha256"
