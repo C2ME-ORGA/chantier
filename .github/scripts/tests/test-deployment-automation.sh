@@ -797,6 +797,9 @@ run_promotion() {
   (
     cd "$promotion_repo"
     export PATH="$fake_bin:$PATH"
+    hash -r
+    [[ "$(command -v gh)" == "$fake_bin/gh" ]] || { echo "Mock gh introuvable dans PATH." >&2; exit 1; }
+    [[ "$(command -v aws)" == "$fake_bin/aws" ]] || { echo "Mock aws introuvable dans PATH." >&2; exit 1; }
     export GH_MOCK_DIR="$gh_mock_dir"
     export RELEASE_TAG=v0.2.0
     export CANDIDATE_TAG=v0.2.0-rc.1
