@@ -2910,11 +2910,11 @@ else
   pass
 fi
 
-if grep -Fq 'StrictHostKeyChecking=yes' "$workflows_dir/deploy-staging.yml" \
-  && grep -Fq 'StrictHostKeyChecking=yes' "$workflows_dir/deploy-production.yml"; then
+if grep -Fq 'StrictHostKeyChecking=yes' "$workflows_dir/deploy-production.yml" \
+  && ! grep -Fq 'SSH_PRIVATE_KEY' "$workflows_dir/deploy-staging.yml"; then
   pass
 else
-  fail "Les workflows doivent imposer une vérification stricte de l'hôte SSH."
+  fail "La production doit conserver la vérification SSH stricte et le staging ne doit plus exposer de clé SSH à GitHub."
 fi
 
 # ---------------------------------------------------------------------------
