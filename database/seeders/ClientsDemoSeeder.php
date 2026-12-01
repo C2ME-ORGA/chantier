@@ -21,7 +21,7 @@ class ClientsDemoSeeder extends Seeder
             throw new LogicException('ClientsDemoSeeder is disabled in production.');
         }
 
-        $company = Client::withArchived()->firstOrCreate(['reference' => 'DEMO-CLIENT-001'], ['type' => 'company']);
+        $company = Client::withoutEvents(fn () => Client::withArchived()->firstOrCreate(['reference' => 'DEMO-CLIENT-001'], ['type' => 'company']));
         $company->restoreArchived();
         $company->companyDetails()->firstOrCreate([], ['legal_name' => 'Entreprise Démonstration SARL', 'legal_form' => 'SARL', 'share_capital' => 10000]);
         $establishment = ClientEstablishment::withArchived()->firstOrCreate(['client_id' => $company->id, 'name' => 'Siège social'], ['is_head_office' => true]);
@@ -40,13 +40,13 @@ class ClientsDemoSeeder extends Seeder
         $type->restoreArchived();
         $address->typeAssignments()->firstOrCreate(['client_address_type_id' => $type->id], ['is_primary' => true]);
 
-        $individual = Client::withArchived()->firstOrCreate(['reference' => 'DEMO-CLIENT-002'], ['type' => 'individual']);
+        $individual = Client::withoutEvents(fn () => Client::withArchived()->firstOrCreate(['reference' => 'DEMO-CLIENT-002'], ['type' => 'individual']));
         $individual->restoreArchived();
         $individual->individualDetails()->firstOrCreate([], ['title' => 'Mme', 'first_name' => 'Alex', 'last_name' => 'Exemple']);
         ClientContact::withArchived()->firstOrCreate(['client_id' => $individual->id, 'last_name' => 'Exemple'], ['first_name' => 'Alex', 'is_primary' => true]);
         $individual->notes()->firstOrCreate(['content' => 'Fiche de démonstration — données fictives uniquement.'], ['user_id' => User::query()->value('id'), 'noted_at' => now()]);
 
-        $archived = Client::withArchived()->firstOrCreate(['reference' => 'DEMO-CLIENT-003'], ['type' => 'company']);
+        $archived = Client::withoutEvents(fn () => Client::withArchived()->firstOrCreate(['reference' => 'DEMO-CLIENT-003'], ['type' => 'company']));
         $archived->archive();
     }
 }
