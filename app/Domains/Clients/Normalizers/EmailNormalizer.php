@@ -1,6 +1,6 @@
 <?php
 
-namespace App\\Domains\\Clients\\Normalizers;
+namespace App\Domains\Clients\Normalizers;
 
 final class EmailNormalizer
 {
