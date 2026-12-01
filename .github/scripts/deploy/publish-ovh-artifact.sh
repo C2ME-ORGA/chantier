@@ -34,6 +34,7 @@ run_attempt=""
 artifact_id=""
 artifact_name=""
 deployment_completed_at=""
+package_only=0
 package_dir=""
 manifest_dir=""
 
@@ -47,6 +48,7 @@ while (($#)); do
     --artifact-id) artifact_id="${2:-}"; shift 2 ;;
     --artifact-name) artifact_name="${2:-}"; shift 2 ;;
     --deployment-completed-at) deployment_completed_at="${2:-}"; shift 2 ;;
+    --package-only) package_only=1; shift ;;
     --package-dir) package_dir="${2:-}"; shift 2 ;;
     --manifest-dir) manifest_dir="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -61,9 +63,11 @@ done
 [[ "$run_attempt" =~ ^[1-9][0-9]*$ ]] || fail "Run attempt invalide."
 [[ "$artifact_id" =~ ^[0-9]+$ ]] || fail "Identifiant d'artefact GitHub invalide."
 [[ "$artifact_name" == "chantier-package-$tag" ]] || fail "Nom d'artefact GitHub incohérent."
-[[ -n "$deployment_completed_at" ]] || fail "Date de fin du déploiement absente."
+if (( package_only == 0 )); then
+  [[ -n "$deployment_completed_at" ]] || fail "Date de fin du déploiement absente."
+  [[ -n "$manifest_dir" ]] || fail "Dossier de manifeste absent."
+fi
 [[ -d "$package_dir" ]] || fail "Dossier de paquet introuvable."
-[[ -n "$manifest_dir" ]] || fail "Dossier de manifeste absent."
 
 for name in OVH_S3_ENDPOINT OVH_S3_BUCKET OVH_S3_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
   [[ -n "${!name:-}" ]] || fail "Configuration OVH/AWS absente : $name"
@@ -88,7 +92,7 @@ published_sha="$(awk 'NR == 1 {print $1}' "$source_checksum")"
 size_bytes="$(wc -c < "$archive" | tr -d '[:space:]')"
 [[ "$size_bytes" =~ ^[1-9][0-9]*$ ]] || fail "Taille du paquet invalide."
 
-mkdir -p "$manifest_dir"
+if (( package_only == 0 )); then mkdir -p "$manifest_dir"; fi
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
@@ -169,6 +173,23 @@ downloaded_size="$(wc -c < "$tmp_dir/package-downloaded.tar.gz" | tr -d '[:space
 get_exact_object "$checksum_key" "$checksum_version_id" "$tmp_dir/checksum-downloaded.txt"
 downloaded_checksum="$(awk 'NR == 1 {print $1}' "$tmp_dir/checksum-downloaded.txt")"
 [[ "$downloaded_checksum" == "$sha256" ]] || fail "Checksum OVH incohérent avec le paquet."
+
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  {
+    echo "package_key=$package_key"
+    echo "package_version_id=$package_version_id"
+    echo "checksum_key=$checksum_key"
+    echo "checksum_version_id=$checksum_version_id"
+    echo "sha256=$sha256"
+    echo "size_bytes=$size_bytes"
+  } >> "$GITHUB_OUTPUT"
+fi
+
+if (( package_only == 1 )); then
+  printf 'Paquet staging publié et vérifié : s3://%s/%s (VersionId=%s, SHA-256=%s)\\n' \\
+    "$OVH_S3_BUCKET" "$package_key" "$package_version_id" "$sha256"
+  exit 0
+fi
 
 manifest_file="$manifest_dir/manifest.json"
 php "$manifest_tool" create "$manifest_file" \
