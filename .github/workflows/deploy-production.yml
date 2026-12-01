@@ -455,7 +455,7 @@ jobs:
             "deployment.run_id=$GITHUB_RUN_ID" \
             "deployment.run_attempt=$GITHUB_RUN_ATTEMPT" \
             deployment.job=deploy \
-            "deployment.completed_at=\${{ steps.completion.outputs.completed_at }}" \
+            "deployment.completed_at=${{ steps.completion.outputs.completed_at }}" \
             "staging.candidate_tag=$CANDIDATE_TAG" \
             "staging.commit_sha=$PACKAGE_COMMIT_SHA" \
             "staging.tree_sha=$PACKAGE_TREE_SHA" \
@@ -474,8 +474,8 @@ jobs:
       - name: Upload temporary GitHub production manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: chantier-manifest-\${{ github.event.release.tag_name }}-production
-          path: \${{ runner.temp }}/manifest/manifest.json
+          name: chantier-manifest-${{ github.event.release.tag_name }}-production
+          path: ${{ runner.temp }}/manifest/manifest.json
           retention-days: 90
           if-no-files-found: error
 
@@ -515,13 +515,13 @@ jobs:
     environment: artifact-publish
 
     env:
-      GH_TOKEN: \${{ github.token }}
-      OVH_S3_ENDPOINT: \${{ vars.OVH_S3_ENDPOINT }}
-      OVH_S3_BUCKET: \${{ vars.OVH_S3_BUCKET }}
-      OVH_S3_REGION: \${{ vars.OVH_S3_REGION }}
-      AWS_ACCESS_KEY_ID: \${{ secrets.OVH_S3_ACCESS_KEY }}
-      AWS_SECRET_ACCESS_KEY: \${{ secrets.OVH_S3_SECRET_KEY }}
-      AWS_DEFAULT_REGION: \${{ vars.OVH_S3_REGION }}
+      GH_TOKEN: ${{ github.token }}
+      OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
+      OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
+      OVH_S3_REGION: ${{ vars.OVH_S3_REGION }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.OVH_S3_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.OVH_S3_SECRET_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.OVH_S3_REGION }}
       AWS_EC2_METADATA_DISABLED: 'true'
 
     steps:
@@ -542,7 +542,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/manifest"
           gh run download "$GITHUB_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
-            --name "chantier-manifest-\${{ github.event.release.tag_name }}-production" \
+            --name "chantier-manifest-${{ github.event.release.tag_name }}-production" \
             --dir "$RUNNER_TEMP/manifest"
 
       - name: Publish production manifest to OVH
@@ -555,7 +555,7 @@ jobs:
           {
             echo "## Publication OVH — manifeste production"
             echo ""
-            echo "- Clé : \`s3://$OVH_S3_BUCKET/\${{ steps.publish.outputs.manifest_key }}\`"
-            echo "- Version S3 : \`\${{ steps.publish.outputs.manifest_version_id }}\`"
+            echo "- Clé : \`s3://$OVH_S3_BUCKET/${{ steps.publish.outputs.manifest_key }}\`"
+            echo "- Version S3 : \`${{ steps.publish.outputs.manifest_version_id }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
