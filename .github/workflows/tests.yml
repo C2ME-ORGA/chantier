@@ -48,6 +48,8 @@ jobs:
 
       - name: Run deployment automation tests
         run: bash .github/scripts/tests/test-deployment-automation.sh
+      - name: Run OVH publication tests
+        run: bash .github/scripts/tests/test-ovh-publication.sh
 
       - name: Run backup and restore script tests
         run: bash scripts/ops/tests/test-backup-restore.sh
