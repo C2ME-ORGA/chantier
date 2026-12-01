@@ -23,9 +23,17 @@ jobs:
     if: ${{ github.event.release.prerelease == false && github.event.release.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: artifact-publish
 
     env:
       GH_TOKEN: ${{ github.token }}
+      OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
+      OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
+      OVH_S3_REGION: ${{ vars.OVH_S3_REGION }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.OVH_S3_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.OVH_S3_SECRET_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.OVH_S3_REGION }}
+      AWS_EC2_METADATA_DISABLED: 'true'
       RELEASE_TAG: ${{ github.event.release.tag_name }}
       RELEASE_IS_DRAFT: ${{ github.event.release.draft }}
       RELEASE_IS_PRERELEASE: ${{ github.event.release.prerelease }}
@@ -39,8 +47,22 @@ jobs:
       candidate_commit: ${{ steps.promotion.outputs.candidate_commit }}
       candidate_tree: ${{ steps.promotion.outputs.candidate_tree }}
       staging_run_id: ${{ steps.promotion.outputs.staging_run_id }}
+      staging_run_attempt: ${{ steps.promotion.outputs.staging_run_attempt }}
       package_artifact_id: ${{ steps.promotion.outputs.package_artifact_id }}
       package_name: ${{ steps.promotion.outputs.package_name }}
+      package_key: ${{ steps.promotion.outputs.package_key }}
+      package_version_id: ${{ steps.promotion.outputs.package_version_id }}
+      checksum_key: ${{ steps.promotion.outputs.checksum_key }}
+      staging_manifest_key: ${{ steps.promotion.outputs.staging_manifest_key }}
+      staging_manifest_version_id: ${{ steps.promotion.outputs.staging_manifest_version_id }}
+      package_size_bytes: ${{ steps.promotion.outputs.package_size_bytes }}
+      package_commit_sha: ${{ steps.promotion.outputs.package_commit_sha }}
+      package_tree_sha: ${{ steps.promotion.outputs.package_tree_sha }}
+      package_workflow_run_id: ${{ steps.promotion.outputs.package_workflow_run_id }}
+      package_workflow_run_attempt: ${{ steps.promotion.outputs.package_workflow_run_attempt }}
+      ovh_s3_endpoint: ${{ steps.promotion.outputs.ovh_s3_endpoint }}
+      ovh_s3_bucket: ${{ steps.promotion.outputs.ovh_s3_bucket }}
+      ovh_s3_region: ${{ steps.promotion.outputs.ovh_s3_region }}
       manifest_artifact_id: ${{ steps.promotion.outputs.manifest_artifact_id }}
       sha256: ${{ steps.promotion.outputs.sha256 }}
 
@@ -104,12 +126,26 @@ jobs:
       DEPLOY_ROUTE_CACHE: ${{ vars.DEPLOY_ROUTE_CACHE }}
       DEPLOY_QUEUE_RESTART: ${{ vars.DEPLOY_QUEUE_RESTART }}
       GITHUB_REPOSITORY_NAME: ${{ github.repository }}
+      OVH_S3_ENDPOINT: ${{ needs.validate-promotion.outputs.ovh_s3_endpoint }}
+      OVH_S3_BUCKET: ${{ needs.validate-promotion.outputs.ovh_s3_bucket }}
+      OVH_S3_REGION: ${{ needs.validate-promotion.outputs.ovh_s3_region }}
       CANDIDATE_TAG: ${{ needs.validate-promotion.outputs.candidate_tag }}
       RELEASE_COMMIT: ${{ needs.validate-promotion.outputs.release_commit }}
       RELEASE_TREE: ${{ needs.validate-promotion.outputs.release_tree }}
       STAGING_RUN_ID: ${{ needs.validate-promotion.outputs.staging_run_id }}
+      STAGING_RUN_ATTEMPT: ${{ needs.validate-promotion.outputs.staging_run_attempt }}
       PACKAGE_NAME: ${{ needs.validate-promotion.outputs.package_name }}
       PACKAGE_ARTIFACT_ID: ${{ needs.validate-promotion.outputs.package_artifact_id }}
+      PACKAGE_KEY: ${{ needs.validate-promotion.outputs.package_key }}
+      PACKAGE_VERSION_ID: ${{ needs.validate-promotion.outputs.package_version_id }}
+      CHECKSUM_KEY: ${{ needs.validate-promotion.outputs.checksum_key }}
+      STAGING_MANIFEST_KEY: ${{ needs.validate-promotion.outputs.staging_manifest_key }}
+      STAGING_MANIFEST_VERSION_ID: ${{ needs.validate-promotion.outputs.staging_manifest_version_id }}
+      PACKAGE_SIZE_BYTES: ${{ needs.validate-promotion.outputs.package_size_bytes }}
+      PACKAGE_COMMIT_SHA: ${{ needs.validate-promotion.outputs.package_commit_sha }}
+      PACKAGE_TREE_SHA: ${{ needs.validate-promotion.outputs.package_tree_sha }}
+      PACKAGE_WORKFLOW_RUN_ID: ${{ needs.validate-promotion.outputs.package_workflow_run_id }}
+      PACKAGE_WORKFLOW_RUN_ATTEMPT: ${{ needs.validate-promotion.outputs.package_workflow_run_attempt }}
       MANIFEST_ARTIFACT_ID: ${{ needs.validate-promotion.outputs.manifest_artifact_id }}
       PACKAGE_SHA256: ${{ needs.validate-promotion.outputs.sha256 }}
 
@@ -377,13 +413,19 @@ jobs:
           echo "Point de santé indisponible : code HTTP '$code', statut '$status'." >&2
           exit 1
 
+      - name: Record successful production deployment
+        id: completion
+        run: |
+          echo "completed_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+
       - name: Write deployment manifest
         id: manifest
         run: |
           mkdir -p "$RUNNER_TEMP/manifest"
+          production_manifest_key="chantier/releases/$RELEASE_TAG/production/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/production-manifest.json"
 
           php .github/scripts/lib/manifest.php create "$RUNNER_TEMP/manifest/manifest.json" \
-            schema_version=1 \
+            schema_version=2 \
             environment=production \
             version="$RELEASE_TAG" \
             tag="$RELEASE_TAG" \
@@ -393,21 +435,49 @@ jobs:
             "workflow.name=deploy-production" \
             "workflow.run_id=$GITHUB_RUN_ID" \
             "workflow.run_attempt=$GITHUB_RUN_ATTEMPT" \
-            "artifact.name=$PACKAGE_NAME" \
-            "artifact.id=$PACKAGE_ARTIFACT_ID" \
-            "artifact.sha256=$PACKAGE_SHA256" \
+            package.version="$CANDIDATE_TAG" \
+            "package.commit_sha=$PACKAGE_COMMIT_SHA" \
+            "package.tree_sha=$PACKAGE_TREE_SHA" \
+            package.filename=package.tar.gz \
+            "package.sha256=$PACKAGE_SHA256" \
+            "package.size_bytes=$PACKAGE_SIZE_BYTES" \
+            package.checksum_filename=package.tar.gz.sha256 \
+            "package.workflow_run_id=$PACKAGE_WORKFLOW_RUN_ID" \
+            "package.workflow_run_attempt=$PACKAGE_WORKFLOW_RUN_ATTEMPT" \
+            storage.provider=ovh-s3 \
+            "storage.endpoint=$OVH_S3_ENDPOINT" \
+            "storage.bucket=$OVH_S3_BUCKET" \
+            "storage.region=$OVH_S3_REGION" \
+            "storage.package_key=$PACKAGE_KEY" \
+            "storage.package_version_id=$PACKAGE_VERSION_ID" \
+            "storage.checksum_key=$CHECKSUM_KEY" \
+            "storage.manifest_key=$production_manifest_key" \
+            "github_artifact.name=$PACKAGE_NAME" \
+            "github_artifact.id=$PACKAGE_ARTIFACT_ID" \
+            "github_artifact.run_id=$STAGING_RUN_ID" \
+            "github_artifact.run_attempt=$STAGING_RUN_ATTEMPT" \
+            deployment.environment=production \
+            deployment.status=success \
+            "deployment.run_id=$GITHUB_RUN_ID" \
+            "deployment.run_attempt=$GITHUB_RUN_ATTEMPT" \
+            deployment.job=deploy \
+            "deployment.completed_at=${{ steps.completion.outputs.completed_at }}" \
             "staging.candidate_tag=$CANDIDATE_TAG" \
+            "staging.commit_sha=$PACKAGE_COMMIT_SHA" \
+            "staging.tree_sha=$PACKAGE_TREE_SHA" \
             "staging.run_id=$STAGING_RUN_ID" \
-            "staging.manifest_artifact_id=$MANIFEST_ARTIFACT_ID" \
-            staging_deployment.status=success \
-            "staging_deployment.run_id=$STAGING_RUN_ID" \
+            "staging.run_attempt=$STAGING_RUN_ATTEMPT" \
+            "staging.manifest_key=$STAGING_MANIFEST_KEY" \
+            "staging.manifest_version_id=$STAGING_MANIFEST_VERSION_ID" \
+            "staging.package_key=$PACKAGE_KEY" \
+            "staging.package_version_id=$PACKAGE_VERSION_ID" \
+            "staging.package_sha256=$PACKAGE_SHA256" \
             created_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 
           php .github/scripts/lib/manifest.php validate "$RUNNER_TEMP/manifest/manifest.json"
-
           echo "manifest_path=$RUNNER_TEMP/manifest/manifest.json" >> "$GITHUB_OUTPUT"
 
-      - name: Upload deployment manifest
+      - name: Upload temporary GitHub production manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chantier-manifest-${{ github.event.release.tag_name }}-production
@@ -442,3 +512,56 @@ jobs:
             echo "- Release : \`${{ steps.deploy.outputs.release_id }}\`"
             echo "- Point de santé : \`${APP_URL}/up\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-ovh-manifest:
+    name: publish-ovh-production-manifest
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: artifact-publish
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
+      OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
+      OVH_S3_REGION: ${{ vars.OVH_S3_REGION }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.OVH_S3_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.OVH_S3_SECRET_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.OVH_S3_REGION }}
+      AWS_EC2_METADATA_DISABLED: 'true'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Download production manifest artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/manifest"
+          gh run download "$GITHUB_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "chantier-manifest-${{ github.event.release.tag_name }}-production" \
+            --dir "$RUNNER_TEMP/manifest"
+
+      - name: Publish production manifest to OVH
+        id: publish
+        run: |
+          bash .github/scripts/deploy/publish-ovh-manifest.sh "$RUNNER_TEMP/manifest/manifest.json"
+
+      - name: Summary
+        run: |
+          {
+            echo "## Publication OVH — manifeste production"
+            echo ""
+            echo "- Clé : \`s3://$OVH_S3_BUCKET/${{ steps.publish.outputs.manifest_key }}\`"
+            echo "- Version S3 : \`${{ steps.publish.outputs.manifest_version_id }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+

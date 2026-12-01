@@ -209,6 +209,10 @@ if ($staging !== []) {
     check(($staging['concurrency']['group'] ?? '') === 'deploy-staging', 'deploy-staging doit utiliser une concurrence dédiée.');
     check(($staging['concurrency']['cancel-in-progress'] ?? null) === false, 'deploy-staging ne doit jamais annuler un déploiement en cours.');
     check(job_environment($staging['jobs']['deploy']['environment'] ?? null) === 'staging', 'deploy-staging doit déclarer l\'environnement staging.');
+    check(job_environment($staging['jobs']['publish-ovh']['environment'] ?? null) === 'artifact-publish', 'La publication OVH staging doit utiliser l\'environnement artifact-publish.');
+    check(($staging['jobs']['publish-ovh']['needs'] ?? null) === 'deploy', 'La publication OVH staging doit attendre le déploiement et son health check.');
+    check(str_contains($rawStaging, 'publish-ovh-artifact.sh'), 'deploy-staging doit publier le paquet dans OVH via le script dédié.');
+    check(str_contains((string) file_get_contents($workflowDirectory.'/../scripts/deploy/publish-ovh-artifact.sh'), '--if-none-match'), 'La publication OVH doit refuser atomiquement les écrasements.');
     check(str_contains($rawStaging, 'remote-deploy.sh'), 'deploy-staging doit utiliser le script de déploiement serveur.');
     check(str_contains($rawStaging, 'remote-check.sh'), 'deploy-staging doit exécuter les contrôles post-déploiement.');
     check(str_contains($rawStaging, 'retention-days: 90'), 'deploy-staging doit conserver les artefacts 90 jours.');
@@ -224,7 +228,7 @@ if ($production !== []) {
 
     check(($productionTriggers['release']['types'] ?? []) === ['published'], 'deploy-production doit être déclenché par release.published.');
     check(isset($productionJobs['validate-promotion']), 'deploy-production doit déclarer un job validate-promotion.');
-    check(! array_key_exists('environment', $productionJobs['validate-promotion'] ?? []), 'validate-promotion ne doit pas être protégé par un environnement GitHub.');
+    check(job_environment($productionJobs['validate-promotion']['environment'] ?? null) === 'artifact-publish', 'validate-promotion doit utiliser artifact-publish pour vérifier les objets OVH.');
     check(str_contains((string) ($productionJobs['validate-promotion']['if'] ?? ''), 'prerelease'), 'validate-promotion doit exclure les préreleases.');
     check(str_contains((string) ($productionJobs['validate-promotion']['outputs']['candidate_tag'] ?? ''), 'promotion'), 'validate-promotion doit transmettre la candidate validée.');
     check(($production['permissions'] ?? []) === ['contents' => 'read', 'actions' => 'read'], 'deploy-production doit limiter les permissions à contents:read et actions:read.');
@@ -234,6 +238,9 @@ if ($production !== []) {
     check(($productionJobs['deploy']['needs'] ?? null) === 'validate-promotion', 'deploy-production doit dépendre de validate-promotion.');
     check(str_contains((string) ($productionJobs['deploy']['if'] ?? ''), 'prerelease'), 'deploy-production doit exclure les préreleases.');
     check(str_contains($rawProduction, 'resolve-promotion.sh'), 'deploy-production doit vérifier la promotion staging.');
+    check(job_environment($productionJobs['publish-ovh-manifest']['environment'] ?? null) === 'artifact-publish', 'La publication du manifeste production doit utiliser artifact-publish.');
+    check(($productionJobs['publish-ovh-manifest']['needs'] ?? null) === 'deploy', 'Le manifeste production ne peut être publié qu\'après le déploiement réussi.');
+    check(str_contains($rawProduction, 'publish-ovh-manifest.sh'), 'deploy-production doit publier le manifeste v2 dans OVH.');
     check(str_contains($rawProduction, 'Revalidate stable tag'), 'deploy-production doit revalider le tag stable dans le job protégé.');
     check(str_contains($rawProduction, 'validate-tag.sh'), 'deploy-production doit recalculer le commit et l\'arbre du tag.');
     check(str_contains($rawProduction, 'RELEASE_COMMIT'), 'deploy-production doit comparer le commit recalculé aux outputs validés.');

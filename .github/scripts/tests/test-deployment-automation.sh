@@ -344,49 +344,108 @@ create_staging_manifest() {
   local sha="${2:-$(fake_sha256 d)}"
   local version="${3:-v0.2.0-rc.1}"
   local status="${4:-success}"
+  local commit tree
+
+  commit="$(fake_sha a)"
+  tree="$(fake_sha b)"
 
   php "$manifest_tool" create "$file" \
-    schema_version=1 \
+    schema_version=2 \
     environment=staging \
     version="$version" \
     tag="$version" \
     channel=rc \
-    commit_sha="$(fake_sha a)" \
-    tree_sha="$(fake_sha b)" \
+    commit_sha="$commit" \
+    tree_sha="$tree" \
     workflow.name=deploy-staging \
     workflow.run_id=123 \
     workflow.run_attempt=1 \
-    artifact.name="chantier-package-${version}" \
-    artifact.id=456 \
-    artifact.sha256="$sha" \
-    staging_deployment.status="$status" \
-    staging_deployment.run_id=123 \
-    staging_deployment.job=deploy \
+    package.version="$version" \
+    package.commit_sha="$commit" \
+    package.tree_sha="$tree" \
+    package.filename=package.tar.gz \
+    package.sha256="$sha" \
+    package.size_bytes=2048 \
+    package.checksum_filename=package.tar.gz.sha256 \
+    package.workflow_run_id=123 \
+    package.workflow_run_attempt=1 \
+    storage.provider=ovh-s3 \
+    storage.endpoint=https://s3.eu-west-par.io.cloud.ovh.net \
+    storage.bucket=c2me-chantier-deployments \
+    storage.region=eu-west-par \
+    storage.package_key="chantier/releases/$version/$commit/123-1/package.tar.gz" \
+    storage.package_version_id=ovh-package-version-123 \
+    storage.checksum_key="chantier/releases/$version/$commit/123-1/package.tar.gz.sha256" \
+    storage.manifest_key="chantier/releases/$version/$commit/123-1/staging-manifest.json" \
+    github_artifact.name="chantier-package-$version" \
+    github_artifact.id=456 \
+    github_artifact.run_id=123 \
+    github_artifact.run_attempt=1 \
+    deployment.environment=staging \
+    deployment.status="$status" \
+    deployment.run_id=123 \
+    deployment.run_attempt=1 \
+    deployment.job=deploy \
+    deployment.completed_at=2026-11-12T10:00:00Z \
     created_at=2026-11-12T10:00:00Z
 }
 
 create_production_manifest() {
   local file="$1"
+  local commit tree package_key
+
+  commit="$(fake_sha a)"
+  tree="$(fake_sha b)"
+  package_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/package.tar.gz"
 
   php "$manifest_tool" create "$file" \
-    schema_version=1 \
+    schema_version=2 \
     environment=production \
     version=v0.2.0 \
     tag=v0.2.0 \
     channel=stable \
-    commit_sha="$(fake_sha a)" \
-    tree_sha="$(fake_sha b)" \
+    commit_sha="$commit" \
+    tree_sha="$tree" \
     workflow.name=deploy-production \
     workflow.run_id=999 \
     workflow.run_attempt=1 \
-    artifact.name=chantier-package-v0.2.0-rc.1 \
-    artifact.id=456 \
-    artifact.sha256="$(fake_sha256 c)" \
+    package.version=v0.2.0-rc.1 \
+    package.commit_sha="$commit" \
+    package.tree_sha="$tree" \
+    package.filename=package.tar.gz \
+    package.sha256="$(fake_sha256 c)" \
+    package.size_bytes=2048 \
+    package.checksum_filename=package.tar.gz.sha256 \
+    package.workflow_run_id=123 \
+    package.workflow_run_attempt=1 \
+    storage.provider=ovh-s3 \
+    storage.endpoint=https://s3.eu-west-par.io.cloud.ovh.net \
+    storage.bucket=c2me-chantier-deployments \
+    storage.region=eu-west-par \
+    storage.package_key="$package_key" \
+    storage.package_version_id=ovh-package-version-123 \
+    storage.checksum_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/package.tar.gz.sha256" \
+    storage.manifest_key=chantier/releases/v0.2.0/production/999-1/production-manifest.json \
+    github_artifact.name=chantier-package-v0.2.0-rc.1 \
+    github_artifact.id=456 \
+    github_artifact.run_id=123 \
+    github_artifact.run_attempt=1 \
+    deployment.environment=production \
+    deployment.status=success \
+    deployment.run_id=999 \
+    deployment.run_attempt=1 \
+    deployment.job=deploy \
+    deployment.completed_at=2026-11-12T10:00:00Z \
     staging.candidate_tag=v0.2.0-rc.1 \
+    staging.commit_sha="$commit" \
+    staging.tree_sha="$tree" \
     staging.run_id=123 \
-    staging.manifest_artifact_id=457 \
-    staging_deployment.status=success \
-    staging_deployment.run_id=123 \
+    staging.run_attempt=1 \
+    staging.manifest_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/staging-manifest.json" \
+    staging.manifest_version_id=ovh-manifest-version-123 \
+    staging.package_key="$package_key" \
+    staging.package_version_id=ovh-package-version-123 \
+    staging.package_sha256="$(fake_sha256 c)" \
     created_at=2026-11-12T10:00:00Z
 }
 
@@ -395,8 +454,51 @@ php "$manifest_tool" validate "$manifest_file"
 pass
 
 if [[ "$(php "$manifest_tool" get "$manifest_file" workflow.run_id)" == "123" ]]; then pass; else fail "Lecture du manifeste incorrecte."; fi
-if [[ "$(php "$manifest_tool" get "$manifest_file" artifact.id)" == "456" ]]; then pass; else fail "Lecture imbriquée du manifeste incorrecte."; fi
-if [[ "$(php "$manifest_tool" get "$manifest_file" artifact.sha256)" == "$(fake_sha256 d)" ]]; then pass; else fail "Les valeurs du manifeste doivent être conservées."; fi
+if [[ "$(php "$manifest_tool" get "$manifest_file" github_artifact.id)" == "456" ]]; then pass; else fail "Lecture imbriquée du manifeste incorrecte."; fi
+if [[ "$(php "$manifest_tool" get "$manifest_file" package.sha256)" == "$(fake_sha256 d)" ]]; then pass; else fail "Les valeurs du manifeste doivent être conservées."; fi
+
+# Le schéma v2 est exclusif : les anciens manifestes et les anciens champs
+# d'identité d'artefact GitHub ne peuvent pas être acceptés.
+cp "$manifest_file" "$work_dir/manifest-v1.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["schema_version"]="1";file_put_contents($f,json_encode($d));' "$work_dir/manifest-v1.json"
+run_fails_with_message "Manifeste v1 refusé" "Version de schéma non supportée" \
+  php "$manifest_tool" validate "$work_dir/manifest-v1.json"
+
+cp "$manifest_file" "$work_dir/manifest-legacy-artifact.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["artifact"]=["id"=>"456","name"=>"legacy"];file_put_contents($f,json_encode($d));' "$work_dir/manifest-legacy-artifact.json"
+run_fails_with_message "Ancien champ artifact refusé" "Champ(s) non autorisé(s)" \
+  php "$manifest_tool" validate "$work_dir/manifest-legacy-artifact.json"
+
+cp "$manifest_file" "$work_dir/manifest-wrong-bucket.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["storage"]["bucket"]="another-bucket";file_put_contents($f,json_encode($d));' "$work_dir/manifest-wrong-bucket.json"
+run_fails_with_message "Bucket OVH inattendu refusé" "Bucket OVH Object Storage inattendu" \
+  php "$manifest_tool" validate "$work_dir/manifest-wrong-bucket.json"
+
+cp "$manifest_file" "$work_dir/manifest-key-collision.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["storage"]["package_key"]="chantier/releases/v0.2.0-rc.1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/999-1/package.tar.gz";file_put_contents($f,json_encode($d));' "$work_dir/manifest-key-collision.json"
+run_fails_with_message "Clé S3 non canonique refusée" "Clé S3 du paquet non conforme" \
+  php "$manifest_tool" validate "$work_dir/manifest-key-collision.json"
+
+cp "$manifest_file" "$work_dir/manifest-no-version-id.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);unset($d["storage"]["package_version_id"]);file_put_contents($f,json_encode($d));' "$work_dir/manifest-no-version-id.json"
+run_fails_with_message "Version S3 absente refusée" "Champ obligatoire absent" \
+  php "$manifest_tool" validate "$work_dir/manifest-no-version-id.json"
+
+cp "$manifest_file" "$work_dir/manifest-bad-checksum-key.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["storage"]["checksum_key"]="other/checksum";file_put_contents($f,json_encode($d));' "$work_dir/manifest-bad-checksum-key.json"
+run_fails_with_message "Clé checksum incohérente refusée" "Clé S3 du checksum incohérente" \
+  php "$manifest_tool" validate "$work_dir/manifest-bad-checksum-key.json"
+
+cp "$manifest_file" "$work_dir/manifest-zero-size.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["package"]["size_bytes"]="0";file_put_contents($f,json_encode($d));' "$work_dir/manifest-zero-size.json"
+run_fails_with_message "Taille de paquet nulle refusée" "entier strictement positif" \
+  php "$manifest_tool" validate "$work_dir/manifest-zero-size.json"
+
+cp "$manifest_file" "$work_dir/manifest-deployment-pending.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);$d["deployment"]["status"]="pending";file_put_contents($f,json_encode($d));' "$work_dir/manifest-deployment-pending.json"
+run_fails_with_message "Déploiement non réussi refusé" "Valeur invalide pour deployment.status" \
+  php "$manifest_tool" validate "$work_dir/manifest-deployment-pending.json"
+
 
 run_fails "Clé de manifeste absente" \
   php "$manifest_tool" get "$manifest_file" artifact.absent
@@ -410,7 +512,7 @@ run_fails "JSON non conforme au schéma refusé" \
   php "$manifest_tool" validate "$work_dir/health.json"
 
 cp "$manifest_file" "$work_dir/manifest-missing.json"
-php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);unset($d["artifact"]["id"]);file_put_contents($f,json_encode($d));' "$work_dir/manifest-missing.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);unset($d["github_artifact"]["id"]);file_put_contents($f,json_encode($d));' "$work_dir/manifest-missing.json"
 run_fails_with_message "Champ obligatoire absent refusé" "Champ obligatoire absent" \
   php "$manifest_tool" validate "$work_dir/manifest-missing.json"
 
@@ -420,7 +522,7 @@ run_fails_with_message "Champ obligatoire vide refusé" "Champ obligatoire vide"
   php "$manifest_tool" validate "$work_dir/manifest-empty.json"
 
 create_staging_manifest "$work_dir/manifest-bad-sha.json" "pas-un-sha"
-run_fails_with_message "Empreinte SHA-256 invalide refusée" "Format invalide pour artifact.sha256" \
+run_fails_with_message "Empreinte SHA-256 invalide refusée" "Format invalide pour package.sha256" \
   php "$manifest_tool" validate "$work_dir/manifest-bad-sha.json"
 
 create_staging_manifest "$work_dir/manifest-bad-date.json"
@@ -533,7 +635,67 @@ FAKE_GH
   chmod +x "$fake_bin/gh"
 }
 
+write_fake_aws() {
+  cat > "$fake_bin/aws" <<'FAKE_AWS'
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ "$1" == "s3api" && "$2" == "get-object" ]] || {
+  echo "fake aws: commande inattendue" >&2
+  exit 1
+}
+
+key=""
+version_id=""
+destination=""
+shift 2
+while (($#)); do
+  case "$1" in
+    --endpoint-url|--region|--bucket|--output) shift 2 ;;
+    --key) key="$2"; shift 2 ;;
+    --version-id) version_id="$2"; shift 2 ;;
+    --no-cli-pager) shift ;;
+    *) destination="$1"; shift ;;
+  esac
+done
+
+case "$key" in
+  */package.tar.gz)
+    source="$GH_MOCK_DIR/s3/package.tar.gz"
+    expected_version="ovh-package-version-123"
+    ;;
+  */package.tar.gz.sha256)
+    source="$GH_MOCK_DIR/s3/package.tar.gz.sha256"
+    expected_version="ovh-checksum-version-123"
+    ;;
+  */staging-manifest.json)
+    source="$GH_MOCK_DIR/s3/staging-manifest.json"
+    expected_version="ovh-manifest-version-123"
+    ;;
+  *)
+    echo "fake aws: clé inattendue: $key" >&2
+    exit 1
+    ;;
+esac
+
+[[ -f "$source" && -n "$destination" ]] || {
+  echo "fake aws: objet ou destination absent" >&2
+  exit 1
+}
+if [[ -n "$version_id" && "$version_id" != "$expected_version" ]]; then
+  echo "fake aws: VersionId inattendu" >&2
+  exit 1
+fi
+
+mkdir -p "$(dirname "$destination")"
+cp "$source" "$destination"
+printf '{"VersionId":"%s"}\n' "$expected_version"
+FAKE_AWS
+  chmod +x "$fake_bin/aws"
+}
+
 write_fake_gh
+write_fake_aws
 
 init_promotion_repo() {
   local repo="$1"
@@ -568,7 +730,7 @@ write_runs() {
   local conclusion="$3"
 
   cat > "$file" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"completed","conclusion":"${conclusion}","head_sha":"${head_sha}","event":"push","head_branch":"v0.2.0-rc.1","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"completed","conclusion":"${conclusion}","head_sha":"${head_sha}","event":"push","head_branch":"v0.2.0-rc.1","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 }
 
@@ -586,37 +748,70 @@ write_manifest_fixture() {
   local file="$1"
   local sha="$2"
   local status="${3:-success}"
+  local commit tree
+
+  commit="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')"
+  tree="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{tree}')"
 
   php "$manifest_tool" create "$file" \
-    schema_version=1 \
+    schema_version=2 \
     environment=staging \
     version=v0.2.0-rc.1 \
     tag=v0.2.0-rc.1 \
     channel=rc \
-    commit_sha="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')" \
-    tree_sha="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{tree}')" \
-    "workflow.name=deploy-staging" \
-    "workflow.run_id=123" \
-    "workflow.run_attempt=1" \
-    "artifact.name=chantier-package-v0.2.0-rc.1" \
-    "artifact.id=456" \
-    "artifact.sha256=$sha" \
-    staging_deployment.status="$status" \
-    "staging_deployment.run_id=123" \
-    staging_deployment.job=deploy \
+    commit_sha="$commit" \
+    tree_sha="$tree" \
+    workflow.name=deploy-staging \
+    workflow.run_id=123 \
+    workflow.run_attempt=1 \
+    package.version=v0.2.0-rc.1 \
+    package.commit_sha="$commit" \
+    package.tree_sha="$tree" \
+    package.filename=package.tar.gz \
+    package.sha256="$sha" \
+    "package.size_bytes=$package_size" \
+    package.checksum_filename=package.tar.gz.sha256 \
+    package.workflow_run_id=123 \
+    package.workflow_run_attempt=1 \
+    storage.provider=ovh-s3 \
+    storage.endpoint=https://s3.eu-west-par.io.cloud.ovh.net \
+    storage.bucket=c2me-chantier-deployments \
+    storage.region=eu-west-par \
+    storage.package_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/package.tar.gz" \
+    storage.package_version_id=ovh-package-version-123 \
+    storage.checksum_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/package.tar.gz.sha256" \
+    storage.manifest_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/staging-manifest.json" \
+    github_artifact.name=chantier-package-v0.2.0-rc.1 \
+    github_artifact.id=456 \
+    github_artifact.run_id=123 \
+    github_artifact.run_attempt=1 \
+    deployment.environment=staging \
+    deployment.status="$status" \
+    deployment.run_id=123 \
+    deployment.run_attempt=1 \
+    deployment.job=deploy \
+    deployment.completed_at=2026-11-12T10:00:00Z \
     created_at=2026-11-12T10:00:00Z
 }
 
 run_promotion() {
   (
     cd "$promotion_repo"
-    PATH="$fake_bin:$PATH" \
-    GH_MOCK_DIR="$gh_mock_dir" \
-    RELEASE_TAG=v0.2.0 \
-    CANDIDATE_TAG=v0.2.0-rc.1 \
-    GITHUB_REPOSITORY=C2ME-ORGA/chantier \
-    WORK_DIR="$work_dir/promo-work" \
-    GITHUB_OUTPUT="$promotion_output" \
+    export PATH="$fake_bin:$PATH"
+    hash -r
+    [[ "$(command -v gh)" == "$fake_bin/gh" ]] || { echo "Mock gh introuvable dans PATH." >&2; exit 1; }
+    [[ "$(command -v aws)" == "$fake_bin/aws" ]] || { echo "Mock aws introuvable dans PATH." >&2; exit 1; }
+    export GH_MOCK_DIR="$gh_mock_dir"
+    export RELEASE_TAG=v0.2.0
+    export CANDIDATE_TAG=v0.2.0-rc.1
+    export GITHUB_REPOSITORY=C2ME-ORGA/chantier
+    export WORK_DIR="$work_dir/promo-work"
+    export GITHUB_OUTPUT="$promotion_output"
+    export OVH_S3_ENDPOINT=https://s3.eu-west-par.io.cloud.ovh.net
+    export OVH_S3_BUCKET=c2me-chantier-deployments
+    export OVH_S3_REGION=eu-west-par
+    export AWS_ACCESS_KEY_ID=test-access-key
+    export AWS_SECRET_ACCESS_KEY=test-secret-key
     bash "$resolve_promotion"
   )
 }
@@ -632,11 +827,16 @@ prepare_promotion_case() {
   printf 'paquet\n' > "$gh_mock_dir/payload.txt"
   tar -czf "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz" -C "$gh_mock_dir" payload.txt
   package_sha="$(sha256_of "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz")"
+  package_size="$(wc -c < "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz" | tr -d '[:space:]')"
 
   printf '%s  chantier-v0.2.0-rc.1.tar.gz\n' "$package_sha" \
     > "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz.sha256"
 
   write_manifest_fixture "$gh_mock_dir/manifest/manifest.json" "$package_sha"
+  mkdir -p "$gh_mock_dir/s3"
+  cp "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz" "$gh_mock_dir/s3/package.tar.gz"
+  printf '%s  package.tar.gz\n' "$package_sha" > "$gh_mock_dir/s3/package.tar.gz.sha256"
+  cp "$gh_mock_dir/manifest/manifest.json" "$gh_mock_dir/s3/staging-manifest.json"
   write_runs "$gh_mock_dir/runs.json" "$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')" success
   write_artifacts "$gh_mock_dir/artifacts.json" false false
 }
@@ -645,13 +845,17 @@ prepare_promotion_case() {
 prepare_promotion_case
 : > "$promotion_output"
 
-if run_promotion >/dev/null 2>&1; then
+if run_promotion > "$work_dir/promotion.stdout" 2> "$work_dir/promotion.stderr"; then
   pass
   assert_contains "$promotion_output" "candidate_tag=v0.2.0-rc.1" "Promotion nominale"
   assert_contains "$promotion_output" "staging_run_id=123" "Promotion nominale"
+  assert_contains "$promotion_output" "staging_run_attempt=1" "Promotion nominale"
+  assert_contains "$promotion_output" "staging_manifest_version_id=ovh-manifest-version-123" "Promotion nominale"
+  assert_contains "$promotion_output" "package_size_bytes=$package_size" "Promotion nominale"
   assert_contains "$promotion_output" "package_artifact_id=456" "Promotion nominale"
   assert_contains "$promotion_output" "sha256=$package_sha" "Promotion nominale"
 else
+  cat "$work_dir/promotion.stderr" >&2
   fail "Promotion nominale : la résolution aurait dû réussir."
 fi
 
@@ -675,6 +879,16 @@ run_fails "Artefact de manifeste manquant refusé" run_promotion
 prepare_promotion_case
 printf 'contenu altéré\n' >> "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz"
 run_fails "Empreinte SHA-256 incorrecte refusée" run_promotion
+
+# 5.5bis L'objet OVH doit être strictement identique à l'artefact temporaire GitHub.
+prepare_promotion_case
+printf 'altération OVH\n' >> "$gh_mock_dir/s3/package.tar.gz"
+run_fails_with_message "Paquet OVH altéré refusé" "ne correspond pas au paquet GitHub temporaire" run_promotion
+
+# 5.5ter Le manifeste OVH doit être identique au manifeste v2 validé.
+prepare_promotion_case
+printf '\n' >> "$gh_mock_dir/s3/staging-manifest.json"
+run_fails_with_message "Manifeste OVH divergent refusé" "diffère du manifeste validé" run_promotion
 
 # 5.6 Provenance incohérente.
 prepare_promotion_case
@@ -701,7 +915,7 @@ run_fails "Statut de staging incohérent refusé" run_promotion
 # 5.10 Exécution de staging non terminée.
 prepare_promotion_case
 cat > "$gh_mock_dir/runs.json" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"in_progress","conclusion":null,"head_sha":"$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')","event":"push","head_branch":"v0.2.0-rc.1","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"in_progress","conclusion":null,"head_sha":"$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')","event":"push","head_branch":"v0.2.0-rc.1","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 run_fails "Exécution de staging non terminée refusée" run_promotion
 
@@ -745,7 +959,7 @@ run_fails_with_message "Artefact ambigu refusé" "ambiguïté" run_promotion
 prepare_promotion_case
 rc_commit="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')"
 cat > "$gh_mock_dir/runs.json" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.1","event":"workflow_dispatch","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.1","event":"workflow_dispatch","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 run_fails_with_message "Événement inattendu refusé" "déclenchée par un push" run_promotion
 
@@ -753,7 +967,7 @@ run_fails_with_message "Événement inattendu refusé" "déclenchée par un push
 prepare_promotion_case
 rc_commit="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')"
 cat > "$gh_mock_dir/runs.json" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.1","event":"push","path":".github/workflows/other.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.1","event":"push","path":".github/workflows/other.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 run_fails_with_message "Workflow inattendu refusé" "workflow inattendu" run_promotion
 
@@ -761,7 +975,7 @@ run_fails_with_message "Workflow inattendu refusé" "workflow inattendu" run_pro
 prepare_promotion_case
 rc_commit="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')"
 cat > "$gh_mock_dir/runs.json" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.2","event":"push","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.2","event":"push","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 run_fails_with_message "Exécution d'un autre tag refusée" "aucune exécution" run_promotion
 

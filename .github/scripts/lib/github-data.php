@@ -13,7 +13,7 @@ declare(strict_types=1);
  *   php github-data.php artifacts <fichier-json> <nom>
  *   php github-data.php count <fichier-json> <workflow_runs|artifacts>
  *
- * `runs` retourne : id, status, conclusion, head_sha, head_branch, event, path, created_at
+ * `runs` retourne : id, status, conclusion, head_sha, head_branch, event, path, run_attempt, created_at
  * `artifacts` retourne : id, expired, name, size_in_bytes
  * `count` retourne le nombre d'éléments de la page, utilisé pour la pagination.
  */
@@ -92,7 +92,7 @@ if ($command === 'runs') {
         }
 
         printf(
-            "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+            "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
             field($run, 'id'),
             field($run, 'status'),
             field($run, 'conclusion'),
@@ -100,6 +100,7 @@ if ($command === 'runs') {
             field($run, 'head_branch'),
             field($run, 'event'),
             field($run, 'path'),
+            field($run, 'run_attempt'),
             field($run, 'created_at')
         );
     }
