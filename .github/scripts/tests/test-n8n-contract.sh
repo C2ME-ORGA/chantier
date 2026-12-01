@@ -51,9 +51,9 @@ assert_rejected "date calendaire impossible" '$d["deployment_completed_at"]="202
 assert_rejected "date mal formée" '$d["deployment_completed_at"]="2026-12-01 10:00:00";'
 
 # Les retours à la ligne du résumé sont neutralisés avant toute exposition en output.
-php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["summary"]="Deployment\\nEOF\\nINJECTED=value"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/summary-control.json"
+php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["summary"]="Deployment".chr(10)."EOF".chr(13).chr(10)."INJECTED=value"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/summary-control.json"
 php "$validator" < "$tmp/summary-control.json" > "$tmp/summary-normalized.json"
-php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(preg_match("/[\\\\r\\\\n\\\\x00-\\\\x1F\\\\x7F]/", $d["summary"])) exit(1);' "$tmp/summary-normalized.json"
+php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(strpos($d["summary"], chr(10)) !== false || strpos($d["summary"], chr(13)) !== false) exit(1);' "$tmp/summary-normalized.json"
 
 php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["environment"]="production"; $d["tag"]="v1.2.0"; $d["correlation_id"]="C2ME-ORGA/chantier:production:123456:1"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/production.json"
 php "$validator" < "$tmp/production.json" >/dev/null
