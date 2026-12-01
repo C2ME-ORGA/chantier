@@ -209,10 +209,10 @@ if ($staging !== []) {
     check(($staging['concurrency']['group'] ?? '') === 'deploy-staging', 'deploy-staging doit utiliser une concurrence dédiée.');
     check(($staging['concurrency']['cancel-in-progress'] ?? null) === false, 'deploy-staging ne doit jamais annuler un déploiement en cours.');
     check(isset($staging['jobs']['build']), 'deploy-staging doit déclarer un job de construction du paquet.');
-    check(job_environment($staging['jobs']['publish-ovh']['environment'] ?? null) === 'artifact-publish', 'La publication OVH staging doit utiliser l'environnement artifact-publish.');
+    check(job_environment($staging['jobs']['publish-ovh']['environment'] ?? null) === 'artifact-publish', "La publication OVH staging doit utiliser l'environnement artifact-publish.");
     check(($staging['jobs']['publish-ovh']['needs'] ?? null) === 'build', 'La publication OVH staging doit attendre la construction du paquet.');
     check(isset($staging['jobs']['dispatch-n8n']), 'deploy-staging doit déclarer un job de dispatch n8n.');
-    check(job_environment($staging['jobs']['dispatch-n8n']['environment'] ?? null) === 'staging', 'Le dispatch n8n doit utiliser l'environnement staging.');
+    check(job_environment($staging['jobs']['dispatch-n8n']['environment'] ?? null) === 'staging', "Le dispatch n8n doit utiliser l'environnement staging.");
     check(($staging['jobs']['dispatch-n8n']['needs'] ?? null) === ['build', 'publish-ovh'], 'Le dispatch n8n doit attendre le paquet et sa publication OVH.');
     check(str_contains($rawStaging, 'publish-ovh-artifact.sh'), 'deploy-staging doit publier le paquet dans OVH via le script dédié.');
     check(str_contains($rawStaging, '--package-only'), 'deploy-staging doit publier le paquet sans manifeste anticipé.');
