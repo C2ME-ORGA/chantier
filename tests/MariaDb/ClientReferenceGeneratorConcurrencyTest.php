@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Clients\Services\ClientReferenceGenerator;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 
 it('generates unique sequential references across concurrent MariaDB processes', function (): void {
@@ -33,18 +34,23 @@ it('generates unique sequential references across concurrent MariaDB processes',
     $processes = [];
 
     $script = sprintf(
-        'require %s; $app = require %s; $kernel = $app->make(%s); $kernel->bootstrap(); echo (new %s)->generate();',
+        "<?php\nrequire %s;\n$app = require %s;\n",
         var_export(base_path('vendor/autoload.php'), true),
         var_export(base_path('bootstrap/app.php'), true),
-        var_export(\Illuminate\Contracts\Console\Kernel::class, true),
+    ).sprintf(
+        "$kernel = $app->make(%s);\n$kernel->bootstrap();\necho (new %s)->generate();\n",
+        var_export(Kernel::class, true),
         var_export(ClientReferenceGenerator::class, true),
     );
+
+    $scriptPath = $directory.'/worker.php';
+    file_put_contents($scriptPath, $script);
 
     try {
         for ($index = 0; $index < $workerCount; $index++) {
             $pipes = [];
             $process = proc_open(
-                [PHP_BINARY, '-r', $script],
+                [PHP_BINARY, $scriptPath],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 base_path(),
