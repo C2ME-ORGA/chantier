@@ -1,11 +1,11 @@
 <?php
 
-use App\Domains\Clients\Services\ClientReferenceGenerator;
-use Illuminate\Support\Facades\DB;
+use App\\Domains\\Clients\\Services\\ClientReferenceGenerator;
+use Illuminate\\Support\\Facades\\DB;
 
 it('generates unique sequential references across concurrent MariaDB processes', function (): void {
-    if (! function_exists('pcntl_fork') || ! function_exists('pcntl_waitpid')) {
-        test()->markTestSkipped('Cette vérification nécessite l’extension PHP pcntl.');
+    if (! function_exists('proc_open')) {
+        test()->markTestSkipped('Cette vérification nécessite proc_open.');
     }
 
     $workerCount = 8;
@@ -13,61 +13,63 @@ it('generates unique sequential references across concurrent MariaDB processes',
         ->where('name', 'client')
         ->value('next_value');
 
+    $connection = config('database.connections.'.config('database.default'));
+    $environment = getenv() ?: [];
+    $environment = array_merge($environment, [
+        'APP_ENV' => 'testing',
+        'APP_KEY' => (string) config('app.key'),
+        'DB_CONNECTION' => (string) config('database.default'),
+        'DB_HOST' => (string) ($connection['host'] ?? '127.0.0.1'),
+        'DB_PORT' => (string) ($connection['port'] ?? 3306),
+        'DB_DATABASE' => (string) $connection['database'],
+        'DB_USERNAME' => (string) $connection['username'],
+        'DB_PASSWORD' => (string) ($connection['password'] ?? ''),
+        'DB_URL' => '',
+    ]);
+
     $directory = sys_get_temp_dir().'/client-reference-'.bin2hex(random_bytes(8));
     mkdir($directory, 0700, true);
 
-    $barrier = $directory.'/start';
-    $children = [];
+    $processes = [];
+
+    $script = sprintf(
+        'require %s; $app = require %s; $kernel = $app->make(%s); $kernel->bootstrap(); echo (new %s)->generate();',
+        var_export(base_path('vendor/autoload.php'), true),
+        var_export(base_path('bootstrap/app.php'), true),
+        var_export(\\Illuminate\\Contracts\\Console\\Kernel::class, true),
+        var_export(ClientReferenceGenerator::class, true),
+    );
 
     try {
         for ($index = 0; $index < $workerCount; $index++) {
-            $pid = pcntl_fork();
+            $pipes = [];
+            $process = proc_open(
+                [PHP_BINARY, '-r', $script],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                base_path(),
+                $environment,
+            );
 
-            if ($pid === -1) {
-                throw new RuntimeException('Impossible de créer un processus de test concurrent.');
+            if (! is_resource($process)) {
+                throw new RuntimeException('Impossible de démarrer un processus de test concurrent.');
             }
 
-            if ($pid === 0) {
-                try {
-                    while (! is_file($barrier)) {
-                        usleep(1_000);
-                    }
-
-                    // Use a fresh PDO connection without closing the parent's inherited socket.
-                    $workerConnection = config('database.connections.'.config('database.default'));
-                    config(['database.connections.reference_worker' => $workerConnection]);
-                    DB::purge('reference_worker');
-                    DB::setDefaultConnection('reference_worker');
-
-                    $reference = (new ClientReferenceGenerator)->generate();
-                    file_put_contents($directory.'/worker-'.$index, $reference);
-                    exit(0);
-                } catch (Throwable $exception) {
-                    file_put_contents($directory.'/worker-'.$index, 'ERROR: '.$exception->getMessage());
-                    exit(1);
-                }
-            }
-
-            $children[] = $pid;
-        }
-
-        file_put_contents($barrier, 'go');
-
-        foreach ($children as $pid) {
-            pcntl_waitpid($pid, $status);
-
-            expect(pcntl_wifexited($status))->toBeTrue()
-                ->and(pcntl_wexitstatus($status))->toBe(0);
+            $processes[] = ['process' => $process, 'pipes' => $pipes];
         }
 
         $references = [];
 
-        for ($index = 0; $index < $workerCount; $index++) {
-            $resultPath = $directory.'/worker-'.$index;
+        foreach ($processes as $worker) {
+            $stdout = stream_get_contents($worker['pipes'][1]);
+            $stderr = stream_get_contents($worker['pipes'][2]);
+            fclose($worker['pipes'][1]);
+            fclose($worker['pipes'][2]);
 
-            expect(is_file($resultPath))->toBeTrue();
+            $exitCode = proc_close($worker['process']);
 
-            $references[] = file_get_contents($resultPath);
+            expect($exitCode)->toBe(0, $stderr);
+            $references[] = trim($stdout);
         }
 
         sort($references);
@@ -83,10 +85,22 @@ it('generates unique sequential references across concurrent MariaDB processes',
         expect($references)->toBe($expected)
             ->and(array_unique($references))->toHaveCount($workerCount);
     } finally {
+        foreach ($processes as $worker) {
+            if (is_resource($worker['process'])) {
+                foreach ($worker['pipes'] as $pipe) {
+                    if (is_resource($pipe)) {
+                        fclose($pipe);
+                    }
+                }
+
+                proc_terminate($worker['process']);
+                proc_close($worker['process']);
+            }
+        }
+
         // Child processes commit independently of the test transaction.
         // Restore the shared sequence through a dedicated, non-transactional connection.
-        $connectionConfig = config('database.connections.'.config('database.default'));
-        config(['database.connections.reference_cleanup' => $connectionConfig]);
+        config(['database.connections.reference_cleanup' => $connection]);
         DB::purge('reference_cleanup');
 
         DB::connection('reference_cleanup')
