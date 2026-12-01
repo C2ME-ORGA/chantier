@@ -57,6 +57,15 @@ it('rejects an invalid SIREN locally without calling INSEE', function (): void {
     Http::assertNothingSent();
 });
 
+it('rejects an invalid supplied SIREN before verifying a SIRET', function (): void {
+    Http::fake();
+
+    expect(fn () => (new InseeSireneVerifier)->verifySiret('73282932000074', '123456789'))
+        ->toThrow(ValidationException::class);
+
+    Http::assertNothingSent();
+});
+
 it('rejects an incoherent SIRET locally without calling INSEE', function (): void {
     Http::fake();
 
