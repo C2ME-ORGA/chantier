@@ -24,6 +24,13 @@ jobs:
     timeout-minutes: 40
     environment: staging
 
+    outputs:
+      commit_sha: ${{ steps.tag.outputs.commit_sha }}
+      tree_sha: ${{ steps.tag.outputs.tree_sha }}
+      artifact_id: ${{ steps.artifact.outputs.artifact_id }}
+      artifact_name: ${{ steps.artifact.outputs.artifact_name }}
+      deployment_completed_at: ${{ steps.completion.outputs.completed_at }}
+
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ github.ref_name }}
@@ -275,41 +282,10 @@ jobs:
           echo "Point de santé indisponible : code HTTP '$code', statut '$status'." >&2
           exit 1
 
-      - name: Write deployment manifest
-        id: manifest
+      - name: Record successful staging deployment
+        id: completion
         run: |
-          mkdir -p "$RUNNER_TEMP/manifest"
-
-          php .github/scripts/lib/manifest.php create "$RUNNER_TEMP/manifest/manifest.json" \
-            schema_version=1 \
-            environment=staging \
-            version="$RELEASE_TAG" \
-            tag="$RELEASE_TAG" \
-            channel=rc \
-            commit_sha="${{ steps.tag.outputs.commit_sha }}" \
-            tree_sha="${{ steps.tag.outputs.tree_sha }}" \
-            "workflow.name=deploy-staging" \
-            "workflow.run_id=$GITHUB_RUN_ID" \
-            "workflow.run_attempt=$GITHUB_RUN_ATTEMPT" \
-            "artifact.name=${{ steps.artifact.outputs.artifact_name }}" \
-            "artifact.id=${{ steps.artifact.outputs.artifact_id }}" \
-            "artifact.sha256=${{ steps.build.outputs.sha256 }}" \
-            staging_deployment.status=success \
-            "staging_deployment.run_id=$GITHUB_RUN_ID" \
-            staging_deployment.job=deploy \
-            created_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-
-          php .github/scripts/lib/manifest.php validate "$RUNNER_TEMP/manifest/manifest.json"
-
-          echo "manifest_path=$RUNNER_TEMP/manifest/manifest.json" >> "$GITHUB_OUTPUT"
-
-      - name: Upload deployment manifest
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: chantier-manifest-${{ github.ref_name }}
-          path: ${{ runner.temp }}/manifest/manifest.json
-          retention-days: 90
-          if-no-files-found: error
+          echo "completed_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
 
       - name: Clean up remote package
         if: always()
@@ -336,3 +312,80 @@ jobs:
             echo "- Release : \`${{ steps.deploy.outputs.release_id }}\`"
             echo "- Point de santé : \`${APP_URL}/up\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-ovh:
+    name: publish-ovh
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: artifact-publish
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.ref_name }}
+      OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
+      OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
+      OVH_S3_REGION: ${{ vars.OVH_S3_REGION }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.OVH_S3_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.OVH_S3_SECRET_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.OVH_S3_REGION }}
+      AWS_EC2_METADATA_DISABLED: 'true'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Download staging package artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          gh run download "$GITHUB_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "${{ needs.deploy.outputs.artifact_name }}" \
+            --dir "$RUNNER_TEMP/package"
+
+      - name: Publish package and staging manifest to OVH
+        id: publish
+        run: |
+          bash .github/scripts/deploy/publish-ovh-artifact.sh \
+            --tag "$RELEASE_TAG" \
+            --commit "${{ needs.deploy.outputs.commit_sha }}" \
+            --tree "${{ needs.deploy.outputs.tree_sha }}" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --artifact-id "${{ needs.deploy.outputs.artifact_id }}" \
+            --artifact-name "${{ needs.deploy.outputs.artifact_name }}" \
+            --deployment-completed-at "${{ needs.deploy.outputs.deployment_completed_at }}" \
+            --package-dir "$RUNNER_TEMP/package" \
+            --manifest-dir "$RUNNER_TEMP/manifest"
+
+      - name: Upload temporary GitHub manifest artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chantier-manifest-${{ github.ref_name }}
+          path: ${{ runner.temp }}/manifest/manifest.json
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Summary
+        run: |
+          {
+            echo "## Publication OVH — staging"
+            echo ""
+            echo "- Paquet : `s3://$OVH_S3_BUCKET/${{ steps.publish.outputs.package_key }}`"
+            echo "- Version S3 : `${{ steps.publish.outputs.package_version_id }}`"
+            echo "- SHA-256 : `${{ steps.publish.outputs.sha256 }}`"
+            echo "- Taille : `${{ steps.publish.outputs.size_bytes }} octets`"
+            echo "- Manifeste : `${{ steps.publish.outputs.manifest_key }}`"
+            echo "- Version du manifeste : `${{ steps.publish.outputs.manifest_version_id }}`"
+            echo "- Artefact GitHub conservé temporairement pour la promotion actuelle."
+          } >> "$GITHUB_STEP_SUMMARY"
+
