@@ -48,7 +48,7 @@ foreach (["package_key","package_version_id","checksum_key"] as $key) {
     if (!is_string($a[$key] ?? null) || $a[$key] === "") exit(1);
 }
 ' "$payload_file" || fail "Payload de déploiement invalide."
-expected_correlation="$(php -r '\''$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); echo $d["correlation_id"];'\'' "$payload_file")"
+expected_correlation="$(php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); echo $d["correlation_id"];' "$payload_file")"
 
 response_file="$(mktemp)"
 trap 'rm -f "$response_file"' EXIT
