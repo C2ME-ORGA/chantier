@@ -64,7 +64,7 @@ $valid = ($payload['schema_version'] ?? null) === 1
         && $payload['size_bytes'] > 0
         && is_string($payload['deployment_completed_at'] ?? null)
         && preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/', $payload['deployment_completed_at']) === 1
-    ))
+    )))
     && is_string($payload['summary'] ?? null)
     && strlen($payload['summary']) <= 1000;
 
