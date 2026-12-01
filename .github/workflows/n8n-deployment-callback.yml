@@ -18,7 +18,16 @@ jobs:
   record-result:
     name: record-n8n-deployment-result
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    environment: artifact-publish
+    env:
+      OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
+      OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
+      OVH_S3_REGION: ${{ vars.OVH_S3_REGION }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.OVH_S3_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.OVH_S3_SECRET_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.OVH_S3_REGION }}
+      AWS_EC2_METADATA_DISABLED: 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,19 +59,82 @@ jobs:
         id: payload
         env:
           CLIENT_PAYLOAD: ${{ toJson(github.event.client_payload) }}
+          CALLBACK_ENVIRONMENT: ${{ github.event.client_payload.environment }}
         run: |
           printf '%s' "$CLIENT_PAYLOAD" | php .github/scripts/lib/validate-n8n-callback.php > "$RUNNER_TEMP/callback.json"
-          {
-            echo "sha=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["commit_sha"];' "$RUNNER_TEMP/callback.json")"
-            echo "status=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["status"];' "$RUNNER_TEMP/callback.json")"
-            echo "tag=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["tag"];' "$RUNNER_TEMP/callback.json")"
-            echo "run_id=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["github_run_id"];' "$RUNNER_TEMP/callback.json")"
-            echo "run_attempt=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["github_run_attempt"];' "$RUNNER_TEMP/callback.json")"
-            echo "correlation_id=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["correlation_id"];' "$RUNNER_TEMP/callback.json")"
-            echo "summary<<EOF"
-            php -r '$d=json_decode(file_get_contents($argv[1]),true); echo str_replace(["\\r","\\n"]," ",$d["summary"]);' "$RUNNER_TEMP/callback.json"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+          php <<'PHP'
+          <?php
+          declare(strict_types=1);
+
+          $payload = json_decode((string) file_get_contents(getenv('RUNNER_TEMP').'/callback.json'), true, 512, JSON_THROW_ON_ERROR);
+          $environment = getenv('CALLBACK_ENVIRONMENT');
+          $status = $payload['status'];
+
+          $outputs = [
+              'sha' => $payload['commit_sha'],
+              'status' => $status,
+              'tag' => $payload['tag'],
+              'run_id' => $payload['github_run_id'],
+              'run_attempt' => (string) $payload['github_run_attempt'],
+              'correlation_id' => $payload['correlation_id'],
+              'summary' => (string) preg_replace('/[\\x00-\\x1F\\x7F]+/u', ' ', $payload['summary']),
+          ];
+
+          // N'expose les métadonnées S3/artefact que pour un staging réussi.
+          if ($environment === 'staging' && $status === 'success') {
+              $prefix = sprintf('chantier/releases/%s/%s/%s-%s', $payload['tag'], $payload['commit_sha'], $payload['github_run_id'], $payload['github_run_attempt']);
+              $patterns = [
+                  'tree_sha' => '/^[0-9a-f]{40}$/',
+                  'artifact_id' => '/^[0-9]+$/',
+                  'artifact_name' => '/^chantier-package-v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[1-9][0-9]*$/',
+                  'package_version_id' => '/^(?!null$)[^\\x00-\\x1F\\x7F]+$/',
+                  'checksum_version_id' => '/^(?!null$)[^\\x00-\\x1F\\x7F]+$/',
+                  'sha256' => '/^[0-9a-f]{64}$/',
+                  'size_bytes' => '/^[1-9][0-9]*$/',
+                  'deployment_completed_at' => '/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/',
+              ];
+              foreach ($patterns as $field => $pattern) {
+                  $value = $payload[$field] ?? null;
+                  if ((! is_string($value) && ! is_int($value)) || preg_match($pattern, (string) $value) !== 1) {
+                      fwrite(STDERR, "Métadonnée callback invalide : {$field}\\n");
+                      exit(1);
+                  }
+                  $outputs[$field] = (string) $value;
+              }
+              foreach ([
+                  'package_key' => $prefix.'/package.tar.gz',
+                  'checksum_key' => $prefix.'/package.tar.gz.sha256',
+              ] as $field => $expected) {
+                  if (($payload[$field] ?? null) !== $expected) {
+                      fwrite(STDERR, "Clé S3 callback non canonique : {$field}\\n");
+                      exit(1);
+                  }
+                  $outputs[$field] = $expected;
+              }
+              if ($payload['artifact_name'] !== 'chantier-package-'.$payload['tag']) {
+                  fwrite(STDERR, "Nom d'artefact callback incohérent.\\n");
+                  exit(1);
+              }
+          }
+
+          foreach ($outputs as $name => $value) {
+              if (! is_string($value) || preg_match('/[\\r\\n\\x00-\\x1F\\x7F]/', $value) === 1) {
+                  fwrite(STDERR, "Valeur de sortie GitHub invalide : {$name}\\n");
+                  exit(1);
+              }
+          }
+
+          $handle = fopen((string) getenv('GITHUB_OUTPUT'), 'ab');
+          if ($handle === false) {
+              throw new RuntimeException('Impossible d’ouvrir GITHUB_OUTPUT.');
+          }
+          foreach ($outputs as $name => $value) {
+              if (fwrite($handle, $name.'='.$value."\n") === false) {
+                  throw new RuntimeException('Échec d’écriture dans GITHUB_OUTPUT.');
+              }
+          }
+          fclose($handle);
+          PHP
 
       - name: Verify source workflow run
         env:
@@ -70,11 +142,44 @@ jobs:
           RUN_ID: ${{ steps.payload.outputs.run_id }}
           RUN_ATTEMPT: ${{ steps.payload.outputs.run_attempt }}
           EXPECTED_SHA: ${{ steps.payload.outputs.sha }}
+          EXPECTED_TREE_SHA: ${{ steps.payload.outputs.tree_sha }}
+          CALLBACK_STATUS: ${{ steps.payload.outputs.status }}
           EXPECTED_TAG: ${{ steps.payload.outputs.tag }}
           EXPECTED_CORRELATION: ${{ steps.payload.outputs.correlation_id }}
           DEPLOY_ENVIRONMENT: ${{ github.event.client_payload.environment }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/source-run.json"
+
+          # Vérifie l'arbre Git du commit annoncé.
+          if [[ "$DEPLOY_ENVIRONMENT" == "staging" && "$CALLBACK_STATUS" == "success" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/commits/$EXPECTED_SHA" > "$RUNNER_TEMP/source-commit.json"
+            actual_tree_sha="$(jq -r '.tree.sha // empty' "$RUNNER_TEMP/source-commit.json")"
+            [[ "$actual_tree_sha" == "$EXPECTED_TREE_SHA" ]] || {
+              echo "Le tree_sha du callback ne correspond pas au commit GitHub." >&2
+              exit 1
+            }
+          fi
+
+          # Résout les tags légers et annotés jusqu'à l'objet commit final.
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$EXPECTED_TAG" > "$RUNNER_TEMP/source-tag-ref.json"
+          tag_object_type="$(jq -r '.object.type // empty' "$RUNNER_TEMP/source-tag-ref.json")"
+          tag_object_sha="$(jq -r '.object.sha // empty' "$RUNNER_TEMP/source-tag-ref.json")"
+          tag_depth=0
+          while [[ "$tag_object_type" == "tag" ]]; do
+            ((tag_depth+=1))
+            [[ "$tag_depth" -le 5 && -n "$tag_object_sha" ]] || {
+              echo "Chaîne de tags annotés invalide ou trop profonde." >&2
+              exit 1
+            }
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object_sha" > "$RUNNER_TEMP/source-tag-object.json"
+            tag_object_type="$(jq -r '.object.type // empty' "$RUNNER_TEMP/source-tag-object.json")"
+            tag_object_sha="$(jq -r '.object.sha // empty' "$RUNNER_TEMP/source-tag-object.json")"
+          done
+          [[ "$tag_object_type" == "commit" && "$tag_object_sha" == "$EXPECTED_SHA" ]] || {
+            echo "Le tag Git ne référence pas le commit annoncé." >&2
+            exit 1
+          }
+
           php -r '
             $run=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR);
             $environment=$argv[2];
@@ -90,9 +195,115 @@ jobs:
                 || basename((string)($run["path"] ?? "")) !== $expectedWorkflow
                 || ($run["repository"]["full_name"] ?? null) !== "C2ME-ORGA/chantier"
                 || $argv[7] !== $expectedCorrelation) {
-                fwrite(STDERR,"Le run source ne correspond pas au callback.\\n"); exit(1);
+                fwrite(STDERR,"Le run source ne correspond pas au callback.\n"); exit(1);
             }
           ' "$RUNNER_TEMP/source-run.json" "$DEPLOY_ENVIRONMENT" "$RUN_ID" "$RUN_ATTEMPT" "$EXPECTED_SHA" "$EXPECTED_TAG" "$EXPECTED_CORRELATION"
+
+      - name: Verify source GitHub artifact
+        if: ${{ github.event.client_payload.environment == 'staging' && steps.payload.outputs.status == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.payload.outputs.run_id }}
+          EXPECTED_SHA: ${{ steps.payload.outputs.sha }}
+          EXPECTED_TAG: ${{ steps.payload.outputs.tag }}
+          ARTIFACT_ID: ${{ steps.payload.outputs.artifact_id }}
+          ARTIFACT_NAME: ${{ steps.payload.outputs.artifact_name }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARTIFACT_NAME" == "chantier-package-$EXPECTED_TAG" ]]
+
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[]' > "$RUNNER_TEMP/source-artifacts.jsonl"
+          jq -s '.' "$RUNNER_TEMP/source-artifacts.jsonl" > "$RUNNER_TEMP/source-artifacts.json"
+
+          jq -e \
+            --arg id "$ARTIFACT_ID" \
+            --arg name "$ARTIFACT_NAME" \
+            --arg run_id "$RUN_ID" \
+            --arg head_sha "$EXPECTED_SHA" \
+            --arg repository_id "$REPOSITORY_ID" \
+            '[.[] | select((.id | tostring) == $id)] as $matches
+             | ($matches | length) == 1
+             and $matches[0].name == $name
+             and $matches[0].expired == false
+             and (($matches[0].workflow_run.id | tostring) == $run_id)
+             and $matches[0].workflow_run.head_sha == $head_sha
+             and (($matches[0].workflow_run.repository_id | tostring) == $repository_id)]' \
+            "$RUNNER_TEMP/source-artifacts.json" >/dev/null || {
+              echo "L'artefact GitHub ne correspond pas au run source, au nom, au commit ou est expiré." >&2
+              exit 1
+            }
+
+      - name: Verify and publish staging manifest
+        if: ${{ github.event.client_payload.environment == 'staging' && steps.payload.outputs.status == 'success' }}
+        env:
+          PACKAGE_KEY: ${{ steps.payload.outputs.package_key }}
+          PACKAGE_VERSION_ID: ${{ steps.payload.outputs.package_version_id }}
+          CHECKSUM_KEY: ${{ steps.payload.outputs.checksum_key }}
+          CHECKSUM_VERSION_ID: ${{ steps.payload.outputs.checksum_version_id }}
+          EXPECTED_SHA256: ${{ steps.payload.outputs.sha256 }}
+          EXPECTED_SIZE: ${{ steps.payload.outputs.size_bytes }}
+          TAG: ${{ steps.payload.outputs.tag }}
+          COMMIT_SHA: ${{ steps.payload.outputs.sha }}
+          TREE_SHA: ${{ steps.payload.outputs.tree_sha }}
+          RUN_ID: ${{ steps.payload.outputs.run_id }}
+          RUN_ATTEMPT: ${{ steps.payload.outputs.run_attempt }}
+          ARTIFACT_ID: ${{ steps.payload.outputs.artifact_id }}
+          ARTIFACT_NAME: ${{ steps.payload.outputs.artifact_name }}
+          COMPLETED_AT: ${{ steps.payload.outputs.deployment_completed_at }}
+        run: |
+          [[ "$OVH_S3_ENDPOINT" == "https://s3.eu-west-par.io.cloud.ovh.net" ]]
+          [[ "$OVH_S3_BUCKET" == "c2me-chantier-deployments" ]]
+          [[ "$OVH_S3_REGION" == "eu-west-par" ]]
+          [[ "$PACKAGE_KEY" == "chantier/releases/$TAG/$COMMIT_SHA/$RUN_ID-$RUN_ATTEMPT/package.tar.gz" ]]
+          [[ "$CHECKSUM_KEY" == "$PACKAGE_KEY.sha256" ]]
+          [[ "$PACKAGE_VERSION_ID" != "" && "$PACKAGE_VERSION_ID" != "null" ]]
+          [[ "$CHECKSUM_VERSION_ID" != "" && "$CHECKSUM_VERSION_ID" != "null" ]]
+
+          tmp="$RUNNER_TEMP/staging-manifest"
+          mkdir -p "$tmp"
+          package_response="$tmp/package-response.json"
+          checksum_response="$tmp/checksum-response.json"
+
+          aws s3api get-object --endpoint-url "$OVH_S3_ENDPOINT" --region "$OVH_S3_REGION" \
+            --bucket "$OVH_S3_BUCKET" --key "$PACKAGE_KEY" --version-id "$PACKAGE_VERSION_ID" \
+            --no-cli-pager "$tmp/package.tar.gz" > "$package_response"
+          aws s3api get-object --endpoint-url "$OVH_S3_ENDPOINT" --region "$OVH_S3_REGION" \
+            --bucket "$OVH_S3_BUCKET" --key "$CHECKSUM_KEY" --version-id "$CHECKSUM_VERSION_ID" \
+            --no-cli-pager "$tmp/package.tar.gz.sha256" > "$checksum_response"
+
+          php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(($d["VersionId"]??null)!==$argv[2]) exit(1);' "$package_response" "$PACKAGE_VERSION_ID"
+          php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(($d["VersionId"]??null)!==$argv[2]) exit(1);' "$checksum_response" "$CHECKSUM_VERSION_ID"
+
+          actual_sha="$(sha256sum "$tmp/package.tar.gz" | awk '{print $1}')"
+          actual_size="$(wc -c < "$tmp/package.tar.gz" | tr -d '[:space:]')"
+          checksum_sha="$(awk 'NR == 1 {print $1}' "$tmp/package.tar.gz.sha256")"
+          [[ "$actual_sha" == "$EXPECTED_SHA256" && "$checksum_sha" == "$EXPECTED_SHA256" ]]
+          [[ "$actual_size" == "$EXPECTED_SIZE" ]]
+
+          manifest="$tmp/staging-manifest.json"
+          php .github/scripts/lib/manifest.php create "$manifest" \
+            schema_version=2 environment=staging "version=$TAG" "tag=$TAG" channel=rc \
+            "commit_sha=$COMMIT_SHA" "tree_sha=$TREE_SHA" \
+            workflow.name=deploy-staging "workflow.run_id=$RUN_ID" "workflow.run_attempt=$RUN_ATTEMPT" \
+            "package.version=$TAG" "package.commit_sha=$COMMIT_SHA" "package.tree_sha=$TREE_SHA" \
+            package.filename=package.tar.gz "package.sha256=$EXPECTED_SHA256" \
+            "package.size_bytes=$EXPECTED_SIZE" package.checksum_filename=package.tar.gz.sha256 \
+            "package.workflow_run_id=$RUN_ID" "package.workflow_run_attempt=$RUN_ATTEMPT" \
+            storage.provider=ovh-s3 "storage.endpoint=$OVH_S3_ENDPOINT" \
+            "storage.bucket=$OVH_S3_BUCKET" "storage.region=$OVH_S3_REGION" \
+            "storage.package_key=$PACKAGE_KEY" "storage.package_version_id=$PACKAGE_VERSION_ID" \
+            "storage.checksum_key=$CHECKSUM_KEY" \
+            "storage.manifest_key=chantier/releases/$TAG/$COMMIT_SHA/$RUN_ID-$RUN_ATTEMPT/staging-manifest.json" \
+            "github_artifact.name=$ARTIFACT_NAME" "github_artifact.id=$ARTIFACT_ID" \
+            "github_artifact.run_id=$RUN_ID" "github_artifact.run_attempt=$RUN_ATTEMPT" \
+            deployment.environment=staging deployment.status=success \
+            "deployment.run_id=$RUN_ID" "deployment.run_attempt=$RUN_ATTEMPT" \
+            deployment.job=deploy "deployment.completed_at=$COMPLETED_AT" \
+            "created_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          php .github/scripts/lib/manifest.php validate "$manifest"
+          bash .github/scripts/deploy/publish-ovh-manifest.sh "$manifest"
 
       - name: Create deployment check
         env:
@@ -105,12 +316,12 @@ jobs:
         run: |
           conclusion=success
           [[ "$RESULT" == success ]] || conclusion=failure
-          jq -n \\
-            --arg name "n8n deployment / $DEPLOY_ENVIRONMENT" \\
-            --arg head_sha "$HEAD_SHA" \\
-            --arg conclusion "$conclusion" \\
-            --arg summary "$SUMMARY" \\
-            --arg correlation "$CORRELATION_ID" \\
-            '{name:$name,head_sha:$head_sha,status:"completed",conclusion:$conclusion,output:{title:"n8n deployment "+$conclusion,summary:($summary+"\\n\\nCorrelation: "+$correlation)}}' \\
+          jq -n \
+            --arg name "n8n deployment / $DEPLOY_ENVIRONMENT" \
+            --arg head_sha "$HEAD_SHA" \
+            --arg conclusion "$conclusion" \
+            --arg summary "$SUMMARY" \
+            --arg correlation "$CORRELATION_ID" \
+            '{name:$name,head_sha:$head_sha,status:"completed",conclusion:$conclusion,output:{title:"n8n deployment "+$conclusion,summary:($summary+"\n\nCorrelation: "+$correlation)}}' \
             > "$RUNNER_TEMP/check.json"
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "$RUNNER_TEMP/check.json"

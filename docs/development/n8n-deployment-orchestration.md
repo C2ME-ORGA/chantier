@@ -2,7 +2,7 @@
 
 - Dépôt : `C2ME-ORGA/chantier`.
 - Version n8n cible : `2.49.8`.
-- Branche de travail : `feat/n8n-deployment-orchestration`.
+- Branche de travail : `feat/n8n-staging-dispatch`.
 - Contrat d'artefact : manifeste v2 défini dans `.github/scripts/lib/manifest.php`.
 - Stockage : bucket OVH privé `c2me-chantier-deployments`.
 - Ce document décrit la cible ; il ne signifie pas que les workflows n8n ou les serveurs ont été modifiés.
@@ -105,8 +105,10 @@ Pour staging, le manifeste de déploiement est créé et publié après le succ�
 7. n8n se connecte via SSH à l'hôte par `172.18.0.1:5679`, avec le compte staging dédié, vérifie la clé d'hôte et transfère le paquet.
 8. n8n exécute le script distant de déploiement existant et le contrôle distant, avec des arguments validés et échappés.
 9. n8n vérifie le point HTTP `/up`.
-10. n8n crée et publie le manifeste staging v2 par écriture conditionnelle, puis relit la version publiée.
-11. n8n envoie le callback GitHub de succès. Toute erreur contrôlée produit un callback d'échec et un journal de corrélation.
+10. n8n envoie le callback GitHub de succès avec les métadonnées exactes du paquet et du déploiement. Toute erreur contrôlée produit un callback d'échec et un journal de corrélation.
+11. Le workflow GitHub de callback vérifie à nouveau les métadonnées du run et les objets OVH, puis publie le manifeste staging v2 avec le credential d'écriture GitHub `artifact-publish` (écriture conditionnelle et relecture par VersionId). n8n ne reçoit aucun droit d'écriture S3.
+
+Le callback staging doit inclure `tree_sha`, `artifact_id`, `artifact_name`, les clés package/checksum canoniques, leurs VersionId, le SHA-256, la taille et `deployment_completed_at`. Le validateur refuse toute référence qui ne correspond pas au tag, au commit, au run et à la tentative attendus. Le workflow callback relit les objets par VersionId, vérifie leur empreinte et leur taille, puis construit et publie le manifeste. Le mode `--package-only` de `publish-ovh-artifact.sh` permet de publier le paquet/checksum avant déploiement sans créer de manifeste prématuré.
 
 ## 6. Séquence production cible
 
@@ -116,8 +118,8 @@ Pour staging, le manifeste de déploiement est créé et publié après le succ�
 4. n8n re-télécharge et revalide le manifeste staging et le paquet par VersionId avant toute connexion SSH.
 5. n8n déploie le même paquet avec le compte production dédié.
 6. n8n vérifie le script de contrôle distant et le point HTTP `/up`.
-7. n8n crée et publie le manifeste production v2 par écriture conditionnelle.
-8. n8n envoie le callback GitHub de succès ou d'échec.
+7. n8n envoie le callback GitHub de succès avec les références de promotion et les métadonnées du déploiement.
+8. Le workflow GitHub de callback revalide les références exactes du paquet et du manifeste staging, puis publie le manifeste production v2 avec le credential d'écriture GitHub `artifact-publish` (écriture conditionnelle et relecture par VersionId). n8n reste en lecture seule.
 
 Aucun rebuild, re-packaging ou nouvel upload du paquet n'est autorisé en production.
 
