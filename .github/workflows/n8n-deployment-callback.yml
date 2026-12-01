@@ -31,6 +31,21 @@ jobs:
           php-version: '8.4'
           coverage: none
 
+      - name: Verify callback sender
+        env:
+          SENDER_LOGIN: ${{ github.event.sender.login }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+          EXPECTED_APP_SLUG: ${{ vars.N8N_GITHUB_APP_SLUG }}
+        run: |
+          [[ "$SENDER_TYPE" == "Bot" ]] || {
+            echo "Callback sender is not a bot account." >&2
+            exit 1
+          }
+          [[ -n "$EXPECTED_APP_SLUG" && "$SENDER_LOGIN" == "${EXPECTED_APP_SLUG}[bot]" ]] || {
+            echo "Callback sender is not the configured n8n GitHub App." >&2
+            exit 1
+          }
+
       - name: Validate callback payload
         id: payload
         env:
