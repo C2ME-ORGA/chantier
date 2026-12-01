@@ -962,7 +962,7 @@ run_fails_with_message "Événement inattendu refusé" "déclenchée par un push
 prepare_promotion_case
 rc_commit="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')"
 cat > "$gh_mock_dir/runs.json" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.1","event":"push","path":".github/workflows/other.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.1","event":"push","path":".github/workflows/other.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 run_fails_with_message "Workflow inattendu refusé" "workflow inattendu" run_promotion
 
@@ -970,7 +970,7 @@ run_fails_with_message "Workflow inattendu refusé" "workflow inattendu" run_pro
 prepare_promotion_case
 rc_commit="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')"
 cat > "$gh_mock_dir/runs.json" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.2","event":"push","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.2","event":"push","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 run_fails_with_message "Exécution d'un autre tag refusée" "aucune exécution" run_promotion
 
