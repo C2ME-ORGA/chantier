@@ -13,14 +13,14 @@ USAGE
 payload_file=""
 while (($#)); do
   case "$1" in
-    --payload) payload_file="\${2:-}"; shift 2 ;;
+    --payload) payload_file="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) fail "Option inconnue : $1" ;;
   esac
 done
 [[ -n "$payload_file" && -f "$payload_file" && ! -L "$payload_file" ]] || fail "Fichier payload absent ou invalide."
-: "\${N8N_DEPLOYMENT_WEBHOOK_URL:?URL webhook absente}"
-: "\${N8N_DEPLOYMENT_WEBHOOK_TOKEN:?Token webhook absent}"
+: "${N8N_DEPLOYMENT_WEBHOOK_URL:?URL webhook absente}"
+: "${N8N_DEPLOYMENT_WEBHOOK_TOKEN:?Token webhook absent}"
 [[ "$N8N_DEPLOYMENT_WEBHOOK_URL" == https://* ]] || fail "Le webhook n8n doit utiliser HTTPS."
 command -v php >/dev/null 2>&1 || fail "PHP absent."
 command -v curl >/dev/null 2>&1 || fail "curl absent."
