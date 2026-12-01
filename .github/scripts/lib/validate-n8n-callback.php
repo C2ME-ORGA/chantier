@@ -67,11 +67,9 @@ $valid = ($payload['schema_version'] ?? null) === 1
         && preg_match('/^[0-9]+$/', $payload['artifact_id']) === 1
         && ($payload['artifact_name'] ?? null) === 'chantier-package-'.$payload['tag']
         && is_string($payload['package_version_id'] ?? null)
-        && $payload['package_version_id'] !== ''
-        && $payload['package_version_id'] !== 'null'
+        && preg_match('/^(?!null$)[^\\x00-\\x1F\\x7F]+$/', $payload['package_version_id']) === 1
         && is_string($payload['checksum_version_id'] ?? null)
-        && $payload['checksum_version_id'] !== ''
-        && $payload['checksum_version_id'] !== 'null'
+        && preg_match('/^(?!null$)[^\\x00-\\x1F\\x7F]+$/', $payload['checksum_version_id']) === 1
         && is_string($payload['sha256'] ?? null)
         && preg_match('/^[0-9a-f]{64}$/', $payload['sha256']) === 1
         && is_int($payload['size_bytes'] ?? null)
