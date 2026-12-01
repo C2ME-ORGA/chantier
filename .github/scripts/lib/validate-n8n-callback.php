@@ -10,11 +10,15 @@ if (! is_array($payload)) {
 
 $required = [
     'schema_version', 'event', 'correlation_id', 'environment', 'repository',
-    'tag', 'commit_sha', 'tree_sha', 'github_run_id', 'github_run_attempt',
-    'status', 'summary', 'artifact_id', 'artifact_name', 'package_key',
-    'package_version_id', 'checksum_key', 'checksum_version_id', 'sha256',
-    'size_bytes', 'deployment_completed_at',
+    'tag', 'commit_sha', 'github_run_id', 'github_run_attempt', 'status', 'summary',
 ];
+if (($payload['environment'] ?? null) === 'staging') {
+    $required = array_merge($required, [
+        'tree_sha', 'artifact_id', 'artifact_name', 'package_key',
+        'package_version_id', 'checksum_key', 'checksum_version_id', 'sha256',
+        'size_bytes', 'deployment_completed_at',
+    ]);
+}
 foreach ($required as $key) {
     if (! array_key_exists($key, $payload)) {
         fwrite(STDERR, "Champ callback absent : {$key}\\n");
@@ -30,40 +34,43 @@ $tagPattern = $environment === 'staging'
 $valid = ($payload['schema_version'] ?? null) === 1
     && ($payload['event'] ?? null) === 'n8n_deployment_completed'
     && ($payload['repository'] ?? null) === 'C2ME-ORGA/chantier'
-    && $environment === 'staging'
+    && in_array($environment, ['staging', 'production'], true)
     && in_array($payload['status'] ?? null, ['success', 'failure'], true)
     && is_string($payload['correlation_id'] ?? null)
     && preg_match('/^C2ME-ORGA\\/chantier:staging:[0-9]+:[1-9][0-9]*$/', $payload['correlation_id']) === 1
     && is_string($payload['commit_sha'] ?? null)
     && preg_match('/^[0-9a-f]{40}$/', $payload['commit_sha']) === 1
-    && is_string($payload['tree_sha'] ?? null)
-    && preg_match('/^[0-9a-f]{40}$/', $payload['tree_sha']) === 1
+    && ($environment !== 'staging' || (is_string($payload['tree_sha'] ?? null)
+        && preg_match('/^[0-9a-f]{40}$/', $payload['tree_sha']) === 1))
     && is_string($payload['github_run_id'] ?? null)
     && preg_match('/^[0-9]+$/', $payload['github_run_id']) === 1
     && is_int($payload['github_run_attempt'] ?? null)
     && $payload['github_run_attempt'] > 0
     && is_string($payload['tag'] ?? null)
     && preg_match($tagPattern, $payload['tag']) === 1
-    && is_string($payload['artifact_id'] ?? null)
-    && preg_match('/^[0-9]+$/', $payload['artifact_id']) === 1
-    && ($payload['artifact_name'] ?? null) === 'chantier-package-'.$payload['tag']
-    && is_string($payload['package_version_id'] ?? null)
-    && $payload['package_version_id'] !== ''
-    && $payload['package_version_id'] !== 'null'
-    && is_string($payload['checksum_version_id'] ?? null)
-    && $payload['checksum_version_id'] !== ''
-    && $payload['checksum_version_id'] !== 'null'
-    && is_string($payload['sha256'] ?? null)
-    && preg_match('/^[0-9a-f]{64}$/', $payload['sha256']) === 1
-    && is_int($payload['size_bytes'] ?? null)
-    && $payload['size_bytes'] > 0
-    && is_string($payload['deployment_completed_at'] ?? null)
-    && preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/', $payload['deployment_completed_at']) === 1
+    && ($environment !== 'staging' || (
+        is_string($payload['artifact_id'] ?? null)
+        && preg_match('/^[0-9]+$/', $payload['artifact_id']) === 1
+        && ($payload['artifact_name'] ?? null) === 'chantier-package-'.$payload['tag']
+        && is_string($payload['package_version_id'] ?? null)
+        && $payload['package_version_id'] !== ''
+        && $payload['package_version_id'] !== 'null'
+        && is_string($payload['checksum_version_id'] ?? null)
+        && $payload['checksum_version_id'] !== ''
+        && $payload['checksum_version_id'] !== 'null'
+        && is_string($payload['sha256'] ?? null)
+        && preg_match('/^[0-9a-f]{64}$/', $payload['sha256']) === 1
+        && is_int($payload['size_bytes'] ?? null)
+        && $payload['size_bytes'] > 0
+        && is_string($payload['deployment_completed_at'] ?? null)
+        && preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/', $payload['deployment_completed_at']) === 1
+    ))
     && is_string($payload['summary'] ?? null)
     && strlen($payload['summary']) <= 1000;
 
 $expectedCorrelation = sprintf(
-    'C2ME-ORGA/chantier:staging:%s:%d',
+    'C2ME-ORGA/chantier:%s:%s:%d',
+    $environment ?? '',
     $payload['github_run_id'] ?? '',
     $payload['github_run_attempt'] ?? 0,
 );
@@ -75,9 +82,12 @@ $prefix = sprintf(
     $payload['github_run_attempt'] ?? '',
 );
 $valid = $valid
-    && $payload['correlation_id'] === $expectedCorrelation
-    && ($payload['package_key'] ?? null) === $prefix.'/package.tar.gz'
-    && ($payload['checksum_key'] ?? null) === $prefix.'/package.tar.gz.sha256';
+    && $payload['correlation_id'] === $expectedCorrelation;
+if ($environment === 'staging') {
+    $valid = $valid
+        && ($payload['package_key'] ?? null) === $prefix.'/package.tar.gz'
+        && ($payload['checksum_key'] ?? null) === $prefix.'/package.tar.gz.sha256';
+}
 
 if (! $valid) {
     fwrite(STDERR, "Payload callback n8n invalide ou non canonique.\\n");
