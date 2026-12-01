@@ -11,7 +11,7 @@
 
 ### GitHub
 
-La PR #75 reste ouverte, non fusionnée et prête à être relue. Elle publie le paquet staging dans OVH après le déploiement SSH effectué par GitHub Actions. Le job production vérifie actuellement l'artefact GitHub temporaire contre l'objet OVH avant son déploiement SSH direct.
+La PR #75 a été fusionnée dans `develop` (contrat manifeste v2 et publication OVH). Le paquet staging est publié dans OVH après le déploiement SSH effectué par GitHub Actions. Le job production vérifie actuellement l'artefact GitHub temporaire contre l'objet OVH avant son déploiement SSH direct.
 
 ### n8n et Docker
 
@@ -53,6 +53,7 @@ Le webhook utilise un credential n8n Header Auth. Le payload est traité comme n
 Le retour asynchrone est transmis via un événement GitHub `repository_dispatch` de type `n8n_deployment_completed`, envoyé par une GitHub App dédiée à ce dépôt.
 
 Une workflow GitHub de callback :
+- refuse tout expéditeur qui n'est pas le compte Bot de la GitHub App n8n dédiée (variable de dépôt `N8N_GITHUB_APP_SLUG` obligatoire, sans suffixe `[bot]`) ;
 - valide le dépôt, l'environnement, le SHA, le tag et l'identifiant de corrélation ;
 - récupère le run source par son identifiant et vérifie son workflow, son événement et son attempt ;
 - vérifie que le résultat correspond à une demande n8n connue ;
@@ -138,4 +139,4 @@ La bascule se fera par étapes :
 5. Retirer le SSH direct des workflows GitHub seulement après validation des deux environnements.
 6. Retirer la dépendance aux artefacts GitHub temporaires et mettre à jour le contrat v2 si nécessaire.
 
-La PR #75 ne doit pas être fusionnée automatiquement. Aucun changement de serveur, de pare-feu, de conteneur, d'image Docker ou de volume n'est inclus dans cette étape.
+La PR #75 est fusionnée. Aucun changement de serveur, de pare-feu, de conteneur, d'image Docker ou de volume n'est inclus dans cette étape. La variable de dépôt `N8N_GITHUB_APP_SLUG` devra être renseignée avec le slug de la GitHub App dédiée avant d'activer le callback ; à défaut, le workflow échoue volontairement en mode fermé.
