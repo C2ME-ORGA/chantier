@@ -7,6 +7,8 @@ use App\Domains\Clients\Normalizers\PhoneNormalizer;
 use App\Domains\Clients\Normalizers\SirenNormalizer;
 use App\Domains\Clients\Normalizers\SiretNormalizer;
 use App\Domains\Clients\Normalizers\VatNumberNormalizer;
+use App\Domains\Clients\Rules\EmailRule;
+use App\Domains\Clients\Rules\PhoneRule;
 use App\Domains\Clients\Rules\SirenRule;
 use App\Domains\Clients\Rules\SiretRule;
 use App\Domains\Clients\Rules\VatNumberRule;
@@ -66,6 +68,14 @@ final class ClientIdentifierNormalizer
         }
 
         $rules = [];
+
+        if (array_key_exists('email', $normalized)) {
+            $rules['email'] = ['nullable', 'string', new EmailRule];
+        }
+
+        if (array_key_exists('phone', $normalized)) {
+            $rules['phone'] = ['nullable', 'string', new PhoneRule];
+        }
 
         if (array_key_exists('siren', $normalized)) {
             $rules['siren'] = ['nullable', 'string', new SirenRule];
