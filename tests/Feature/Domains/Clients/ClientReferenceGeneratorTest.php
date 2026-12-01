@@ -3,6 +3,7 @@
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Services\ClientReferenceGenerator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 it('generates sequential client references with six digits', function (): void {
     $generator = new ClientReferenceGenerator;
@@ -38,7 +39,7 @@ it('prevents changing a client reference after creation', function (): void {
     $client = Client::factory()->create();
 
     expect(fn () => $client->update(['reference' => 'CLI-999999']))
-        ->toThrow(\Illuminate\Validation\ValidationException::class);
+        ->toThrow(ValidationException::class);
 
     expect($client->fresh()->reference)->toBe('CLI-000001');
 });
