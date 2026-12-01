@@ -796,18 +796,18 @@ write_manifest_fixture() {
 run_promotion() {
   (
     cd "$promotion_repo"
-    PATH="$fake_bin:$PATH" \
-    GH_MOCK_DIR="$gh_mock_dir" \
-    RELEASE_TAG=v0.2.0 \
-    CANDIDATE_TAG=v0.2.0-rc.1 \
-    GITHUB_REPOSITORY=C2ME-ORGA/chantier \
-    WORK_DIR="$work_dir/promo-work" \
-    GITHUB_OUTPUT="$promotion_output" \
-    OVH_S3_ENDPOINT=https://s3.eu-west-par.io.cloud.ovh.net \
-    OVH_S3_BUCKET=c2me-chantier-deployments \
-    OVH_S3_REGION=eu-west-par \
-    AWS_ACCESS_KEY_ID=test-access-key \
-    AWS_SECRET_ACCESS_KEY=test-secret-key \
+    export PATH="$fake_bin:$PATH"
+    export GH_MOCK_DIR="$gh_mock_dir"
+    export RELEASE_TAG=v0.2.0
+    export CANDIDATE_TAG=v0.2.0-rc.1
+    export GITHUB_REPOSITORY=C2ME-ORGA/chantier
+    export WORK_DIR="$work_dir/promo-work"
+    export GITHUB_OUTPUT="$promotion_output"
+    export OVH_S3_ENDPOINT=https://s3.eu-west-par.io.cloud.ovh.net
+    export OVH_S3_BUCKET=c2me-chantier-deployments
+    export OVH_S3_REGION=eu-west-par
+    export AWS_ACCESS_KEY_ID=test-access-key
+    export AWS_SECRET_ACCESS_KEY=test-secret-key
     bash "$resolve_promotion"
   )
 }
