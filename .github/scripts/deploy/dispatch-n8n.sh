@@ -27,26 +27,33 @@ command -v curl >/dev/null 2>&1 || fail "curl absent."
 
 php -r '
 $data = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
-$required = ["schema_version","event","correlation_id","environment","repository","tag","commit_sha","tree_sha","github_run_id","github_run_attempt","artifact"];
+$required = ["schema_version","event","correlation_id","environment","repository","tag","commit_sha","tree_sha","github_run_id","github_run_attempt","artifact_id","artifact_name","artifact"];
 foreach ($required as $key) {
     if (!array_key_exists($key, $data)) { fwrite(STDERR, "Champ requis absent: {$key}\n"); exit(1); }
 }
 if (($data["schema_version"] ?? null) !== 1 || ($data["event"] ?? null) !== "deployment.requested") exit(1);
 if (($data["repository"] ?? null) !== "C2ME-ORGA/chantier") exit(1);
-if (!in_array($data["environment"] ?? null, ["staging","production"], true)) exit(1);
+if (($data["environment"] ?? null) !== "staging") exit(1);
+if (!is_string($data["tag"] ?? null) || !preg_match("/^v[0-9]+\\.[0-9]+\\.[0-9]+-rc\\.[1-9][0-9]*$/", $data["tag"])) exit(1);
+if (!preg_match("/^[0-9]+$/", (string) ($data["artifact_id"] ?? ""))) exit(1);
+if (!is_string($data["artifact_name"] ?? null) || $data["artifact_name"] !== "chantier-package-".$data["tag"]) exit(1);
 if (!preg_match("/^[0-9a-f]{40}$/", $data["commit_sha"] ?? "")) exit(1);
 if (!preg_match("/^[0-9a-f]{40}$/", $data["tree_sha"] ?? "")) exit(1);
 if (!preg_match("/^[0-9]+$/", (string) ($data["github_run_id"] ?? ""))) exit(1);
-if (!is_int($data["github_run_attempt"]) || $data["github_run_attempt"] < 1) exit(1);
+if (!is_int($data["github_run_attempt"] ?? null) || $data["github_run_attempt"] < 1) exit(1);
 $expectedCorrelation = sprintf("C2ME-ORGA/chantier:%s:%s:%d", $data["environment"], $data["github_run_id"], $data["github_run_attempt"]);
 if (($data["correlation_id"] ?? null) !== $expectedCorrelation) exit(1);
 $a = $data["artifact"];
 if (!is_array($a) || ($a["bucket"] ?? null) !== "c2me-chantier-deployments") exit(1);
 if (!preg_match("/^[0-9a-f]{64}$/", $a["sha256"] ?? "")) exit(1);
 if (!is_int($a["size_bytes"] ?? null) || $a["size_bytes"] < 1) exit(1);
-foreach (["package_key","package_version_id","checksum_key"] as $key) {
-    if (!is_string($a[$key] ?? null) || $a[$key] === "") exit(1);
+foreach (["package_key","package_version_id","checksum_key","checksum_version_id"] as $key) {
+    if (!is_string($a[$key] ?? null) || $a[$key] === "" || $a[$key] === "null"
+        || preg_match('/[\x00-\x1F\x7F]/', $a[$key]) === 1) exit(1);
 }
+$prefix = sprintf("chantier/releases/%s/%s/%s-%s", $data["tag"], $data["commit_sha"], $data["github_run_id"], $data["github_run_attempt"]);
+if (($a["package_key"] ?? null) !== $prefix."/package.tar.gz"
+    || ($a["checksum_key"] ?? null) !== $prefix."/package.tar.gz.sha256") exit(1);
 ' "$payload_file" || fail "Payload de déploiement invalide."
 expected_correlation="$(php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); echo $d["correlation_id"];' "$payload_file")"
 

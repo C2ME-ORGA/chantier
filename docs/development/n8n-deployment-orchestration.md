@@ -2,7 +2,7 @@
 
 - Dépôt : `C2ME-ORGA/chantier`.
 - Version n8n cible : `2.49.8`.
-- Branche de travail : `feat/n8n-staging-dispatch`.
+- Branche de travail : `feat/n8n-staging-dispatch-v2`.
 - Contrat d'artefact : manifeste v2 défini dans `.github/scripts/lib/manifest.php`.
 - Stockage : bucket OVH privé `c2me-chantier-deployments`.
 - Ce document décrit la cible ; il ne signifie pas que les workflows n8n ou les serveurs ont été modifiés.
@@ -11,7 +11,7 @@
 
 ### GitHub
 
-La PR #75 a été fusionnée dans `develop` (contrat manifeste v2 et publication OVH). Le paquet staging est publié dans OVH après le déploiement SSH effectué par GitHub Actions. Le job production vérifie actuellement l'artefact GitHub temporaire contre l'objet OVH avant son déploiement SSH direct.
+La PR #75 est fusionnée (contrat manifeste v2 et publication OVH). La PR #77 prépare la publication différée du manifeste staging. Le lot 3.3 bascule le workflow staging vers une demande asynchrone n8n : GitHub construit le paquet, publie paquet/checksum dans OVH, puis envoie les références exactes au webhook. Le déploiement SSH et le health check sont exécutés par n8n. Le callback GitHub publie le manifeste staging après succès. La production reste sur son workflow SSH direct.
 
 ### n8n et Docker
 
@@ -79,6 +79,8 @@ Le payload proposé est versionné indépendamment du manifeste d'artefact :
   "tree_sha": "40 caractères hexadécimaux",
   "github_run_id": "identifiant numérique",
   "github_run_attempt": 1,
+  "artifact_id": "identifiant numérique de l'artefact GitHub",
+  "artifact_name": "chantier-package-v1.2.0-rc.1",
   "artifact": {
     "bucket": "c2me-chantier-deployments",
     "package_key": "clé S3 canonique",
@@ -134,11 +136,12 @@ Le test réseau a montré que `172.18.0.1:5679` est joignable depuis le conteneu
 ## 8. Migration sans interruption
 
 La bascule se fera par étapes :
-1. Ajouter le contrat webhook, les validateurs, les tests et les workflows n8n importables sans modifier les déploiements existants.
-2. Valider le workflow staging sur un environnement de test ou avec une simulation sans effet de bord.
-3. Activer n8n staging et vérifier le callback GitHub.
-4. Activer n8n production après validation explicite.
-5. Retirer le SSH direct des workflows GitHub seulement après validation des deux environnements.
-6. Retirer la dépendance aux artefacts GitHub temporaires et mettre à jour le contrat v2 si nécessaire.
+1. Préparer le contrat webhook, les validateurs et le callback (lots 3.1 et 3.2).
+2. Basculer le workflow GitHub staging vers la publication du paquet puis le dispatch n8n (lot 3.3).
+3. Configurer les credentials n8n et la GitHub App, puis valider le workflow staging sur un environnement de test ou avec une simulation sans effet de bord.
+4. Activer n8n staging et vérifier le callback GitHub.
+5. Activer n8n production après validation explicite.
+6. Retirer le SSH direct du workflow GitHub production seulement après validation explicite.
+7. Retirer la dépendance aux artefacts GitHub temporaires et mettre à jour le contrat v2 si nécessaire.
 
 La PR #75 est fusionnée. Aucun changement de serveur, de pare-feu, de conteneur, d'image Docker ou de volume n'est inclus dans cette étape. La variable de dépôt `N8N_GITHUB_APP_SLUG` devra être renseignée avec le slug de la GitHub App dédiée avant d'activer le callback ; à défaut, le workflow échoue volontairement en mode fermé.

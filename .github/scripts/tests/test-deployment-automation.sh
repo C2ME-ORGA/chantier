@@ -1076,7 +1076,7 @@ assert_contains "$remote_deploy" "readonly STAGING_ROOT='/www/wwwroot/chantier-s
 assert_contains "$remote_deploy" "readonly PRODUCTION_ROOT='/www/wwwroot/chantier.c2me.fr'" "Chemin production exact"
 assert_contains "$remote_check" "readonly STAGING_ROOT='/www/wwwroot/chantier-staging.c2me.ovh'" "Chemin staging exact (contrôle)"
 assert_contains "$remote_check" "readonly PRODUCTION_ROOT='/www/wwwroot/chantier.c2me.fr'" "Chemin production exact (contrôle)"
-assert_contains "$workflows_dir/deploy-staging.yml" "expected_path='/www/wwwroot/chantier-staging.c2me.ovh'" "Chemin staging du workflow"
+assert_not_contains "$workflows_dir/deploy-staging.yml" "expected_path=" "Le workflow staging ne doit plus contenir de chemin SSH direct"
 assert_contains "$workflows_dir/deploy-production.yml" "expected_path='/www/wwwroot/chantier.c2me.fr'" "Chemin production du workflow"
 assert_not_contains "$workflows_dir/deploy-staging.yml" "expected_path='/www/wwwroot/chantier-staging'" "Ancien chemin staging absent du workflow"
 assert_not_contains "$workflows_dir/deploy-production.yml" "expected_path='/www/wwwroot/chantier'" "Ancien chemin production absent du workflow"
@@ -2910,11 +2910,11 @@ else
   pass
 fi
 
-if grep -Fq 'StrictHostKeyChecking=yes' "$workflows_dir/deploy-staging.yml" \
-  && grep -Fq 'StrictHostKeyChecking=yes' "$workflows_dir/deploy-production.yml"; then
+if grep -Fq 'StrictHostKeyChecking=yes' "$workflows_dir/deploy-production.yml" \
+  && ! grep -Fq 'SSH_PRIVATE_KEY' "$workflows_dir/deploy-staging.yml"; then
   pass
 else
-  fail "Les workflows doivent imposer une vérification stricte de l'hôte SSH."
+  fail "La production doit conserver la vérification SSH stricte et le staging ne doit plus exposer de clé SSH à GitHub."
 fi
 
 # ---------------------------------------------------------------------------
