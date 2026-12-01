@@ -108,6 +108,8 @@ Pour staging, le manifeste de déploiement est créé et publié après le succ�
 10. n8n envoie le callback GitHub de succès avec les métadonnées exactes du paquet et du déploiement. Toute erreur contrôlée produit un callback d'échec et un journal de corrélation.
 11. Le workflow GitHub de callback vérifie à nouveau les métadonnées du run et les objets OVH, puis publie le manifeste staging v2 avec le credential d'écriture GitHub `artifact-publish` (écriture conditionnelle et relecture par VersionId). n8n ne reçoit aucun droit d'écriture S3.
 
+Le callback staging doit inclure `tree_sha`, `artifact_id`, `artifact_name`, les clés package/checksum canoniques, leurs VersionId, le SHA-256, la taille et `deployment_completed_at`. Le validateur refuse toute référence qui ne correspond pas au tag, au commit, au run et à la tentative attendus. Le workflow callback relit les objets par VersionId, vérifie leur empreinte et leur taille, puis construit et publie le manifeste. Le mode `--package-only` de `publish-ovh-artifact.sh` permet de publier le paquet/checksum avant déploiement sans créer de manifeste prématuré.
+
 ## 6. Séquence production cible
 
 1. La release stable déclenche les contrôles de promotion existants.
