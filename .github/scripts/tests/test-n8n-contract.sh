@@ -5,7 +5,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 cat > "$tmp/callback.json" <<'JSON'
-{"schema_version":1,"event":"n8n_deployment_completed","correlation_id":"C2ME-ORGA/chantier:staging:123456:1","environment":"staging","repository":"C2ME-ORGA/chantier","tag":"v1.2.0-rc.1","commit_sha":"0123456789abcdef0123456789abcdef01234567","github_run_id":"123456","github_run_attempt":1,"status":"success","summary":"Deployment verified"}
+{"schema_version":1,"event":"n8n_deployment_completed","correlation_id":"C2ME-ORGA/chantier:staging:123456:1","environment":"staging","repository":"C2ME-ORGA/chantier","tag":"v1.2.0-rc.1","commit_sha":"0123456789abcdef0123456789abcdef01234567","tree_sha":"abcdef0123456789abcdef0123456789abcdef01","github_run_id":"123456","github_run_attempt":1,"status":"success","summary":"Deployment verified","artifact_id":"456789","artifact_name":"chantier-package-v1.2.0-rc.1","package_key":"chantier/releases/v1.2.0-rc.1/0123456789abcdef0123456789abcdef01234567/123456-1/package.tar.gz","package_version_id":"package-version-1","checksum_key":"chantier/releases/v1.2.0-rc.1/0123456789abcdef0123456789abcdef01234567/123456-1/package.tar.gz.sha256","checksum_version_id":"checksum-version-1","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size_bytes":123456,"deployment_completed_at":"2026-12-01T10:00:00Z"}
 JSON
 
 validator="$root/.github/scripts/lib/validate-n8n-callback.php"
@@ -35,8 +35,11 @@ assert_rejected "corrélation" '$d["correlation_id"]="C2ME-ORGA/chantier:staging
 assert_rejected "tentative" '$d["github_run_attempt"]=0;'
 assert_rejected "tag staging" '$d["tag"]="v1.2.0";'
 assert_rejected "événement" '$d["event"]="deployment.requested";'
+assert_rejected "clé paquet non canonique" '$d["package_key"]="chantier/other/package.tar.gz";'
+assert_rejected "VersionId paquet absent" '$d["package_version_id"]="";'
+assert_rejected "checksum invalide" '$d["sha256"]="invalid";'
 
 php -r '$d=json_decode(file_get_contents($argv[1]),true); $d["environment"]="production"; $d["tag"]="v1.2.0"; $d["correlation_id"]="C2ME-ORGA/chantier:production:123456:1"; echo json_encode($d);' "$tmp/callback.json" > "$tmp/production.json"
 php "$validator" < "$tmp/production.json" >/dev/null
 
-echo "Contrat callback n8n : 7 scénarios réussis."
+echo "Contrat callback n8n : 10 scénarios réussis."
