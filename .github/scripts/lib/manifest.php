@@ -429,11 +429,16 @@ function validate_manifest(array $data): void
             fail('La référence du paquet de production doit être identique à celle validée en staging.');
         }
 
-        require_string($data, 'staging.manifest_key');
-        require_string($data, 'staging.manifest_version_id');
-        require_digits($data, 'github_artifact.run_id');
+        $expectedStagingDirectory = "chantier/releases/{$candidate}/{$stagingCommit}/{$stagingRunId}-{$stagingRunAttempt}";
 
-        if (require_digits($data, 'github_artifact.run_id') !== $stagingRunId) {
+        if (require_string($data, 'staging.manifest_key') !== "{$expectedStagingDirectory}/staging-manifest.json") {
+            fail('Clé S3 du manifeste staging référencé invalide.');
+        }
+
+        require_string($data, 'staging.manifest_version_id');
+
+        if (require_digits($data, 'github_artifact.run_id') !== $stagingRunId
+            || require_positive_integer($data, 'github_artifact.run_attempt') !== $stagingRunAttempt) {
             fail('La référence temporaire GitHub doit pointer vers le run de staging.');
         }
     }
@@ -443,8 +448,8 @@ function validate_manifest(array $data): void
 
     $artifactName = require_string($data, 'github_artifact.name');
 
-    if (! preg_match('/^chantier-package-[A-Za-z0-9._-]+$/', $artifactName)) {
-        fail("Nom d'artefact GitHub invalide : {$artifactName}");
+    if ($artifactName !== "chantier-package-{$packageVersion}") {
+        fail("Nom d'artefact GitHub incohérent avec la version du paquet : {$artifactName}");
     }
 
     require_digits($data, 'github_artifact.id');
