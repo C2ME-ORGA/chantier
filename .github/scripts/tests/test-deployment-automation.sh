@@ -878,7 +878,7 @@ run_fails "Empreinte SHA-256 incorrecte refusée" run_promotion
 # 5.5bis L'objet OVH doit être strictement identique à l'artefact temporaire GitHub.
 prepare_promotion_case
 printf 'altération OVH\n' >> "$gh_mock_dir/s3/package.tar.gz"
-run_fails_with_message "Paquet OVH altéré refusé" "empreinte SHA-256" run_promotion
+run_fails_with_message "Paquet OVH altéré refusé" "ne correspond pas au paquet GitHub temporaire" run_promotion
 
 # 5.5ter Le manifeste OVH doit être identique au manifeste v2 validé.
 prepare_promotion_case
