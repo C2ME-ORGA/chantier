@@ -1,5 +1,8 @@
 <?php
 
+use App\Domains\Clients\Models\Client;
+use App\Domains\Clients\Models\ClientContact;
+use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Services\ClientIdentifierNormalizer;
 use Illuminate\Validation\ValidationException;
 
@@ -73,5 +76,86 @@ it('keeps absent and empty optional fields nullable and preserves unrelated attr
 it('rejects non-string identifier values as validation errors', function (): void {
     expect(fn () => (new ClientIdentifierNormalizer)->normalizeAndValidate([
         'siren' => 732829320,
+    ]))->toThrow(ValidationException::class);
+});
+
+
+it('normalizes and validates company identifiers before persisting company details', function (): void {
+    $client = Client::factory()->create();
+
+    $details = $client->companyDetails()->create([
+        'legal_name' => 'C2ME',
+        'siren' => '732 829 320',
+        'vat_number' => 'fr44 732.829.320',
+    ]);
+
+    expect($details->fresh()->siren)->toBe('732829320')
+        ->and($details->fresh()->vat_number)->toBe('FR44732829320');
+});
+
+it('rejects invalid company identifiers when persisting company details', function (): void {
+    $client = Client::factory()->create();
+
+    expect(fn () => $client->companyDetails()->create([
+        'legal_name' => 'C2ME',
+        'siren' => '732829321',
+    ]))->toThrow(ValidationException::class);
+});
+
+it('normalizes and validates SIRET before persisting an establishment', function (): void {
+    $client = Client::factory()->create();
+    $client->companyDetails()->create([
+        'legal_name' => 'C2ME',
+        'siren' => '732829320',
+    ]);
+
+    $establishment = $client->establishments()->create([
+        'name' => 'Siège',
+        'siret' => '732 829 320 00074',
+    ]);
+
+    expect($establishment->fresh()->siret)->toBe('73282932000074');
+});
+
+it('rejects an establishment SIRET inconsistent with the company SIREN', function (): void {
+    $client = Client::factory()->create();
+    $client->companyDetails()->create([
+        'legal_name' => 'C2ME',
+        'siren' => '732829320',
+    ]);
+
+    expect(fn () => $client->establishments()->create([
+        'name' => 'Établissement secondaire',
+        'siret' => '12345678900015',
+    ]))->toThrow(ValidationException::class);
+});
+
+it('normalizes and validates email and phone contact methods before persistence', function (): void {
+    $contact = ClientContact::factory()->create();
+
+    $email = ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'email',
+        'value' => '  Contact@C2ME.FR ',
+    ]);
+    $phone = ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'phone',
+        'value' => '02 51 00 12 34',
+    ]);
+
+    expect($email->fresh()->value)->toBe('contact@c2me.fr')
+        ->and($phone->fresh()->value)->toBe('+33251001234');
+});
+
+it('rejects invalid email and phone contact methods before persistence', function (): void {
+    $contact = ClientContact::factory()->create();
+
+    expect(fn () => ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'email',
+        'value' => 'contact@@c2me.fr',
+    ]))->toThrow(ValidationException::class);
+
+    expect(fn () => ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'phone',
+        'value' => '02 51 ABC',
     ]))->toThrow(ValidationException::class);
 });
