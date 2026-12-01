@@ -27,6 +27,13 @@ final class InseeSireneVerifier
         $siret = (new SiretNormalizer)->normalize($siret);
         $normalizedSiren = $siren === null ? null : (new SirenNormalizer)->normalize($siren);
 
+        if ($normalizedSiren !== null) {
+            Validator::make(
+                ['siren' => $normalizedSiren],
+                ['siren' => [new SirenRule]],
+            )->validate();
+        }
+
         Validator::make(
             ['siret' => $siret],
             ['siret' => [new SiretRule($normalizedSiren)]],
