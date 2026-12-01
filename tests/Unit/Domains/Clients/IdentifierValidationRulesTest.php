@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Clients\Rules\EmailRule;
+use App\Domains\Clients\Rules\PhoneRule;
 use App\Domains\Clients\Rules\SirenRule;
 use App\Domains\Clients\Rules\SiretRule;
 use App\Domains\Clients\Rules\VatNumberRule;
@@ -62,4 +64,15 @@ it('accepte la structure normalisée d’un numéro de TVA européen hors France
 
 it('refuse une valeur non textuelle pour les identifiants', function (): void {
     expect(validateClientIdentifierRule(new SirenRule, 732829320))->not->toBe([]);
+});
+
+
+it('validates normalized email addresses with a reusable Laravel rule', function (): void {
+    expect(validateClientIdentifierRule(new EmailRule, 'contact@c2me.fr'))->toBe([])
+        ->and(validateClientIdentifierRule(new EmailRule, 'contact@@c2me.fr'))->not->toBe([]);
+});
+
+it('validates normalized phone numbers with a reusable E.164 Laravel rule', function (): void {
+    expect(validateClientIdentifierRule(new PhoneRule, '+33251001234'))->toBe([])
+        ->and(validateClientIdentifierRule(new PhoneRule, '0251001234'))->not->toBe([]);
 });
