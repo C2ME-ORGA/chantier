@@ -239,7 +239,7 @@ if ($production !== []) {
     check(str_contains((string) ($productionJobs['deploy']['if'] ?? ''), 'prerelease'), 'deploy-production doit exclure les préreleases.');
     check(str_contains($rawProduction, 'resolve-promotion.sh'), 'deploy-production doit vérifier la promotion staging.');
     check(job_environment($productionJobs['publish-ovh-manifest']['environment'] ?? null) === 'artifact-publish', 'La publication du manifeste production doit utiliser artifact-publish.');
-    check(($productionJobs['publish-ovh-manifest']['needs'] ?? null) === 'deploy', 'Le manifeste production ne peut être publié qu'après le déploiement réussi.');
+    check(($productionJobs['publish-ovh-manifest']['needs'] ?? null) === 'deploy', 'Le manifeste production ne peut être publié qu\'après le déploiement réussi.');
     check(str_contains($rawProduction, 'publish-ovh-manifest.sh'), 'deploy-production doit publier le manifeste v2 dans OVH.');
     check(str_contains($rawProduction, 'Revalidate stable tag'), 'deploy-production doit revalider le tag stable dans le job protégé.');
     check(str_contains($rawProduction, 'validate-tag.sh'), 'deploy-production doit recalculer le commit et l\'arbre du tag.');
