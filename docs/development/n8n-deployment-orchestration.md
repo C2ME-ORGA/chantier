@@ -2,7 +2,7 @@
 
 - Dépôt : `C2ME-ORGA/chantier`.
 - Version n8n cible : `2.49.8`.
-- Branche de travail : `feat/n8n-deployment-orchestration`.
+- Branche de travail : `feat/n8n-staging-dispatch`.
 - Contrat d'artefact : manifeste v2 défini dans `.github/scripts/lib/manifest.php`.
 - Stockage : bucket OVH privé `c2me-chantier-deployments`.
 - Ce document décrit la cible ; il ne signifie pas que les workflows n8n ou les serveurs ont été modifiés.
