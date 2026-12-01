@@ -6,6 +6,7 @@ use Database\Factories\ClientIndividualDetailFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Validation\ValidationException;
 
 final class ClientIndividualDetail extends Model
 {
@@ -18,6 +19,19 @@ final class ClientIndividualDetail extends Model
     }
 
     protected $fillable = ['client_id', 'title', 'first_name', 'last_name'];
+
+    protected static function booted(): void
+    {
+        self::saving(function (self $details): void {
+            $client = Client::withArchived()->find($details->client_id);
+
+            if ($client === null || $client->type !== 'individual') {
+                throw ValidationException::withMessages([
+                    'client_id' => 'Les informations personnelles ne peuvent être rattachées qu’à un client de type particulier.',
+                ]);
+            }
+        });
+    }
 
     /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
