@@ -129,7 +129,7 @@ jobs:
               throw new RuntimeException('Impossible d’ouvrir GITHUB_OUTPUT.');
           }
           foreach ($outputs as $name => $value) {
-              if (fwrite($handle, $name.'='.$value."\\n") === false) {
+              if (fwrite($handle, $name.'='.$value."\n") === false) {
                   throw new RuntimeException('Échec d’écriture dans GITHUB_OUTPUT.');
               }
           }
