@@ -12,7 +12,7 @@ $required = [
     'schema_version', 'event', 'correlation_id', 'environment', 'repository',
     'tag', 'commit_sha', 'github_run_id', 'github_run_attempt', 'status', 'summary',
 ];
-if (($payload['environment'] ?? null) === 'staging') {
+if (($payload['environment'] ?? null) === 'staging' && ($payload['status'] ?? null) === 'success') {
     $required = array_merge($required, [
         'tree_sha', 'artifact_id', 'artifact_name', 'package_key',
         'package_version_id', 'checksum_key', 'checksum_version_id', 'sha256',
@@ -40,7 +40,7 @@ $valid = ($payload['schema_version'] ?? null) === 1
     && preg_match('/^C2ME-ORGA\\/chantier:(staging|production):[0-9]+:[1-9][0-9]*$/', $payload['correlation_id']) === 1
     && is_string($payload['commit_sha'] ?? null)
     && preg_match('/^[0-9a-f]{40}$/', $payload['commit_sha']) === 1
-    && ($environment !== 'staging' || (is_string($payload['tree_sha'] ?? null)
+    && ($environment !== 'staging' || ($payload['status'] !== 'success' || (is_string($payload['tree_sha'] ?? null)
         && preg_match('/^[0-9a-f]{40}$/', $payload['tree_sha']) === 1))
     && is_string($payload['github_run_id'] ?? null)
     && preg_match('/^[0-9]+$/', $payload['github_run_id']) === 1
