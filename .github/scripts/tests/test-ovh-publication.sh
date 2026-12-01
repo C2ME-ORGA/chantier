@@ -167,6 +167,24 @@ if bash "$publisher" \
 fi
 pass "refus d'un checksum local incohérent"
 
+# Le mode package-only publie et vérifie les objets sans créer de manifeste.
+package_only_output="$work_dir/package-only-output"
+export GITHUB_OUTPUT="$package_only_output"
+: > "$GITHUB_OUTPUT"
+bash "$publisher" \
+  --tag "$tag" --commit "$commit" --tree "$tree" \
+  --run-id 987654322 --run-attempt 1 \
+  --artifact-id "$artifact_id" --artifact-name "$artifact_name" \
+  --package-only --package-dir "$package_dir" > "$work_dir/package-only.log"
+grep -Fq "package_version_id=" "$GITHUB_OUTPUT" || fail "VersionId du paquet absent en mode package-only."
+grep -Fq "checksum_version_id=" "$GITHUB_OUTPUT" || fail "VersionId du checksum absent en mode package-only."
+if grep -Fq "manifest_key=" "$GITHUB_OUTPUT"; then
+  fail "Le mode package-only ne doit pas produire de référence de manifeste."
+fi
+package_only_key="chantier/releases/$tag/$commit/987654322-1/staging-manifest.json"
+[[ ! -e "$storage/$OVH_S3_BUCKET/$package_only_key" ]] || fail "Le mode package-only a créé un manifeste."
+pass "publication du paquet seul avant déploiement, sans manifeste anticipé"
+
 production_manifest="$work_dir/production-manifest.json"
 package_key="chantier/releases/$tag/$commit/$run_id-$run_attempt/package.tar.gz"
 checksum_key="chantier/releases/$tag/$commit/$run_id-$run_attempt/package.tar.gz.sha256"
