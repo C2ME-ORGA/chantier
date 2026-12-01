@@ -33,8 +33,11 @@ it('generates unique sequential references across concurrent MariaDB processes',
                         usleep(1_000);
                     }
 
-                    // A forked child must establish its own PDO connection.
-                    DB::purge();
+                    // Use a fresh PDO connection without closing the parent's inherited socket.
+                    $workerConnection = config('database.connections.'.config('database.default'));
+                    config(['database.connections.reference_worker' => $workerConnection]);
+                    DB::purge('reference_worker');
+                    DB::setDefaultConnection('reference_worker');
 
                     $reference = (new ClientReferenceGenerator)->generate();
                     file_put_contents($directory.'/worker-'.$index, $reference);
