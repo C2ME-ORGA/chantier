@@ -190,7 +190,7 @@ jobs:
               schema_version:1,event:"deployment.requested",correlation_id:$correlation_id,
               environment:"staging",repository:"C2ME-ORGA/chantier",tag:$tag,
               commit_sha:$commit_sha,tree_sha:$tree_sha,github_run_id:$run_id,
-              github_run_attempt:$run_attempt,
+              github_run_attempt:$run_attempt,artifact_id:$artifact_id,artifact_name:$artifact_name,
               artifact:{bucket:"c2me-chantier-deployments",package_key:$package_key,
                 package_version_id:$package_version_id,checksum_key:$checksum_key,
                 checksum_version_id:$checksum_version_id,sha256:$sha256,size_bytes:$size_bytes}
