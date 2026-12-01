@@ -22,6 +22,18 @@ grep -q 'N8N_DEPLOYMENT_WEBHOOK_URL" == https://\*' "$dispatcher"
 grep -q 'curl --proto '\''=https' "$dispatcher"
 grep -q '\$r\["correlation_id"\] !== \$argv\[2\]' "$dispatcher"
 
+# Le workflow staging doit publier uniquement le paquet avant le dispatch n8n.
+staging_workflow="$root/.github/workflows/deploy-staging.yml"
+grep -q 'name: dispatch-n8n' "$staging_workflow"
+grep -q -- '--package-only' "$staging_workflow"
+grep -q 'N8N_DEPLOYMENT_WEBHOOK_URL' "$staging_workflow"
+grep -q 'N8N_DEPLOYMENT_WEBHOOK_TOKEN' "$staging_workflow"
+! grep -q 'SSH_PRIVATE_KEY' "$staging_workflow"
+! grep -q 'remote-deploy.sh' "$staging_workflow"
+grep -q 'checksum_version_id' "$dispatcher"
+grep -q 'package.tar.gz.sha256' "$dispatcher"
+grep -q 'source_status' "$workflow"
+
 php "$validator" < "$tmp/callback.json" > "$tmp/validated.json"
 php -r '$d=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(str_contains($d["summary"], "\\n") || str_contains($d["summary"], "\\r")) exit(1);' "$tmp/validated.json"
 
