@@ -130,18 +130,18 @@ get_response_version_id() {
   '
 }
 
-release_tag="$\{RELEASE_TAG:-}"
-candidate_tag="$\{CANDIDATE_TAG:-}"
-repository="$\{GITHUB_REPOSITORY:-}"
-work_dir="$\{WORK_DIR:-$\{RUNNER_TEMP:-/tmp}/promotion}"
-staging_workflow="$\{STAGING_WORKFLOW:-deploy-staging.yml}"
+release_tag="${RELEASE_TAG:-}"
+candidate_tag="${CANDIDATE_TAG:-}"
+repository="${GITHUB_REPOSITORY:-}"
+work_dir="${WORK_DIR:-${RUNNER_TEMP:-/tmp}/promotion}"
+staging_workflow="${STAGING_WORKFLOW:-deploy-staging.yml}"
 
 if [[ -z "$release_tag" || -z "$candidate_tag" || -z "$repository" ]]; then
   usage >&2
   exit 64
 fi
 
-if [[ "$\{1:-}" == "-h" || "$\{1:-}" == "--help" ]]; then
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   usage
   exit 0
 fi
@@ -277,12 +277,12 @@ require_manifest_value "$manifest_file" deployment.status success
 require_manifest_value "$manifest_file" deployment.run_id "$staging_run_id"
 require_manifest_value "$manifest_file" deployment.run_attempt "$staging_run_attempt"
 
-ovh_endpoint="$\{OVH_S3_ENDPOINT:-}"
-ovh_bucket="$\{OVH_S3_BUCKET:-}"
-ovh_region="$\{OVH_S3_REGION:-}"
+ovh_endpoint="${OVH_S3_ENDPOINT:-}"
+ovh_bucket="${OVH_S3_BUCKET:-}"
+ovh_region="${OVH_S3_REGION:-}"
 
 for name in OVH_S3_ENDPOINT OVH_S3_BUCKET OVH_S3_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
-  [[ -n "$\{!name:-}" ]] || fail "Configuration OVH/AWS absente : $name"
+  [[ -n "${!name:-}" ]] || fail "Configuration OVH/AWS absente : $name"
 done
 
 [[ "$ovh_endpoint" == "https://s3.eu-west-par.io.cloud.ovh.net" ]] || fail "Endpoint OVH inattendu."
