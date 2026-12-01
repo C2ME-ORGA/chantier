@@ -768,7 +768,7 @@ write_manifest_fixture() {
     package.tree_sha="$tree" \
     package.filename=package.tar.gz \
     package.sha256="$sha" \
-    package.size_bytes=2048 \
+    "package.size_bytes=$package_size" \
     package.checksum_filename=package.tar.gz.sha256 \
     package.workflow_run_id=123 \
     package.workflow_run_attempt=1 \
@@ -845,6 +845,9 @@ if run_promotion >/dev/null 2>&1; then
   pass
   assert_contains "$promotion_output" "candidate_tag=v0.2.0-rc.1" "Promotion nominale"
   assert_contains "$promotion_output" "staging_run_id=123" "Promotion nominale"
+  assert_contains "$promotion_output" "staging_run_attempt=1" "Promotion nominale"
+  assert_contains "$promotion_output" "staging_manifest_version_id=ovh-manifest-version-123" "Promotion nominale"
+  assert_contains "$promotion_output" "package_size_bytes=$package_size" "Promotion nominale"
   assert_contains "$promotion_output" "package_artifact_id=456" "Promotion nominale"
   assert_contains "$promotion_output" "sha256=$package_sha" "Promotion nominale"
 else
@@ -872,6 +875,16 @@ prepare_promotion_case
 printf 'contenu altéré\n' >> "$gh_mock_dir/package/chantier-v0.2.0-rc.1.tar.gz"
 run_fails "Empreinte SHA-256 incorrecte refusée" run_promotion
 
+# 5.5bis L'objet OVH doit être strictement identique à l'artefact temporaire GitHub.
+prepare_promotion_case
+printf 'altération OVH\n' >> "$gh_mock_dir/s3/package.tar.gz"
+run_fails_with_message "Paquet OVH altéré refusé" "empreinte SHA-256" run_promotion
+
+# 5.5ter Le manifeste OVH doit être identique au manifeste v2 validé.
+prepare_promotion_case
+printf '\n' >> "$gh_mock_dir/s3/staging-manifest.json"
+run_fails_with_message "Manifeste OVH divergent refusé" "diffère du manifeste validé" run_promotion
+
 # 5.6 Provenance incohérente.
 prepare_promotion_case
 write_runs "$gh_mock_dir/runs.json" "$(fake_sha b)" success
@@ -897,7 +910,7 @@ run_fails "Statut de staging incohérent refusé" run_promotion
 # 5.10 Exécution de staging non terminée.
 prepare_promotion_case
 cat > "$gh_mock_dir/runs.json" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"in_progress","conclusion":null,"head_sha":"$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')","event":"push","head_branch":"v0.2.0-rc.1","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"in_progress","conclusion":null,"head_sha":"$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')","event":"push","head_branch":"v0.2.0-rc.1","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 run_fails "Exécution de staging non terminée refusée" run_promotion
 
@@ -941,7 +954,7 @@ run_fails_with_message "Artefact ambigu refusé" "ambiguïté" run_promotion
 prepare_promotion_case
 rc_commit="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')"
 cat > "$gh_mock_dir/runs.json" <<JSON
-{"total_count":1,"workflow_runs":[{"id":123,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.1","event":"workflow_dispatch","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
+{"total_count":1,"workflow_runs":[{"id":123,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":"$rc_commit","head_branch":"v0.2.0-rc.1","event":"workflow_dispatch","path":".github/workflows/deploy-staging.yml","created_at":"2026-11-12T10:00:00Z"}]}
 JSON
 run_fails_with_message "Événement inattendu refusé" "déclenchée par un push" run_promotion
 
