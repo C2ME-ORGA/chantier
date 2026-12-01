@@ -51,7 +51,7 @@ assert_rejected "date calendaire impossible" '$d["deployment_completed_at"]="202
 assert_rejected "date mal formée" '$d["deployment_completed_at"]="2026-12-01 10:00:00";'
 # Les métadonnées de succès refusent les retours à la ligne susceptibles d'injecter GITHUB_OUTPUT.
 for field in tree_sha artifact_id artifact_name package_key package_version_id checksum_key checksum_version_id sha256 size_bytes deployment_completed_at; do
-  assert_rejected "retour à la ligne dans $field" '$d[$argv[2]]="valid".chr(10)."INJECTED=value";' "$field"
+  assert_rejected "retour à la ligne dans $field" '$d[$argv[3]]="valid".chr(10)."INJECTED=value";' "$field"
 done
 
 # Les retours à la ligne du résumé sont neutralisés avant toute exposition en output.
