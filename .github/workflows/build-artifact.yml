@@ -26,6 +26,9 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: artifact-publish
+    env:
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      SOURCE_BRANCH: ${{ github.event.workflow_run.head_branch }}
 
     steps:
       - name: Checkout tested commit
@@ -99,8 +102,8 @@ jobs:
           rm -f "$STAGING/public/hot"
 
           # Remove environment files and development-only directories defensively.
-          find "$STAGING" -type f \\( -name '.env' -o -name '.env.*' \\) -delete
-          find "$STAGING" -type d \\( -name '.git' -o -name 'node_modules' \\) -prune -exec rm -rf {} +
+          find "$STAGING" -type f \( -name '.env' -o -name '.env.*' \) -delete
+          find "$STAGING" -type d \( -name '.git' -o -name 'node_modules' \) -prune -exec rm -rf {} +
 
           test -f "$STAGING/vendor/autoload.php"
           test -f "$STAGING/public/build/manifest.json"
@@ -110,7 +113,7 @@ jobs:
           test ! -e "$STAGING/public/hot"
           test ! -e "$STAGING/public/storage"
 
-          if find "$STAGING" -type f \\( -name '.env' -o -name '.env.*' \\) -print -quit | grep -q .; then
+          if find "$STAGING" -type f \( -name '.env' -o -name '.env.*' \) -print -quit | grep -q .; then
             echo "Environment file detected in artifact staging directory." >&2
             exit 1
           fi
@@ -130,14 +133,14 @@ jobs:
           COMPOSER_LOCK_SHA256="$(sha256sum composer.lock | cut -d ' ' -f 1)"
           PACKAGE_LOCK_SHA256="$(sha256sum package-lock.json | cut -d ' ' -f 1)"
           BUILD_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          OBJECT_PREFIX="chantier/releases/${GITHUB_SHA}/${BUILD_ID}"
+          OBJECT_PREFIX="chantier/releases/${SOURCE_SHA}/${BUILD_ID}"
           BUILT_AT="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
 
           jq -n \
             --arg application "c2me-chantier" \
             --arg repository "${GITHUB_REPOSITORY}" \
-            --arg branch "${GITHUB_REF_NAME}" \
-            --arg commit "${GITHUB_SHA}" \
+            --arg branch "${SOURCE_BRANCH}" \
+            --arg commit "${SOURCE_SHA}" \
             --arg build_id "$BUILD_ID" \
             --arg built_at "$BUILT_AT" \
             --arg php "$(php -r 'echo PHP_VERSION;')" \
@@ -222,7 +225,7 @@ jobs:
           {
             echo "### Production artifact published"
             echo
-            echo "- Commit: `$GITHUB_SHA`"
+            echo "- Commit: `$SOURCE_SHA`"
             echo "- Object prefix: `$PREFIX`"
             echo "- SHA-256: `${{ steps.metadata.outputs.artifact_sha256 }}`"
             echo "- Bucket: `$OVH_S3_BUCKET`"
