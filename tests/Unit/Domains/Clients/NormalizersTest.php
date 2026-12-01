@@ -61,15 +61,15 @@ it('convertit le préfixe international 00 en signe plus', function (): void {
         ->toBe('+33251001234');
 });
 
-it('refuse un téléphone sans indicatif international ou format national français', function (): void {
-    new PhoneNormalizer()->normalize('251001234');
-})->throws(InvalidArgumentException::class);
+it('laisse la validation du préfixe téléphonique au validateur dédié', function (): void {
+    expect(new PhoneNormalizer()->normalize('251001234'))->toBe('251001234');
+});
 
 it('normalise la présentation du téléphone sans valider le format', function (): void {
     expect(new PhoneNormalizer()->normalize('02 51 ABC'))
         ->toBe('0251ABC');
 });
 
-it('refuse un téléphone qui ne respecte pas la longueur E.164', function (): void {
-    new PhoneNormalizer()->normalize('+1');
-})->throws(InvalidArgumentException::class);
+it('ne valide pas la longueur E.164 pendant la normalisation', function (): void {
+    expect(new PhoneNormalizer()->normalize('+1'))->toBe('+1');
+});
