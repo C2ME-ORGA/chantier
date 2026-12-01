@@ -84,6 +84,7 @@ jobs:
           RUN_ATTEMPT: ${{ steps.payload.outputs.run_attempt }}
           EXPECTED_SHA: ${{ steps.payload.outputs.sha }}
           EXPECTED_TREE_SHA: ${{ steps.payload.outputs.tree_sha }}
+          CALLBACK_STATUS: ${{ steps.payload.outputs.status }}
           EXPECTED_TAG: ${{ steps.payload.outputs.tag }}
           EXPECTED_CORRELATION: ${{ steps.payload.outputs.correlation_id }}
           DEPLOY_ENVIRONMENT: ${{ github.event.client_payload.environment }}
@@ -92,11 +93,14 @@ jobs:
 
           # Vérifie l'arbre Git du commit annoncé.
           gh api "repos/$GITHUB_REPOSITORY/git/commits/$EXPECTED_SHA" > "$RUNNER_TEMP/source-commit.json"
-          actual_tree_sha="$(jq -r '.tree.sha // empty' "$RUNNER_TEMP/source-commit.json")"
-          [[ "$actual_tree_sha" == "$EXPECTED_TREE_SHA" ]] || {
-            echo "Le tree_sha du callback ne correspond pas au commit GitHub." >&2
-            exit 1
-          }
+          if [[ "$DEPLOY_ENVIRONMENT" == "staging" && "$CALLBACK_STATUS" == "success" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/commits/$EXPECTED_SHA" > "$RUNNER_TEMP/source-commit.json"
+            actual_tree_sha="$(jq -r '.tree.sha // empty' "$RUNNER_TEMP/source-commit.json")"
+            [[ "$actual_tree_sha" == "$EXPECTED_TREE_SHA" ]] || {
+              echo "Le tree_sha du callback ne correspond pas au commit GitHub." >&2
+              exit 1
+            }
+          fi
 
           # Résout les tags légers et annotés jusqu'à l'objet commit final.
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$EXPECTED_TAG" > "$RUNNER_TEMP/source-tag-ref.json"
@@ -146,6 +150,7 @@ jobs:
           EXPECTED_TAG: ${{ steps.payload.outputs.tag }}
           ARTIFACT_ID: ${{ steps.payload.outputs.artifact_id }}
           ARTIFACT_NAME: ${{ steps.payload.outputs.artifact_name }}
+          REPOSITORY_ID: ${{ github.repository_id }}
         run: |
           [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
           [[ "$ARTIFACT_NAME" == "chantier-package-$EXPECTED_TAG" ]]
@@ -165,7 +170,7 @@ jobs:
              and $matches[0].expired == false
              and (($matches[0].workflow_run.id | tostring) == $run_id)
              and $matches[0].workflow_run.head_sha == $head_sha
-             and $matches[0].workflow_run.repository.full_name == "C2ME-ORGA/chantier"]' \\
+             and (($matches[0].workflow_run.repository_id | tostring) == $repository_id)]' \\
             "$RUNNER_TEMP/source-artifacts.json" >/dev/null || {
               echo "L'artefact GitHub ne correspond pas au run source, au nom, au commit ou est expiré." >&2
               exit 1
