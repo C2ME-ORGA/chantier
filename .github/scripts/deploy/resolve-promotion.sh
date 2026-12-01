@@ -28,7 +28,7 @@ Usage (variables d'environnement) :
   STAGING_WORKFLOW    fichier du workflow de staging (facultatif)
 
 Vérifie la correspondance candidate/stable, retrouve l'exécution de staging,
-télécharge l'artefact d'origine et son manifeste, puis contrôle leur intégrité.
+télécharge l'artefact temporaire GitHub, vérifie le paquet et le manifeste dans OVH, puis contrôle leur intégrité.
 USAGE
 }
 
@@ -183,7 +183,132 @@ if [[ ! -s "$runs_list" ]]; then
 fi
 
 first_run="$(head -n 1 "$runs_list")"
-IFS=$'\t' read -r staging_run_id run_status run_conclusion run_head_sha run_head_branch run_event run_path _run_created_at <<< "$first_run"
+IFS=
+
+if [[ ! "$staging_run_id" =~ ^[0-9]+$ || ! "$staging_run_attempt" =~ ^[1-9][0-9]*$ ]]; then
+  fail "identifiant ou tentative d'exécution de staging invalide."
+fi
+
+if [[ "$run_status" != "completed" ]]; then
+  fail "l'exécution de staging la plus récente ($staging_run_id) n'est pas terminée : $run_status"
+fi
+
+if [[ "$run_conclusion" != "success" ]]; then
+  fail "l'exécution de staging la plus récente ($staging_run_id) a échoué : ${run_conclusion:-inconnu}"
+fi
+
+if [[ "$run_head_sha" != "$candidate_commit" ]]; then
+  fail "provenance incohérente : l'exécution $staging_run_id porte sur $run_head_sha et non $candidate_commit"
+fi
+
+if [[ "$run_head_branch" != "$candidate_tag" ]]; then
+  fail "provenance incohérente : l'exécution $staging_run_id porte sur le tag $run_head_branch et non $candidate_tag"
+fi
+
+if [[ "$run_event" != "push" ]]; then
+  fail "provenance incohérente : l'exécution $staging_run_id n'a pas été déclenchée par un push ($run_event)"
+fi
+
+if [[ "$run_path" != ".github/workflows/${staging_workflow}" ]]; then
+  fail "provenance incohérente : workflow inattendu pour l'exécution $staging_run_id ($run_path)"
+fi
+
+package_name="chantier-package-${candidate_tag}"
+manifest_name="chantier-manifest-${candidate_tag}"
+
+package_lines="$work_dir/package-artifacts.txt"
+manifest_lines="$work_dir/manifest-artifacts.txt"
+artifacts_endpoint="repos/${repository}/actions/runs/${staging_run_id}/artifacts?"
+
+fetch_all_artifacts "$artifacts_endpoint" "$package_name" "$package_lines"
+fetch_all_artifacts "$artifacts_endpoint" "$manifest_name" "$manifest_lines"
+
+package_count="$(count_lines "$package_lines")"
+manifest_count="$(count_lines "$manifest_lines")"
+
+if [[ "$package_count" -eq 0 ]]; then
+  fail "artefact de paquet introuvable pour $candidate_tag"
+fi
+
+if [[ "$package_count" -gt 1 ]]; then
+  fail "plusieurs artefacts de paquet portent le nom $package_name : ambiguïté refusée"
+fi
+
+if [[ "$manifest_count" -eq 0 ]]; then
+  fail "artefact de manifeste introuvable pour $candidate_tag"
+fi
+
+if [[ "$manifest_count" -gt 1 ]]; then
+  fail "plusieurs artefacts de manifeste portent le nom $manifest_name : ambiguïté refusée"
+fi
+
+IFS=$'\t' read -r package_artifact_id package_expired _package_name _package_size <<< "$(head -n 1 "$package_lines")"
+IFS=$'\t' read -r manifest_artifact_id manifest_expired _manifest_name _manifest_size <<< "$(head -n 1 "$manifest_lines")"
+
+if [[ "$package_expired" != "false" ]]; then
+  fail "artefact de paquet expiré pour $candidate_tag : déploiement refusé"
+fi
+
+if [[ "$manifest_expired" != "false" ]]; then
+  fail "artefact de manifeste expiré pour $candidate_tag : déploiement refusé"
+fi
+
+package_dir="$work_dir/package"
+manifest_dir="$work_dir/manifest"
+
+gh run download "$staging_run_id" --repo "$repository" --name "$package_name" --dir "$package_dir"
+gh run download "$staging_run_id" --repo "$repository" --name "$manifest_name" --dir "$manifest_dir"
+
+package_file="$package_dir/chantier-${candidate_tag}.tar.gz"
+manifest_file="$manifest_dir/manifest.json"
+
+[[ -f "$package_file" ]] || fail "paquet téléchargé introuvable : $package_file"
+[[ -f "$manifest_file" ]] || fail "manifeste téléchargé introuvable : $manifest_file"
+
+computed_sha="$(sha256sum "$package_file" | awk '{print $1}')"
+
+[[ "$computed_sha" =~ ^[0-9a-f]{64}$ ]] || fail "empreinte SHA-256 invalide pour le paquet téléchargé"
+
+if [[ -f "$package_dir/chantier-${candidate_tag}.tar.gz.sha256" ]]; then
+  published_sha="$(awk '{print $1}' "$package_dir/chantier-${candidate_tag}.tar.gz.sha256")"
+
+  if [[ "$published_sha" != "$computed_sha" ]]; then
+    fail "le paquet téléchargé ne correspond pas à son empreinte publiée"
+  fi
+fi
+
+php "$manifest_tool" validate "$manifest_file" >/dev/null
+
+require_manifest_value "$manifest_file" environment staging
+require_manifest_value "$manifest_file" version "$candidate_tag"
+require_manifest_value "$manifest_file" tag "$candidate_tag"
+require_manifest_value "$manifest_file" commit_sha "$candidate_commit"
+require_manifest_value "$manifest_file" tree_sha "$candidate_tree"
+require_manifest_value "$manifest_file" workflow.run_id "$staging_run_id"
+require_manifest_value "$manifest_file" workflow.name "deploy-staging"
+require_manifest_value "$manifest_file" github_artifact.id "$package_artifact_id"
+require_manifest_value "$manifest_file" github_artifact.name "$package_name"
+require_manifest_value "$manifest_file" package.sha256 "$computed_sha"
+require_manifest_value "$manifest_file" deployment.status success
+require_manifest_value "$manifest_file" deployment.run_id "$staging_run_id"
+
+emit release_tag "$release_tag"
+emit release_commit "$release_commit"
+emit release_tree "$release_tree"
+emit candidate_tag "$candidate_tag"
+emit candidate_commit "$candidate_commit"
+emit candidate_tree "$candidate_tree"
+emit staging_run_id "$staging_run_id"
+emit package_artifact_id "$package_artifact_id"
+emit package_key "$(manifest_get "$manifest_file" storage.package_key)"
+emit package_version_id "$(manifest_get "$manifest_file" storage.package_version_id)"
+emit manifest_artifact_id "$manifest_artifact_id"
+emit package_name "$package_name"
+emit manifest_name "$manifest_name"
+emit package_path "$package_file"
+emit manifest_path "$manifest_file"
+emit sha256 "$computed_sha"
+\t' read -r staging_run_id run_status run_conclusion run_head_sha run_head_branch run_event run_path staging_run_attempt _run_created_at <<< "$first_run"
 
 if [[ ! "$staging_run_id" =~ ^[0-9]+$ ]]; then
   fail "identifiant d'exécution de staging invalide : ${staging_run_id:-vide}"
