@@ -40,30 +40,44 @@ jobs:
           {
             echo "sha=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["commit_sha"];' "$RUNNER_TEMP/callback.json")"
             echo "status=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["status"];' "$RUNNER_TEMP/callback.json")"
+            echo "tag=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["tag"];' "$RUNNER_TEMP/callback.json")"
+            echo "run_id=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["github_run_id"];' "$RUNNER_TEMP/callback.json")"
+            echo "run_attempt=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["github_run_attempt"];' "$RUNNER_TEMP/callback.json")"
+            echo "correlation_id=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["correlation_id"];' "$RUNNER_TEMP/callback.json")"
             echo "summary<<EOF"
-            php -r '$d=json_decode(file_get_contents($argv[1]),true); echo str_replace(["\r","\n"]," ",$d["summary"]);' "$RUNNER_TEMP/callback.json"
+            php -r '$d=json_decode(file_get_contents($argv[1]),true); echo str_replace(["\\r","\\n"]," ",$d["summary"]);' "$RUNNER_TEMP/callback.json"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
       - name: Verify source workflow run
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.client_payload.github_run_id }}
-          RUN_ATTEMPT: ${{ github.event.client_payload.github_run_attempt }}
+          RUN_ID: ${{ steps.payload.outputs.run_id }}
+          RUN_ATTEMPT: ${{ steps.payload.outputs.run_attempt }}
           EXPECTED_SHA: ${{ steps.payload.outputs.sha }}
+          EXPECTED_TAG: ${{ steps.payload.outputs.tag }}
+          EXPECTED_CORRELATION: ${{ steps.payload.outputs.correlation_id }}
           DEPLOY_ENVIRONMENT: ${{ github.event.client_payload.environment }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/source-run.json"
           php -r '
             $run=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR);
-            $expectedWorkflow=$argv[2] === "staging" ? "deploy-staging.yml" : "deploy-production.yml";
-            if (($run["head_sha"] ?? null) !== $argv[3]
+            $environment=$argv[2];
+            $expectedWorkflow=$environment === "staging" ? "deploy-staging.yml" : "deploy-production.yml";
+            $expectedEvent=$environment === "staging" ? "push" : "release";
+            $expectedCorrelation=sprintf("C2ME-ORGA/chantier:%s:%s:%s",$environment,$argv[3],$argv[4]);
+            if (($run["head_sha"] ?? null) !== $argv[5]
                 || ($run["run_attempt"] ?? null) !== (int)$argv[4]
+                || ($run["status"] ?? null) !== "completed"
+                || ($run["conclusion"] ?? null) !== "success"
+                || ($run["event"] ?? null) !== $expectedEvent
+                || ($run["head_branch"] ?? null) !== $argv[6]
                 || basename((string)($run["path"] ?? "")) !== $expectedWorkflow
-                || ($run["repository"]["full_name"] ?? null) !== "C2ME-ORGA/chantier") {
-                fwrite(STDERR,"Le run source ne correspond pas au callback.\n"); exit(1);
+                || ($run["repository"]["full_name"] ?? null) !== "C2ME-ORGA/chantier"
+                || $argv[7] !== $expectedCorrelation) {
+                fwrite(STDERR,"Le run source ne correspond pas au callback.\\n"); exit(1);
             }
-          ' "$RUNNER_TEMP/source-run.json" "$DEPLOY_ENVIRONMENT" "$EXPECTED_SHA" "$RUN_ATTEMPT"
+          ' "$RUNNER_TEMP/source-run.json" "$DEPLOY_ENVIRONMENT" "$RUN_ID" "$RUN_ATTEMPT" "$EXPECTED_SHA" "$EXPECTED_TAG" "$EXPECTED_CORRELATION"
 
       - name: Create deployment check
         env:
@@ -71,17 +85,17 @@ jobs:
           HEAD_SHA: ${{ steps.payload.outputs.sha }}
           RESULT: ${{ steps.payload.outputs.status }}
           SUMMARY: ${{ steps.payload.outputs.summary }}
-          CORRELATION_ID: ${{ github.event.client_payload.correlation_id }}
+          CORRELATION_ID: ${{ steps.payload.outputs.correlation_id }}
           DEPLOY_ENVIRONMENT: ${{ github.event.client_payload.environment }}
         run: |
           conclusion=success
           [[ "$RESULT" == success ]] || conclusion=failure
-          jq -n \
-            --arg name "n8n deployment / $DEPLOY_ENVIRONMENT" \
-            --arg head_sha "$HEAD_SHA" \
-            --arg conclusion "$conclusion" \
-            --arg summary "$SUMMARY" \
-            --arg correlation "$CORRELATION_ID" \
-            '{name:$name,head_sha:$head_sha,status:"completed",conclusion:$conclusion,output:{title:"n8n deployment "+$conclusion,summary:($summary+"\n\nCorrelation: "+$correlation)}}' \
+          jq -n \\
+            --arg name "n8n deployment / $DEPLOY_ENVIRONMENT" \\
+            --arg head_sha "$HEAD_SHA" \\
+            --arg conclusion "$conclusion" \\
+            --arg summary "$SUMMARY" \\
+            --arg correlation "$CORRELATION_ID" \\
+            '{name:$name,head_sha:$head_sha,status:"completed",conclusion:$conclusion,output:{title:"n8n deployment "+$conclusion,summary:($summary+"\\n\\nCorrelation: "+$correlation)}}' \\
             > "$RUNNER_TEMP/check.json"
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "$RUNNER_TEMP/check.json"
