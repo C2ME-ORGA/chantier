@@ -3,7 +3,9 @@
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactMethod;
+use App\Domains\Clients\Services\InseeSireneVerifier;
 use App\Domains\Clients\Services\ClientIdentifierNormalizer;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
 it('normalizes and validates all supported client identifier fields', function (): void {
@@ -158,4 +160,43 @@ it('rejects invalid email and phone contact methods before persistence', functio
         'channel' => 'phone',
         'value' => '02 51 ABC',
     ]))->toThrow(ValidationException::class);
+});
+
+
+it('rejects company details for an individual client', function (): void {
+    $client = Client::factory()->individual()->create();
+
+    expect(fn () => $client->companyDetails()->create([
+        'legal_name' => 'Données société interdites',
+    ]))->toThrow(ValidationException::class);
+});
+
+it('rejects individual details for a company client', function (): void {
+    $client = Client::factory()->create();
+
+    expect(fn () => $client->individualDetails()->create([
+        'first_name' => 'Alex',
+        'last_name' => 'Exemple',
+    ]))->toThrow(ValidationException::class);
+});
+
+it('does not make client persistence dependent on INSEE availability', function (): void {
+    config([
+        'services.insee.sirene_base_url' => 'https://api.insee.fr/api-sirene/3.11',
+        'services.insee.sirene_api_key' => 'test-api-key',
+    ]);
+    Http::fake(['*' => Http::response([], 503)]);
+
+    $verification = (new InseeSireneVerifier)->verifySiren('732829320');
+
+    expect($verification->isUnavailable())->toBeTrue();
+
+    $client = Client::factory()->create();
+    $details = $client->companyDetails()->create([
+        'legal_name' => 'C2ME',
+        'siren' => '732829320',
+    ]);
+
+    expect($details->exists)->toBeTrue()
+        ->and($details->fresh()->siren)->toBe('732829320');
 });
