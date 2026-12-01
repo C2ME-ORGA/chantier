@@ -694,6 +694,7 @@ FAKE_AWS
   chmod +x "$fake_bin/aws"
 }
 
+write_fake_gh
 write_fake_aws
 
 init_promotion_repo() {
