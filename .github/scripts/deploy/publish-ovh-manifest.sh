@@ -85,7 +85,7 @@ get_response="$(aws s3api get-object \
   --key "$manifest_key" \
   --version-id "$version_id" \
   --no-cli-pager \
-  "$downloaded")" || fail "Impossible de relire le manifeste production publié."
+  "$downloaded")" || fail "Impossible de relire le manifeste $environment publié."
 
 returned_version="$(printf '%s' "$get_response" | php -r '
   $data = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
@@ -106,4 +106,4 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   } >> "$GITHUB_OUTPUT"
 fi
 
-printf 'Manifeste production publié : s3://%s/%s (VersionId=%s)\n' "$OVH_S3_BUCKET" "$manifest_key" "$version_id"
+printf 'Manifeste production publié : s3://%s/%s (VersionId=%s)\n' "$environment" "$OVH_S3_BUCKET" "$manifest_key" "$version_id"
