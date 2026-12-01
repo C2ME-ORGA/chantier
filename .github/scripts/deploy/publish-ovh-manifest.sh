@@ -106,4 +106,4 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   } >> "$GITHUB_OUTPUT"
 fi
 
-printf 'Manifeste production publié : s3://%s/%s (VersionId=%s)\n' "$environment" "$OVH_S3_BUCKET" "$manifest_key" "$version_id"
+printf 'Manifeste %s publié : s3://%s/%s (VersionId=%s)\n' "$environment" "$OVH_S3_BUCKET" "$manifest_key" "$version_id"
