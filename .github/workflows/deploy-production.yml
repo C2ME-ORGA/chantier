@@ -60,6 +60,9 @@ jobs:
       package_tree_sha: ${{ steps.promotion.outputs.package_tree_sha }}
       package_workflow_run_id: ${{ steps.promotion.outputs.package_workflow_run_id }}
       package_workflow_run_attempt: ${{ steps.promotion.outputs.package_workflow_run_attempt }}
+      ovh_s3_endpoint: ${{ steps.promotion.outputs.ovh_s3_endpoint }}
+      ovh_s3_bucket: ${{ steps.promotion.outputs.ovh_s3_bucket }}
+      ovh_s3_region: ${{ steps.promotion.outputs.ovh_s3_region }}
       manifest_artifact_id: ${{ steps.promotion.outputs.manifest_artifact_id }}
       sha256: ${{ steps.promotion.outputs.sha256 }}
 
@@ -123,9 +126,9 @@ jobs:
       DEPLOY_ROUTE_CACHE: ${{ vars.DEPLOY_ROUTE_CACHE }}
       DEPLOY_QUEUE_RESTART: ${{ vars.DEPLOY_QUEUE_RESTART }}
       GITHUB_REPOSITORY_NAME: ${{ github.repository }}
-      OVH_S3_ENDPOINT: ${{ vars.OVH_S3_ENDPOINT }}
-      OVH_S3_BUCKET: ${{ vars.OVH_S3_BUCKET }}
-      OVH_S3_REGION: ${{ vars.OVH_S3_REGION }}
+      OVH_S3_ENDPOINT: ${{ needs.validate-promotion.outputs.ovh_s3_endpoint }}
+      OVH_S3_BUCKET: ${{ needs.validate-promotion.outputs.ovh_s3_bucket }}
+      OVH_S3_REGION: ${{ needs.validate-promotion.outputs.ovh_s3_region }}
       CANDIDATE_TAG: ${{ needs.validate-promotion.outputs.candidate_tag }}
       RELEASE_COMMIT: ${{ needs.validate-promotion.outputs.release_commit }}
       RELEASE_TREE: ${{ needs.validate-promotion.outputs.release_tree }}
