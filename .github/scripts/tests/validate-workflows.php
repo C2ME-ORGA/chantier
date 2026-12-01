@@ -212,7 +212,7 @@ if ($staging !== []) {
     check(job_environment($staging['jobs']['publish-ovh']['environment'] ?? null) === 'artifact-publish', 'La publication OVH staging doit utiliser l\'environnement artifact-publish.');
     check(($staging['jobs']['publish-ovh']['needs'] ?? null) === 'deploy', 'La publication OVH staging doit attendre le déploiement et son health check.');
     check(str_contains($rawStaging, 'publish-ovh-artifact.sh'), 'deploy-staging doit publier le paquet dans OVH via le script dédié.');
-    check(str_contains($rawStaging, '--if-none-match'), 'La publication OVH doit refuser atomiquement les écrasements.');
+    check(str_contains((string) file_get_contents($workflowDirectory.'/../scripts/deploy/publish-ovh-artifact.sh'), '--if-none-match'), 'La publication OVH doit refuser atomiquement les écrasements.');
     check(str_contains($rawStaging, 'remote-deploy.sh'), 'deploy-staging doit utiliser le script de déploiement serveur.');
     check(str_contains($rawStaging, 'remote-check.sh'), 'deploy-staging doit exécuter les contrôles post-déploiement.');
     check(str_contains($rawStaging, 'retention-days: 90'), 'deploy-staging doit conserver les artefacts 90 jours.');
