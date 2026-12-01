@@ -186,7 +186,7 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
 fi
 
 if (( package_only == 1 )); then
-  printf 'Paquet staging publié et vérifié : s3://%s/%s (VersionId=%s, SHA-256=%s)\\n' \\
+  printf 'Paquet staging publié et vérifié : s3://%s/%s (VersionId=%s, SHA-256=%s)\n' \
     "$OVH_S3_BUCKET" "$package_key" "$package_version_id" "$sha256"
   exit 0
 fi
