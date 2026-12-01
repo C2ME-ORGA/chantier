@@ -37,6 +37,8 @@ if (!preg_match("/^[0-9a-f]{40}$/", $data["commit_sha"] ?? "")) exit(1);
 if (!preg_match("/^[0-9a-f]{40}$/", $data["tree_sha"] ?? "")) exit(1);
 if (!preg_match("/^[0-9]+$/", (string) ($data["github_run_id"] ?? ""))) exit(1);
 if (!is_int($data["github_run_attempt"]) || $data["github_run_attempt"] < 1) exit(1);
+$expectedCorrelation = sprintf("C2ME-ORGA/chantier:%s:%s:%d", $data["environment"], $data["github_run_id"], $data["github_run_attempt"]);
+if (($data["correlation_id"] ?? null) !== $expectedCorrelation) exit(1);
 $a = $data["artifact"];
 if (!is_array($a) || ($a["bucket"] ?? null) !== "c2me-chantier-deployments") exit(1);
 if (!preg_match("/^[0-9a-f]{64}$/", $a["sha256"] ?? "")) exit(1);
