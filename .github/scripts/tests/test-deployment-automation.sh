@@ -344,49 +344,108 @@ create_staging_manifest() {
   local sha="${2:-$(fake_sha256 d)}"
   local version="${3:-v0.2.0-rc.1}"
   local status="${4:-success}"
+  local commit tree
+
+  commit="$(fake_sha a)"
+  tree="$(fake_sha b)"
 
   php "$manifest_tool" create "$file" \
-    schema_version=1 \
+    schema_version=2 \
     environment=staging \
     version="$version" \
     tag="$version" \
     channel=rc \
-    commit_sha="$(fake_sha a)" \
-    tree_sha="$(fake_sha b)" \
+    commit_sha="$commit" \
+    tree_sha="$tree" \
     workflow.name=deploy-staging \
     workflow.run_id=123 \
     workflow.run_attempt=1 \
-    artifact.name="chantier-package-${version}" \
-    artifact.id=456 \
-    artifact.sha256="$sha" \
-    staging_deployment.status="$status" \
-    staging_deployment.run_id=123 \
-    staging_deployment.job=deploy \
+    package.version="$version" \
+    package.commit_sha="$commit" \
+    package.tree_sha="$tree" \
+    package.filename=package.tar.gz \
+    package.sha256="$sha" \
+    package.size_bytes=2048 \
+    package.checksum_filename=package.tar.gz.sha256 \
+    package.workflow_run_id=123 \
+    package.workflow_run_attempt=1 \
+    storage.provider=ovh-s3 \
+    storage.endpoint=https://s3.eu-west-par.io.cloud.ovh.net \
+    storage.bucket=c2me-chantier-deployments \
+    storage.region=eu-west-par \
+    storage.package_key="chantier/releases/$version/$commit/123-1/package.tar.gz" \
+    storage.package_version_id=ovh-package-version-123 \
+    storage.checksum_key="chantier/releases/$version/$commit/123-1/package.tar.gz.sha256" \
+    storage.manifest_key="chantier/releases/$version/$commit/123-1/staging-manifest.json" \
+    github_artifact.name="chantier-package-$version" \
+    github_artifact.id=456 \
+    github_artifact.run_id=123 \
+    github_artifact.run_attempt=1 \
+    deployment.environment=staging \
+    deployment.status="$status" \
+    deployment.run_id=123 \
+    deployment.run_attempt=1 \
+    deployment.job=deploy \
+    deployment.completed_at=2026-11-12T10:00:00Z \
     created_at=2026-11-12T10:00:00Z
 }
 
 create_production_manifest() {
   local file="$1"
+  local commit tree package_key
+
+  commit="$(fake_sha a)"
+  tree="$(fake_sha b)"
+  package_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/package.tar.gz"
 
   php "$manifest_tool" create "$file" \
-    schema_version=1 \
+    schema_version=2 \
     environment=production \
     version=v0.2.0 \
     tag=v0.2.0 \
     channel=stable \
-    commit_sha="$(fake_sha a)" \
-    tree_sha="$(fake_sha b)" \
+    commit_sha="$commit" \
+    tree_sha="$tree" \
     workflow.name=deploy-production \
     workflow.run_id=999 \
     workflow.run_attempt=1 \
-    artifact.name=chantier-package-v0.2.0-rc.1 \
-    artifact.id=456 \
-    artifact.sha256="$(fake_sha256 c)" \
+    package.version=v0.2.0-rc.1 \
+    package.commit_sha="$commit" \
+    package.tree_sha="$tree" \
+    package.filename=package.tar.gz \
+    package.sha256="$(fake_sha256 c)" \
+    package.size_bytes=2048 \
+    package.checksum_filename=package.tar.gz.sha256 \
+    package.workflow_run_id=123 \
+    package.workflow_run_attempt=1 \
+    storage.provider=ovh-s3 \
+    storage.endpoint=https://s3.eu-west-par.io.cloud.ovh.net \
+    storage.bucket=c2me-chantier-deployments \
+    storage.region=eu-west-par \
+    storage.package_key="$package_key" \
+    storage.package_version_id=ovh-package-version-123 \
+    storage.checksum_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/package.tar.gz.sha256" \
+    storage.manifest_key=chantier/releases/v0.2.0/production/999-1/production-manifest.json \
+    github_artifact.name=chantier-package-v0.2.0-rc.1 \
+    github_artifact.id=456 \
+    github_artifact.run_id=123 \
+    github_artifact.run_attempt=1 \
+    deployment.environment=production \
+    deployment.status=success \
+    deployment.run_id=999 \
+    deployment.run_attempt=1 \
+    deployment.job=deploy \
+    deployment.completed_at=2026-11-12T10:00:00Z \
     staging.candidate_tag=v0.2.0-rc.1 \
+    staging.commit_sha="$commit" \
+    staging.tree_sha="$tree" \
     staging.run_id=123 \
-    staging.manifest_artifact_id=457 \
-    staging_deployment.status=success \
-    staging_deployment.run_id=123 \
+    staging.run_attempt=1 \
+    staging.manifest_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/staging-manifest.json" \
+    staging.manifest_version_id=ovh-manifest-version-123 \
+    staging.package_key="$package_key" \
+    staging.package_version_id=ovh-package-version-123 \
+    staging.package_sha256="$(fake_sha256 c)" \
     created_at=2026-11-12T10:00:00Z
 }
 
@@ -395,8 +454,8 @@ php "$manifest_tool" validate "$manifest_file"
 pass
 
 if [[ "$(php "$manifest_tool" get "$manifest_file" workflow.run_id)" == "123" ]]; then pass; else fail "Lecture du manifeste incorrecte."; fi
-if [[ "$(php "$manifest_tool" get "$manifest_file" artifact.id)" == "456" ]]; then pass; else fail "Lecture imbriquée du manifeste incorrecte."; fi
-if [[ "$(php "$manifest_tool" get "$manifest_file" artifact.sha256)" == "$(fake_sha256 d)" ]]; then pass; else fail "Les valeurs du manifeste doivent être conservées."; fi
+if [[ "$(php "$manifest_tool" get "$manifest_file" github_artifact.id)" == "456" ]]; then pass; else fail "Lecture imbriquée du manifeste incorrecte."; fi
+if [[ "$(php "$manifest_tool" get "$manifest_file" package.sha256)" == "$(fake_sha256 d)" ]]; then pass; else fail "Les valeurs du manifeste doivent être conservées."; fi
 
 run_fails "Clé de manifeste absente" \
   php "$manifest_tool" get "$manifest_file" artifact.absent
@@ -410,7 +469,7 @@ run_fails "JSON non conforme au schéma refusé" \
   php "$manifest_tool" validate "$work_dir/health.json"
 
 cp "$manifest_file" "$work_dir/manifest-missing.json"
-php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);unset($d["artifact"]["id"]);file_put_contents($f,json_encode($d));' "$work_dir/manifest-missing.json"
+php -r '$f=$argv[1];$d=json_decode(file_get_contents($f),true);unset($d["github_artifact"]["id"]);file_put_contents($f,json_encode($d));' "$work_dir/manifest-missing.json"
 run_fails_with_message "Champ obligatoire absent refusé" "Champ obligatoire absent" \
   php "$manifest_tool" validate "$work_dir/manifest-missing.json"
 
@@ -420,7 +479,7 @@ run_fails_with_message "Champ obligatoire vide refusé" "Champ obligatoire vide"
   php "$manifest_tool" validate "$work_dir/manifest-empty.json"
 
 create_staging_manifest "$work_dir/manifest-bad-sha.json" "pas-un-sha"
-run_fails_with_message "Empreinte SHA-256 invalide refusée" "Format invalide pour artifact.sha256" \
+run_fails_with_message "Empreinte SHA-256 invalide refusée" "Format invalide pour package.sha256" \
   php "$manifest_tool" validate "$work_dir/manifest-bad-sha.json"
 
 create_staging_manifest "$work_dir/manifest-bad-date.json"
@@ -586,24 +645,49 @@ write_manifest_fixture() {
   local file="$1"
   local sha="$2"
   local status="${3:-success}"
+  local commit tree
+
+  commit="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')"
+  tree="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{tree}')"
 
   php "$manifest_tool" create "$file" \
-    schema_version=1 \
+    schema_version=2 \
     environment=staging \
     version=v0.2.0-rc.1 \
     tag=v0.2.0-rc.1 \
     channel=rc \
-    commit_sha="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{commit}')" \
-    tree_sha="$(git -C "$promotion_repo" rev-parse 'v0.2.0-rc.1^{tree}')" \
-    "workflow.name=deploy-staging" \
-    "workflow.run_id=123" \
-    "workflow.run_attempt=1" \
-    "artifact.name=chantier-package-v0.2.0-rc.1" \
-    "artifact.id=456" \
-    "artifact.sha256=$sha" \
-    staging_deployment.status="$status" \
-    "staging_deployment.run_id=123" \
-    staging_deployment.job=deploy \
+    commit_sha="$commit" \
+    tree_sha="$tree" \
+    workflow.name=deploy-staging \
+    workflow.run_id=123 \
+    workflow.run_attempt=1 \
+    package.version=v0.2.0-rc.1 \
+    package.commit_sha="$commit" \
+    package.tree_sha="$tree" \
+    package.filename=package.tar.gz \
+    package.sha256="$sha" \
+    package.size_bytes=2048 \
+    package.checksum_filename=package.tar.gz.sha256 \
+    package.workflow_run_id=123 \
+    package.workflow_run_attempt=1 \
+    storage.provider=ovh-s3 \
+    storage.endpoint=https://s3.eu-west-par.io.cloud.ovh.net \
+    storage.bucket=c2me-chantier-deployments \
+    storage.region=eu-west-par \
+    storage.package_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/package.tar.gz" \
+    storage.package_version_id=ovh-package-version-123 \
+    storage.checksum_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/package.tar.gz.sha256" \
+    storage.manifest_key="chantier/releases/v0.2.0-rc.1/$commit/123-1/staging-manifest.json" \
+    github_artifact.name=chantier-package-v0.2.0-rc.1 \
+    github_artifact.id=456 \
+    github_artifact.run_id=123 \
+    github_artifact.run_attempt=1 \
+    deployment.environment=staging \
+    deployment.status="$status" \
+    deployment.run_id=123 \
+    deployment.run_attempt=1 \
+    deployment.job=deploy \
+    deployment.completed_at=2026-11-12T10:00:00Z \
     created_at=2026-11-12T10:00:00Z
 }
 
