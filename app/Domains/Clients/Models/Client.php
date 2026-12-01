@@ -4,10 +4,10 @@ namespace App\Domains\Clients\Models;
 
 use App\Domains\Clients\Services\ClientReferenceGenerator;
 use Database\Factories\ClientFactory;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Validation\ValidationException;
 
 final class Client extends ArchivableModel
 {
@@ -19,7 +19,7 @@ final class Client extends ArchivableModel
         return ClientFactory::new();
     }
 
-    protected $fillable = ['type'];
+    protected $fillable = ['reference', 'type'];
 
     protected static function booted(): void
     {
