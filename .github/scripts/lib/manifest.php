@@ -381,7 +381,7 @@ function validate_manifest(array $data): void
             fail('La provenance du paquet doit correspondre au commit et à la version staging.');
         }
 
-        if ($packageRunId !== $workflowRunId || $packageRunAttempt !== (string) $workflowRunAttempt) {
+        if ($packageRunId !== $workflowRunId || $packageRunAttempt !== $workflowRunAttempt) {
             fail('Le run de fabrication du paquet doit correspondre au workflow staging.');
         }
 
@@ -419,7 +419,7 @@ function validate_manifest(array $data): void
             fail('La provenance du paquet staging ne correspond pas à l’arbre Git de la release stable.');
         }
 
-        if ($packageVersion !== $candidate || $packageRunId !== $stagingRunId || $packageRunAttempt !== (string) $stagingRunAttempt) {
+        if ($packageVersion !== $candidate || $packageRunId !== $stagingRunId || $packageRunAttempt !== $stagingRunAttempt) {
             fail('La provenance du paquet ne correspond pas à la candidate staging.');
         }
 
