@@ -1,7 +1,7 @@
 <?php
 
-use App\\Domains\\Clients\\Services\\ClientReferenceGenerator;
-use Illuminate\\Support\\Facades\\DB;
+use App\Domains\Clients\Services\ClientReferenceGenerator;
+use Illuminate\Support\Facades\DB;
 
 it('generates unique sequential references across concurrent MariaDB processes', function (): void {
     if (! function_exists('pcntl_fork') || ! function_exists('pcntl_waitpid')) {
