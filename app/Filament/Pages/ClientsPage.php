@@ -84,6 +84,11 @@ class ClientsPage extends Page implements HasTable
                 ->searchable()
                 ->placeholder('—')
                 ->toggleable(),
+            TextColumn::make('establishment_siret')
+                ->label('SIRET')
+                ->state(fn (): ?string => null)
+                ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('establishments', fn (Builder $q): Builder => $q->where('siret', 'like', "%{$search}%")))
+                ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('main_city')
                 ->label('Ville')
                 ->state(fn (Client $record): ?string => $record->allAddresses->first(fn ($address) => $address->types->contains(fn ($type) => $type->pivot->is_primary))?->city
