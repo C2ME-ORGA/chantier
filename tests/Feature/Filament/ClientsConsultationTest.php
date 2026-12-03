@@ -114,6 +114,22 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
         'is_head_office' => true,
     ]);
 
+    ClientAddress::factory()->create([
+        'client_id' => $client->id,
+        'line_1' => 'Adresse secondaire',
+        'postal_code' => '85000',
+        'city' => 'La Roche-sur-Yon',
+    ]);
+
+    $primaryAddress = ClientAddress::factory()->create([
+        'client_id' => $client->id,
+        'line_1' => 'Adresse principale',
+        'postal_code' => '85600',
+        'city' => 'Montaigu-Vendée',
+    ]);
+    $addressType = ClientAddressType::factory()->create();
+    $primaryAddress->types()->attach($addressType->getKey(), ['is_primary' => true]);
+
     ClientAddress::factory()->forEstablishment($establishment->id)->create([
         'line_1' => '10 rue des Ateliers',
         'postal_code' => '85600',
@@ -132,7 +148,47 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
         ->assertSee('Contacts')
         ->assertSee('Adresses')
         ->assertSee('Notes')
-        ->assertSee('10 rue des Ateliers')
+        ->assertSee('Adresse principale')
+        ->assertDontSee('Adresse secondaire')
         ->assertDontSee('Modifier')
         ->assertDontSee('Archiver');
+});
+
+
+it('recherche les clients et filtre la liste par type', function (): void {
+    $company = Client::factory()->create(['type' => 'company']);
+    $company->companyDetails()->create(['legal_name' => 'Société Recherche C2ME']);
+
+    $individual = Client::factory()->create(['type' => 'individual']);
+    $individual->individualDetails()->create([
+        'first_name' => 'Jean',
+        'last_name' => 'Particulier',
+    ]);
+
+    $this->actingAs(clientConsultationUser());
+
+    Livewire::test(ClientsPage::class)
+        ->searchTable('Société Recherche C2ME')
+        ->assertCanSeeTableRecords([$company])
+        ->assertCanNotSeeTableRecords([$individual]);
+
+    Livewire::test(ClientsPage::class)
+        ->filterTable('type', 'individual')
+        ->assertCanSeeTableRecords([$individual])
+        ->assertCanNotSeeTableRecords([$company]);
+});
+
+it('refuse la liste et la fiche sans permission de consultation client', function (): void {
+    $client = Client::factory()->create();
+    $user = User::factory()->create();
+    $user->givePermissionTo('identity.admin_panel.access');
+    $user->saveAppAuthenticationSecret('test-totp-secret');
+
+    $this->actingAs($user)
+        ->get(ClientsPage::getUrl())
+        ->assertForbidden();
+
+    $this->actingAs($user)
+        ->get(ViewClientPage::getUrl(['client' => $client->getKey()]))
+        ->assertForbidden();
 });
