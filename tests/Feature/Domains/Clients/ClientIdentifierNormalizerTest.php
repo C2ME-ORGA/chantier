@@ -81,7 +81,6 @@ it('rejects non-string identifier values as validation errors', function (): voi
     ]))->toThrow(ValidationException::class);
 });
 
-
 it('normalizes and validates company identifiers before persisting company details', function (): void {
     $client = Client::factory()->create();
 
@@ -161,7 +160,6 @@ it('rejects invalid email and phone contact methods before persistence', functio
         'value' => '02 51 ABC',
     ]))->toThrow(ValidationException::class);
 });
-
 
 it('rejects company details for an individual client', function (): void {
     $client = Client::factory()->individual()->create();
