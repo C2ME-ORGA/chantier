@@ -95,7 +95,7 @@ it('masque les coordonnées et l’onglet contacts sans la permission dédiée',
         ->assertDontSee('secret@example.test');
 
     $this->actingAs($user)
-        ->get('/admin/clients/'.$client->getKey().'/consultation')
+        ->get(ViewClientPage::getUrl(['client' => $client->getKey()]))
         ->assertOk()
         ->assertDontSee('Contacts')
         ->assertDontSee('Confidentiel')
@@ -124,7 +124,7 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
     expect(Client::query()->find($client->getKey()))->not->toBeNull();
 
     $this->actingAs(clientConsultationUser())
-        ->get('/admin/clients/'.$client->getKey().'/consultation')
+        ->get(ViewClientPage::getUrl(['client' => $client->getKey()]))
         ->assertOk()
         ->assertSee('Société Fiche Client')
         ->assertSee('Général')
