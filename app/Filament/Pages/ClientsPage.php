@@ -41,6 +41,7 @@ class ClientsPage extends Page implements HasTable
         $relations = [
             'companyDetails',
             'individualDetails',
+            'establishments',
             'allAddresses.types',
         ];
 
@@ -54,7 +55,7 @@ class ClientsPage extends Page implements HasTable
                 ->searchable()
                 ->sortable()
                 ->weight('bold')
-                ->url(fn (Client $record): string => ViewClientPage::getUrl(['record' => $record])),
+                ->url(fn (Client $record): string => ViewClientPage::getUrl(['record' => $record->getKey()])),
             TextColumn::make('type')
                 ->label('Type')
                 ->badge()
@@ -67,7 +68,7 @@ class ClientsPage extends Page implements HasTable
             TextColumn::make('display_name')
                 ->label('Client')
                 ->state(fn (Client $record): string => $record->type === 'company'
-                    ? ($record->companyDetails?->trade_name ?: $record->companyDetails?->legal_name ?: 'Entreprise sans nom')
+                    ? ($record->companyDetails?->legal_name ?: $record->companyDetails?->trade_name ?: 'Entreprise sans nom')
                     : trim(($record->individualDetails?->first_name ?? '').' '.($record->individualDetails?->last_name ?? '')))
                 ->searchable(query: function (Builder $query, string $search): Builder {
                     return $query->where(function (Builder $query) use ($search): void {
@@ -86,8 +87,11 @@ class ClientsPage extends Page implements HasTable
                 ->toggleable(),
             TextColumn::make('establishment_siret')
                 ->label('SIRET')
-                ->state(fn (): ?string => null)
+                ->state(fn (Client $record): ?string => $record->establishments
+                    ->firstWhere('is_head_office', true)?->siret
+                    ?? $record->establishments->first()?->siret)
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('establishments', fn (Builder $q): Builder => $q->where('siret', 'like', "%{$search}%")))
+                ->placeholder('—')
                 ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('main_city')
                 ->label('Ville')
@@ -134,7 +138,7 @@ class ClientsPage extends Page implements HasTable
                 Action::make('view')
                     ->label('Consulter')
                     ->icon('heroicon-o-eye')
-                    ->url(fn (Client $record): string => ViewClientPage::getUrl(['record' => $record])),
+                    ->url(fn (Client $record): string => ViewClientPage::getUrl(['record' => $record->getKey()])),
             ])
             ->defaultSort('reference')
             ->paginated([10, 25, 50, 100])
