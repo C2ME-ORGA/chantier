@@ -95,8 +95,8 @@ class ClientsPage extends Page implements HasTable
                 ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('main_city')
                 ->label('Ville')
-                ->state(fn (Client $record): ?string => $record->allAddresses->first(fn ($address) => $address->typeAssignments->contains(fn ($assignment) => $assignment->is_primary))?->city
-                    ?? $record->allAddresses->first()?->city)
+                ->state(fn (Client $record): ?string => $record->allAddressesdata_get($record->allAddresses->first(fn ($address) => $address->typeAssignments->contains(fn ($assignment) => $assignment->is_primary)), 'city')
+                    ?? data_get($record->allAddresses->first(), 'city'))
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('allAddresses', fn (Builder $q): Builder => $q->where('city', 'like', "%{$search}%")))
                 ->placeholder('—'),
         ];
@@ -106,8 +106,8 @@ class ClientsPage extends Page implements HasTable
                 ->label('Téléphone')
                 ->state(fn (Client $record): ?string => $record->allContacts
                     ->flatMap(fn ($contact) => $contact->methods)
-                    ->first(fn ($method) => $method->channel === 'phone' && $method->is_primary)?->value
-                    ?? $record->allContacts->flatMap(fn ($contact) => $contact->methods)->firstWhere('channel', 'phone')?->value)
+                    data_get($record->allContacts->flatMap(fn ($contact) => $contact->methods)->first(fn ($method) => $method->channel === 'phone' && $method->is_primary), 'value')
+                    ?? data_get($record->allContacts->flatMap(fn ($contact) => $contact->methods)->firstWhere('channel', 'phone'), 'value'))
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('allContacts.methods', fn (Builder $q): Builder => $q->where('channel', 'phone')->where('value', 'like', "%{$search}%")))
                 ->placeholder('—')
                 ->toggleable();
@@ -116,8 +116,8 @@ class ClientsPage extends Page implements HasTable
                 ->label('E-mail')
                 ->state(fn (Client $record): ?string => $record->allContacts
                     ->flatMap(fn ($contact) => $contact->methods)
-                    ->first(fn ($method) => $method->channel === 'email' && $method->is_primary)?->value
-                    ?? $record->allContacts->flatMap(fn ($contact) => $contact->methods)->firstWhere('channel', 'email')?->value)
+                    data_get($record->allContacts->flatMap(fn ($contact) => $contact->methods)->first(fn ($method) => $method->channel === 'email' && $method->is_primary), 'value')
+                    ?? data_get($record->allContacts->flatMap(fn ($contact) => $contact->methods)->firstWhere('channel', 'email'), 'value'))
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('allContacts.methods', fn (Builder $q): Builder => $q->where('channel', 'email')->where('value', 'like', "%{$search}%")))
                 ->placeholder('—')
                 ->toggleable();
