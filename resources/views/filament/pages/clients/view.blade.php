@@ -1,0 +1,218 @@
+<x-filament-panels::page>
+    @php
+        $tabs = [
+            'general' => 'Général',
+            'establishments' => 'Établissements',
+            'contacts' => 'Contacts',
+            'addresses' => 'Adresses',
+            'notes' => 'Notes',
+        ];
+        $activeTab = array_key_exists($activeTab, $tabs) ? $activeTab : 'general';
+        $company = $client->companyDetails;
+        $individual = $client->individualDetails;
+        $directAddresses = $client->addresses;
+        $directContacts = $client->contacts;
+    @endphp
+
+    <div class="space-y-6">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <div class="text-sm text-gray-500 dark:text-gray-400">{{ $client->reference }}</div>
+                <h2 class="mt-1 text-xl font-semibold text-gray-950 dark:text-white">{{ $this->getTitle() }}</h2>
+                <div class="mt-2">
+                    <x-filament::badge color="info">
+                        {{ $client->type === 'company' ? 'Entreprise' : 'Particulier' }}
+                    </x-filament::badge>
+                </div>
+            </div>
+
+            <x-filament::button
+                tag="a"
+                href="{{ \App\Filament\Pages\ClientsPage::getUrl() }}"
+                color="gray"
+                outlined
+                icon="heroicon-o-arrow-left"
+            >
+                Retour à la liste
+            </x-filament::button>
+        </div>
+
+        <div class="border-b border-gray-200 dark:border-white/10">
+            <nav class="-mb-px flex flex-wrap gap-5" aria-label="Onglets client">
+                @foreach ($tabs as $key => $label)
+                    @if ($key !== 'contacts' || $canViewContacts)
+                        <a
+                            href="{{ request()->url() }}?tab={{ $key }}"
+                            @class([
+                                'whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium',
+                                'border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400' => $activeTab === $key,
+                                'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400' => $activeTab !== $key,
+                            ])
+                        >
+                            {{ $label }}
+                        </a>
+                    @endif
+                @endforeach
+            </nav>
+        </div>
+
+        @if ($activeTab === 'general')
+            <div class="grid gap-6 md:grid-cols-2">
+                <x-filament::section heading="Identification">
+                    <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div><dt class="text-sm text-gray-500">Référence</dt><dd class="font-medium">{{ $client->reference }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">Type</dt><dd class="font-medium">{{ $client->type === 'company' ? 'Entreprise' : 'Particulier' }}</dd></div>
+                        @if ($company)
+                            <div><dt class="text-sm text-gray-500">Raison sociale</dt><dd class="font-medium">{{ $company->legal_name }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">Nom commercial</dt><dd class="font-medium">{{ $company->trade_name ?: '—' }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">SIREN</dt><dd class="font-medium">{{ $company->siren ?: '—' }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">N° TVA</dt><dd class="font-medium">{{ $company->vat_number ?: '—' }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">Forme juridique</dt><dd class="font-medium">{{ $company->legal_form ?: '—' }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">Code APE</dt><dd class="font-medium">{{ $company->ape_code ?: '—' }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">Capital social</dt><dd class="font-medium">{{ $company->share_capital ? number_format((float) $company->share_capital, 2, ',', ' ').' €' : '—' }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">Date de création</dt><dd class="font-medium">{{ $company->incorporation_date?->format('d/m/Y') ?: '—' }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">Site internet</dt><dd class="font-medium">@if ($company->website)<a class="text-primary-600 underline" href="{{ $company->website }}" target="_blank" rel="noopener noreferrer">{{ $company->website }}</a>@else — @endif</dd></div>
+                        @elseif ($individual)
+                            <div><dt class="text-sm text-gray-500">Civilité</dt><dd class="font-medium">{{ $individual->title ?: '—' }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">Prénom</dt><dd class="font-medium">{{ $individual->first_name }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">Nom</dt><dd class="font-medium">{{ $individual->last_name }}</dd></div>
+                        @endif
+                    </dl>
+                </x-filament::section>
+
+                <x-filament::section heading="Coordonnées principales">
+                    @php
+                        $methods = $client->allContacts->flatMap(fn ($contact) => $contact->methods);
+                        $phone = $methods->first(fn ($method) => $method->channel === 'phone' && $method->is_primary)?->value
+                            ?? $methods->firstWhere('channel', 'phone')?->value;
+                        $email = $methods->first(fn ($method) => $method->channel === 'email' && $method->is_primary)?->value
+                            ?? $methods->firstWhere('channel', 'email')?->value;
+                        $address = $directAddresses->first() ?? $client->establishments->flatMap(fn ($establishment) => $establishment->addresses)->first();
+                    @endphp
+                    <dl class="space-y-4">
+                        <div><dt class="text-sm text-gray-500">Téléphone</dt><dd class="font-medium">{{ $phone ?: '—' }}</dd></div>
+                        <div><dt class="text-sm text-gray-500">E-mail</dt><dd class="font-medium">{{ $email ?: '—' }}</dd></div>
+                        <div>
+                            <dt class="text-sm text-gray-500">Adresse</dt>
+                            <dd class="font-medium">
+                                @if ($address)
+                                    {{ $address->line_1 }}<br>
+                                    @if ($address->line_2){{ $address->line_2 }}<br>@endif
+                                    @if ($address->line_3){{ $address->line_3 }}<br>@endif
+                                    {{ $address->postal_code }} {{ $address->city }}<br>
+                                    {{ $address->country }}
+                                @else
+                                    —
+                                @endif
+                            </dd>
+                        </div>
+                    </dl>
+                </x-filament::section>
+            </div>
+        @elseif ($activeTab === 'establishments')
+            <x-filament::section heading="Établissements">
+                @forelse ($client->establishments as $establishment)
+                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
+                        <div class="flex flex-wrap items-center gap-2 font-medium">
+                            {{ $establishment->name ?: 'Établissement sans nom' }}
+                            @if ($establishment->is_head_office)<x-filament::badge color="success">Siège social</x-filament::badge>@endif
+                        </div>
+                        <div class="mt-1 text-sm text-gray-500">SIRET : {{ $establishment->siret ?: '—' }}</div>
+                        @foreach ($establishment->addresses as $address)
+                            <div class="mt-2 text-sm">
+                                {{ $address->line_1 }}, {{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}
+                                @foreach ($address->types as $type)
+                                    <span class="text-gray-500">({{ $type->name }}{{ $type->pivot->is_primary ? ', principale' : '' }})</span>
+                                @endforeach
+                            </div>
+                        @endforeach
+                    </div>
+                @empty
+                    <p class="text-sm text-gray-500">Aucun établissement renseigné.</p>
+                @endforelse
+            </x-filament::section>
+        @elseif ($activeTab === 'contacts' && $canViewContacts)
+            <x-filament::section heading="Contacts">
+                @php
+                    $contacts = $client->allContacts;
+                @endphp
+                @forelse ($contacts as $contact)
+                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
+                        <div class="font-medium">
+                            {{ trim(($contact->title ? $contact->title.' ' : '').($contact->first_name ? $contact->first_name.' ' : '').$contact->last_name) }}
+                            @if ($contact->is_primary)<x-filament::badge color="success">Principal</x-filament::badge>@endif
+                        </div>
+                        @if ($contact->job_title)<div class="text-sm text-gray-500">{{ $contact->job_title }}</div>@endif
+                        @if ($contact->establishment)<div class="text-sm text-gray-500">{{ $contact->establishment->name ?: 'Établissement' }}</div>@endif
+                        <div class="mt-2 flex flex-wrap gap-4 text-sm">
+                            @foreach ($contact->methods as $method)
+                                <span>{{ $method->channel === 'email' ? 'E-mail' : ($method->channel === 'phone' ? 'Téléphone' : ucfirst($method->channel)) }} : {{ $method->value }}</span>
+                            @endforeach
+                        </div>
+                        @if ($contact->functions->isNotEmpty())
+                            <div class="mt-2 flex flex-wrap gap-2">
+                                @foreach ($contact->functions as $function)
+                                    <x-filament::badge>{{ $function->name }}</x-filament::badge>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                @empty
+                    <p class="text-sm text-gray-500">Aucun contact renseigné.</p>
+                @endforelse
+            </x-filament::section>
+        @elseif ($activeTab === 'addresses')
+            <x-filament::section heading="Adresses du client">
+                @forelse ($directAddresses as $address)
+                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
+                        <div class="font-medium">{{ $address->label ?: 'Adresse' }}</div>
+                        <div class="text-sm">{{ $address->line_1 }}</div>
+                        @if ($address->line_2)<div class="text-sm">{{ $address->line_2 }}</div>@endif
+                        @if ($address->line_3)<div class="text-sm">{{ $address->line_3 }}</div>@endif
+                        <div class="text-sm">{{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}</div>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            @foreach ($address->types as $type)
+                                <x-filament::badge color="{{ $type->pivot->is_primary ? 'success' : 'gray' }}">
+                                    {{ $type->name }}{{ $type->pivot->is_primary ? ' · Principale' : '' }}
+                                </x-filament::badge>
+                            @endforeach
+                        </div>
+                    </div>
+                @empty
+                    <p class="text-sm text-gray-500">Aucune adresse directement rattachée au client.</p>
+                @endforelse
+
+                @if ($client->establishments->isNotEmpty())
+                    <div class="mt-6">
+                        <h3 class="font-medium">Adresses des établissements</h3>
+                        @foreach ($client->establishments as $establishment)
+                            @foreach ($establishment->addresses as $address)
+                                <div class="mt-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
+                                    <div class="font-medium">{{ $establishment->name ?: 'Établissement' }}</div>
+                                    {{ $address->line_1 }}, {{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}
+                                    @foreach ($address->types as $type)
+                                        <span class="text-gray-500"> · {{ $type->name }}{{ $type->pivot->is_primary ? ' (principale)' : '' }}</span>
+                                    @endforeach
+                                </div>
+                            @endforeach
+                        @endforeach
+                    </div>
+                @endif
+            </x-filament::section>
+        @elseif ($activeTab === 'notes')
+            <x-filament::section heading="Notes">
+                @forelse ($client->notes->sortByDesc('noted_at') as $note)
+                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
+                        <div class="flex flex-wrap justify-between gap-2 text-sm text-gray-500">
+                            <span>{{ $note->user?->name ?: 'Utilisateur inconnu' }}</span>
+                            <span>{{ $note->noted_at?->format('d/m/Y H:i') }}</span>
+                        </div>
+                        <p class="mt-2 whitespace-pre-line">{{ $note->content }}</p>
+                    </div>
+                @empty
+                    <p class="text-sm text-gray-500">Aucune note renseignée.</p>
+                @endforelse
+            </x-filament::section>
+        @endif
+    </div>
+</x-filament-panels::page>
