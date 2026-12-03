@@ -10,7 +10,7 @@ class ViewClientPage extends Page
 {
     protected string $view = 'filament.pages.clients.view';
 
-    protected static ?string $slug = 'clients/{record}';
+    protected static ?string $slug = 'clients/{record}/consultation';
 
     protected static bool $shouldRegisterNavigation = false;
 
