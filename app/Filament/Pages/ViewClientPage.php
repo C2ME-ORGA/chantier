@@ -57,7 +57,9 @@ class ViewClientPage extends Page
                 ?: $this->record->reference;
         }
 
-        $name = trim(($this->record->individualDetails?->first_name ?? '').' '.($this->record->individualDetails?->last_name ?? ''));
+        $details = $this->record->individualDetails;
+
+        $name = trim(($details->first_name ?? '').' '.($details->last_name ?? ''));
 
         return $name !== '' ? $name : $this->record->reference;
     }
