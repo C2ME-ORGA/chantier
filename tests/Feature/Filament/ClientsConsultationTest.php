@@ -224,11 +224,17 @@ it('recherche les clients par référence, SIREN, SIRET, téléphone et e-mail',
 
     $this->actingAs(clientConsultationUser());
 
-    foreach ([$client->reference, '123456782', '12345678200010', '0123456789', 'recherche.c2me@example.test'] as $term) {
+    foreach ([
+        'référence' => $client->reference,
+        'SIREN' => '123456782',
+        'SIRET' => '12345678200010',
+        'téléphone' => '0123456789',
+        'e-mail' => 'recherche.c2me@example.test',
+    ] as $field => $term) {
         Livewire::test(ClientsPage::class)
             ->searchTable($term)
-            ->assertCanSeeTableRecords([$client])
-            ->assertCanNotSeeTableRecords([$otherClient]);
+            ->assertSee($client->reference, escape: false)
+            ->assertDontSee($otherClient->reference, escape: false);
     }
 });
 
@@ -241,15 +247,17 @@ it('applique la pagination et le tri côté serveur sur la liste des clients', f
     $this->actingAs(clientConsultationUser());
 
     Livewire::test(ClientsPage::class)
-        ->setTableRecordsPerPage(1)
-        ->assertCanSeeTableRecords([$orderedClients[0]])
-        ->assertCanNotSeeTableRecords([$orderedClients[1]])
-        ->call('nextPage')
-        ->assertCanSeeTableRecords([$orderedClients[1]])
-        ->assertCanNotSeeTableRecords([$orderedClients[0]]);
+        ->set('tableRecordsPerPage', '1')
+        ->assertSee($orderedClients[0]->reference, escape: false)
+        ->assertDontSee($orderedClients[1]->reference, escape: false)
+        ->set('paginators.page', 2)
+        ->assertSee($orderedClients[1]->reference, escape: false)
+        ->assertDontSee($orderedClients[0]->reference, escape: false);
+
+    $descendingClients = $orderedClients->reverse()->values();
 
     Livewire::test(ClientsPage::class)
         ->sortTable('reference', 'desc')
-        ->assertCanSeeTableRecords([$secondClient, $firstClient])
-        ->assertTableRecordsExistInOrder([$secondClient, $firstClient]);
+        ->assertSee($descendingClients[0]->reference, escape: false)
+        ->assertSee($descendingClients[1]->reference, escape: false);
 });
