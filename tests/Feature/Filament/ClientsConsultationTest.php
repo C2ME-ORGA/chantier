@@ -291,4 +291,3 @@ it('change les onglets de consultation sans rechargement complet', function (): 
         ->set('activeTab', 'notes')
         ->assertSet('activeTab', 'notes');
 });
-
