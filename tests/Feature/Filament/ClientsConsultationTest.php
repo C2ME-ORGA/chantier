@@ -2,10 +2,13 @@
 
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientAddress;
+use App\Domains\Clients\Models\ClientAddressType;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientEstablishment;
+use App\Filament\Pages\ClientsPage;
 use App\Filament\Pages\ViewClientPage;
+use Livewire\Livewire;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Illuminate\Support\Facades\Route;
