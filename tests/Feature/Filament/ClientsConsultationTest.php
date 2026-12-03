@@ -196,3 +196,60 @@ it('refuse la liste et la fiche sans permission de consultation client', functio
         ->get(ViewClientPage::getUrl(['client' => $client->getKey()]))
         ->assertForbidden();
 });
+
+it('recherche les clients par référence, SIREN, SIRET, téléphone et e-mail', function (): void {
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create([
+        'legal_name' => 'Société Multi Recherche',
+        'siren' => '123456782',
+    ]);
+
+    ClientEstablishment::factory()->for($client)->create([
+        'siret' => '12345678200010',
+        'is_head_office' => true,
+    ]);
+
+    $contact = ClientContact::factory()->for($client)->create();
+    ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'phone',
+        'value' => '0123456789',
+    ]);
+    ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'email',
+        'value' => 'recherche.c2me@example.test',
+    ]);
+
+    $otherClient = Client::factory()->create();
+    $otherClient->companyDetails()->create(['legal_name' => 'Société Sans Correspondance']);
+
+    $this->actingAs(clientConsultationUser());
+
+    foreach ([$client->reference, '123456782', '12345678200010', '0123456789', 'recherche.c2me@example.test'] as $term) {
+        Livewire::test(ClientsPage::class)
+            ->searchTable($term)
+            ->assertCanSeeTableRecords([$client])
+            ->assertCanNotSeeTableRecords([$otherClient]);
+    }
+});
+
+it('applique la pagination et le tri côté serveur sur la liste des clients', function (): void {
+    $firstClient = Client::factory()->create();
+    $secondClient = Client::factory()->create();
+
+    $orderedClients = Client::query()->orderBy('reference')->get();
+
+    $this->actingAs(clientConsultationUser());
+
+    Livewire::test(ClientsPage::class)
+        ->setTableRecordsPerPage(1)
+        ->assertCanSeeTableRecords([$orderedClients[0]])
+        ->assertCanNotSeeTableRecords([$orderedClients[1]])
+        ->call('nextPage')
+        ->assertCanSeeTableRecords([$orderedClients[1]])
+        ->assertCanNotSeeTableRecords([$orderedClients[0]]);
+
+    Livewire::test(ClientsPage::class)
+        ->sortTable('reference', 'desc')
+        ->assertCanSeeTableRecords([$secondClient, $firstClient])
+        ->assertTableRecordsExistInOrder([$secondClient, $firstClient]);
+});
