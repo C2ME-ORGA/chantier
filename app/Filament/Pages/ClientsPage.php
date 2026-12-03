@@ -3,7 +3,6 @@
 namespace App\Filament\Pages;
 
 use App\Domains\Clients\Models\Client;
-use App\Domains\Identity\Models\User;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -41,7 +40,7 @@ class ClientsPage extends Page implements HasTable
             ->query(Client::query()->with([
                 'companyDetails',
                 'individualDetails',
-                'addresses',
+                'addresses.types',
                 'allContacts.methods',
             ]))
             ->columns([
@@ -82,7 +81,7 @@ class ClientsPage extends Page implements HasTable
                     ->toggleable(),
                 TextColumn::make('main_city')
                     ->label('Ville')
-                    ->state(fn (Client $record): ?string => $record->addresses->firstWhere('typeAssignments.pivot.is_primary', true)?->city
+                    ->state(fn (Client $record): ?string => $record->addresses->first(fn ($address) => $address->types->contains(fn ($type) => $type->pivot->is_primary))?->city
                         ?? $record->addresses->first()?->city)
                     ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('addresses', fn (Builder $q): Builder => $q->where('city', 'like', "%{$search}%")))
                     ->placeholder('—'),
