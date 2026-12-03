@@ -32,7 +32,7 @@ it('affiche la liste des clients actifs avec les informations de synthèse', fun
 
     $establishment = ClientEstablishment::factory()->for($client)->create([
         'name' => 'Siège social',
-        'siret' => '12345678200019',
+        'siret' => '12345678200010',
         'is_head_office' => true,
     ]);
 
@@ -66,7 +66,7 @@ it('affiche la liste des clients actifs avec les informations de synthèse', fun
         ->assertSee('contact@example.test')
         ->assertDontSee('Client archivé');
 
-    expect($establishment->siret)->toBe('12345678200019');
+    expect($establishment->siret)->toBe('12345678200010');
 });
 
 it('affiche la fiche client en lecture seule avec ses onglets', function (): void {
