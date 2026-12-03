@@ -234,9 +234,11 @@ it('recherche les clients par référence, SIREN, SIRET, téléphone et e-mail',
         $component = Livewire::test(ClientsPage::class)
             ->searchTable($term);
 
-        expect($component->html())
-            ->toContain($client->reference, "La recherche par {$field} doit retourner le client correspondant.")
-            ->not->toContain($otherClient->reference, "La recherche par {$field} ne doit pas retourner un autre client.");
+        expect($component->html(), "La recherche par {$field} doit retourner le client correspondant.")
+            ->toContain($client->reference);
+
+        expect($component->html(), "La recherche par {$field} ne doit pas retourner un autre client.")
+            ->not->toContain($otherClient->reference);
     }
 });
 
