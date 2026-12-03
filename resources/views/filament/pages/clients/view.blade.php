@@ -7,7 +7,7 @@
             'addresses' => 'Adresses',
             'notes' => 'Notes',
         ];
-        $activeTab = array_key_exists($activeTab, $tabs) ? $activeTab : 'general';
+        $activeTab = in_array($activeTab, array_keys($tabs), true) ? $activeTab : 'general';
         if ($activeTab === 'contacts' && ! $canViewContacts) {
             $activeTab = 'general';
         }
@@ -49,16 +49,18 @@
             <nav class="-mb-px flex flex-wrap gap-5" aria-label="Onglets client">
                 @foreach ($tabs as $key => $label)
                     @if ($key !== 'contacts' || $canViewContacts)
-                        <a
-                            href="{{ request()->url() }}?tab={{ $key }}"
+                        <button
+                            type="button"
+                            wire:click="$set('activeTab', '{{ $key }}')"
                             @class([
-                                'whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium',
+                                'whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium transition-colors',
                                 'border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400' => $activeTab === $key,
                                 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400' => $activeTab !== $key,
                             ])
+                            @if ($activeTab === $key) aria-current="page" @endif
                         >
                             {{ $label }}
-                        </a>
+                        </button>
                     @endif
                 @endforeach
             </nav>
