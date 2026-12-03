@@ -14,7 +14,6 @@
         $company = $client->companyDetails;
         $individual = $client->individualDetails;
         $directAddresses = $client->addresses;
-        $directContacts = $client->contacts;
     @endphp
 
     <div class="space-y-6">
@@ -85,7 +84,7 @@
 
                 <x-filament::section heading="Coordonnées principales">
                     @php
-                        $methods = $client->allContacts->flatMap(fn ($contact) => $contact->methods);
+                        $methods = $canViewContacts ? $client->allContacts->flatMap(fn ($contact) => $contact->methods) : collect();
                         $phone = $methods->first(fn ($method) => $method->channel === 'phone' && $method->is_primary)?->value
                             ?? $methods->firstWhere('channel', 'phone')?->value;
                         $email = $methods->first(fn ($method) => $method->channel === 'email' && $method->is_primary)?->value
@@ -93,8 +92,10 @@
                         $address = $directAddresses->first() ?? $client->establishments->flatMap(fn ($establishment) => $establishment->addresses)->first();
                     @endphp
                     <dl class="space-y-4">
-                        <div><dt class="text-sm text-gray-500">Téléphone</dt><dd class="font-medium">{{ $phone ?: '—' }}</dd></div>
-                        <div><dt class="text-sm text-gray-500">E-mail</dt><dd class="font-medium">{{ $email ?: '—' }}</dd></div>
+                        @if ($canViewContacts)
+                            <div><dt class="text-sm text-gray-500">Téléphone</dt><dd class="font-medium">{{ $phone ?: '—' }}</dd></div>
+                            <div><dt class="text-sm text-gray-500">E-mail</dt><dd class="font-medium">{{ $email ?: '—' }}</dd></div>
+                        @endif
                         <div>
                             <dt class="text-sm text-gray-500">Adresse</dt>
                             <dd class="font-medium">
