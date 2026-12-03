@@ -55,7 +55,7 @@ class ClientsPage extends Page implements HasTable
                 ->searchable()
                 ->sortable()
                 ->weight('bold')
-                ->url(fn (Client $record): string => ViewClientPage::getUrl(['record' => $record->getKey()])),
+                ->url(fn (Client $record): string => ViewClientPage::getUrl(['client' => $record->getKey()])),
             TextColumn::make('type')
                 ->label('Type')
                 ->badge()
@@ -146,7 +146,7 @@ class ClientsPage extends Page implements HasTable
                 Action::make('view')
                     ->label('Consulter')
                     ->icon('heroicon-o-eye')
-                    ->url(fn (Client $record): string => ViewClientPage::getUrl(['record' => $record->getKey()])),
+                    ->url(fn (Client $record): string => ViewClientPage::getUrl(['client' => $record->getKey()])),
             ])
             ->defaultSort('reference')
             ->paginated([10, 25, 50, 100])
