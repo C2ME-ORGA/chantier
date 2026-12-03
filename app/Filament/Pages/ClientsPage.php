@@ -83,7 +83,9 @@ class ClientsPage extends Page implements HasTable
                 }),
             TextColumn::make('companyDetails.siren')
                 ->label('SIREN')
-                ->searchable()
+                ->searchable(query: fn (Builder $query, string $search): Builder => $query
+                    ->whereHas('companyDetails', fn (Builder $details): Builder => $details
+                        ->where('siren', 'like', "%{$search}%")))
                 ->placeholder('—')
                 ->toggleable(),
             TextColumn::make('establishment_siret')
