@@ -265,3 +265,30 @@ it('applique la pagination et le tri côté serveur sur la liste des clients', f
         ->assertSee($descendingClients[0]->reference, escape: false)
         ->assertSee($descendingClients[1]->reference, escape: false);
 });
+
+it('utilise la référence comme titre si un particulier ne possède aucun nom', function (): void {
+    $client = Client::factory()->create(['type' => 'individual']);
+    $client->individualDetails()->create([
+        'first_name' => '',
+        'last_name' => '',
+    ]);
+
+    $component = Livewire::actingAs(clientConsultationUser())
+        ->test(ViewClientPage::class, ['client' => $client->getKey()]);
+
+    expect($component->instance()->getTitle())->toBe($client->reference);
+});
+
+it('change les onglets de consultation sans rechargement complet', function (): void {
+    $client = Client::factory()->create();
+    $client->companyDetails()->create(['legal_name' => 'Client Onglets Livewire']);
+
+    Livewire::actingAs(clientConsultationUser())
+        ->test(ViewClientPage::class, ['client' => $client->getKey()])
+        ->assertSet('activeTab', 'general')
+        ->set('activeTab', 'establishments')
+        ->assertSet('activeTab', 'establishments')
+        ->set('activeTab', 'notes')
+        ->assertSet('activeTab', 'notes');
+});
+
