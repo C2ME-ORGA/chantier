@@ -70,7 +70,7 @@ class ClientsPage extends Page implements HasTable
                 ->label('Client')
                 ->state(fn (Client $record): string => $record->type === 'company'
                     ? ($record->companyDetails?->legal_name ?: $record->companyDetails?->trade_name ?: 'Entreprise sans nom')
-                    : trim(($record->individualDetails->first_name ?? '').' '.($record->individualDetails->last_name ?? '')))
+                    : trim(($record->individualDetails?->first_name ?? '').' '.($record->individualDetails?->last_name ?? '')))
                 ->searchable(query: function (Builder $query, string $search): Builder {
                     return $query->where(function (Builder $query) use ($search): void {
                         $query->whereHas('companyDetails', fn (Builder $q): Builder => $q
@@ -90,8 +90,7 @@ class ClientsPage extends Page implements HasTable
                 ->toggleable(),
             TextColumn::make('establishment_siret')
                 ->label('SIRET')
-                ->state(fn (Client $record): ?string => $record->establishments
-                    ->firstWhere('is_head_office', true)->siret
+                ->state(fn (Client $record): ?string => data_get($record->establishments->firstWhere('is_head_office', true), 'siret')
                     ?? $record->establishments->first()?->siret)
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('establishments', fn (Builder $q): Builder => $q->where('siret', 'like', "%{$search}%")))
                 ->placeholder('—')
