@@ -26,10 +26,10 @@ it('affiche la liste des clients actifs avec les informations de synthèse', fun
     $client->companyDetails()->create([
         'legal_name' => 'Entreprise Exemple SARL',
         'trade_name' => 'Exemple',
-        'siren' => '123456789',
+        'siren' => '123456782',
     ]);
 
-    $address = ClientAddress::factory()->create([
+    ClientAddress::factory()->create([
         'client_id' => $client->id,
         'city' => 'Montaigu-Vendée',
     ]);
@@ -54,7 +54,7 @@ it('affiche la liste des clients actifs avec les informations de synthèse', fun
         ->assertOk()
         ->assertSee($client->reference)
         ->assertSee('Entreprise Exemple SARL')
-        ->assertSee('123456789')
+        ->assertSee('123456782')
         ->assertSee('Montaigu-Vendée')
         ->assertSee('contact@example.test')
         ->assertDontSee('Client archivé');
@@ -64,7 +64,7 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
     $client = Client::factory()->create();
     $client->companyDetails()->create([
         'legal_name' => 'Société Fiche Client',
-        'siren' => '987654321',
+        'siren' => '987654324',
     ]);
 
     $establishment = ClientEstablishment::factory()->for($client)->create([
