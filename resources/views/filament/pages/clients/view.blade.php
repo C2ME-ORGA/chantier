@@ -8,6 +8,9 @@
             'notes' => 'Notes',
         ];
         $activeTab = array_key_exists($activeTab, $tabs) ? $activeTab : 'general';
+        if ($activeTab === 'contacts' && ! $canViewContacts) {
+            $activeTab = 'general';
+        }
         $company = $client->companyDetails;
         $individual = $client->individualDetails;
         $directAddresses = $client->addresses;
