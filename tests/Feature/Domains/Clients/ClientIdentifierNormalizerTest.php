@@ -75,6 +75,20 @@ it('keeps absent and empty optional fields nullable and preserves unrelated attr
     ]);
 });
 
+it('treats whitespace-only optional values as null', function (): void {
+    $result = (new ClientIdentifierNormalizer)->normalizeAndValidate([
+        'email' => '   ',
+        'phone' => "\t ",
+        'siren' => ' ',
+    ]);
+
+    expect($result)->toMatchArray([
+        'email' => null,
+        'phone' => null,
+        'siren' => null,
+    ]);
+});
+
 it('rejects non-string identifier values as validation errors', function (): void {
     expect(fn () => (new ClientIdentifierNormalizer)->normalizeAndValidate([
         'siren' => 732829320,
@@ -158,6 +172,15 @@ it('rejects invalid email and phone contact methods before persistence', functio
     expect(fn () => ClientContactMethod::factory()->for($contact, 'contact')->create([
         'channel' => 'phone',
         'value' => '02 51 ABC',
+    ]))->toThrow(ValidationException::class);
+});
+
+it('rejects non-string contact method values with a validation error', function (): void {
+    $contact = ClientContact::factory()->create();
+
+    expect(fn () => ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'email',
+        'value' => 12345,
     ]))->toThrow(ValidationException::class);
 });
 
