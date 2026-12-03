@@ -40,7 +40,7 @@ final class ClientIdentifierNormalizer
 
             $value = $normalized[$field];
 
-            if ($value === null || $value === '') {
+            if ($value === null || (is_string($value) && trim($value) === '')) {
                 $normalized[$field] = null;
 
                 continue;
