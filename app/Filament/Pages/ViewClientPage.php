@@ -10,13 +10,13 @@ class ViewClientPage extends Page
 {
     protected string $view = 'filament.pages.clients.view';
 
-    protected static ?string $slug = 'clients/{record}/consultation';
+    protected static ?string $slug = 'clients/{client}/consultation';
 
     protected static bool $shouldRegisterNavigation = false;
 
     public Client $record;
 
-    public function mount(int|string $record): void
+    public function mount(int|string $client): void
     {
         abort_unless(Auth::user()->can('clients.clients.view'), 403);
 
@@ -38,7 +38,7 @@ class ViewClientPage extends Page
             ]);
         }
 
-        $this->record = Client::query()->with($relations)->findOrFail($record);
+        $this->record = Client::query()->with($relations)->findOrFail($client);
     }
 
     public function getTitle(): string
