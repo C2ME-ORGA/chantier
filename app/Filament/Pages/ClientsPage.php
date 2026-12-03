@@ -40,7 +40,7 @@ class ClientsPage extends Page implements HasTable
             ->query(Client::query()->with([
                 'companyDetails',
                 'individualDetails',
-                'addresses.types',
+                'allAddresses.types',
                 'allContacts.methods',
             ]))
             ->columns([
@@ -81,9 +81,9 @@ class ClientsPage extends Page implements HasTable
                     ->toggleable(),
                 TextColumn::make('main_city')
                     ->label('Ville')
-                    ->state(fn (Client $record): ?string => $record->addresses->first(fn ($address) => $address->types->contains(fn ($type) => $type->pivot->is_primary))?->city
-                        ?? $record->addresses->first()?->city)
-                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('addresses', fn (Builder $q): Builder => $q->where('city', 'like', "%{$search}%")))
+                    ->state(fn (Client $record): ?string => $record->allAddresses->first(fn ($address) => $address->types->contains(fn ($type) => $type->pivot->is_primary))?->city
+                        ?? $record->allAddresses->first()?->city)
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('allAddresses', fn (Builder $q): Builder => $q->where('city', 'like', "%{$search}%")))
                     ->placeholder('—'),
                 TextColumn::make('primary_phone')
                     ->label('Téléphone')
