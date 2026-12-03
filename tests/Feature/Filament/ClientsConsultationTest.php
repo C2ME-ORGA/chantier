@@ -120,6 +120,40 @@ it('masque les coordonnées et l’onglet contacts sans la permission dédiée',
         ->assertDontSee('secret@example.test');
 });
 
+it('utilise la référence comme titre si un particulier ne possède aucune fiche individuelle', function (): void {
+    $client = Client::factory()->create(['type' => 'individual']);
+
+    $component = Livewire::actingAs(clientConsultationUser())
+        ->test(ViewClientPage::class, ['client' => $client->getKey()]);
+
+    expect($component->instance()->getTitle())->toBe($client->reference);
+});
+
+it('n’autorise que les URL HTTP et HTTPS pour le site internet du client', function (): void {
+    $safeClient = Client::factory()->create(['type' => 'company']);
+    $safeClient->companyDetails()->create([
+        'legal_name' => 'Client avec site sécurisé',
+        'website' => 'https://example.test',
+    ]);
+
+    $unsafeClient = Client::factory()->create(['type' => 'company']);
+    $unsafeClient->companyDetails()->create([
+        'legal_name' => 'Client avec URL non sûre',
+        'website' => 'javascript:alert(1)',
+    ]);
+
+    $this->actingAs(clientConsultationUser())
+        ->get(ViewClientPage::getUrl(['client' => $safeClient->getKey()]))
+        ->assertOk()
+        ->assertSee('href="https://example.test"', escape: false);
+
+    $this->actingAs(clientConsultationUser())
+        ->get(ViewClientPage::getUrl(['client' => $unsafeClient->getKey()]))
+        ->assertOk()
+        ->assertSee('javascript:alert(1)')
+        ->assertDontSee('href="javascript:alert(1)"', escape: false);
+});
+
 it('affiche la fiche client en lecture seule avec ses onglets', function (): void {
     $client = Client::factory()->create();
     $client->companyDetails()->create([
