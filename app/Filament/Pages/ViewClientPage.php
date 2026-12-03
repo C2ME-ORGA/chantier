@@ -26,8 +26,6 @@ class ViewClientPage extends Page
                 'companyDetails',
                 'individualDetails',
                 'establishments.addresses.types',
-                'establishments.contacts.methods',
-                'establishments.contacts.functions',
                 'addresses.types',
                 'notes.user',
             ];
