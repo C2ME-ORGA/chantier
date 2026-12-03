@@ -20,19 +20,27 @@ class ViewClientPage extends Page
     {
         abort_unless(Auth::user()?->can('clients.clients.view'), 403);
 
-        $this->record = Client::query()
-            ->with([
+        $canViewContacts = Auth::user()?->can('clients.contacts.view') ?? false;
+
+        $relations = [
                 'companyDetails',
                 'individualDetails',
                 'establishments.addresses.types',
                 'establishments.contacts.methods',
                 'establishments.contacts.functions',
                 'addresses.types',
+                'notes.user',
+            ];
+
+        if ($canViewContacts) {
+            $relations = array_merge($relations, [
                 'allContacts.methods',
                 'allContacts.functions',
-                'notes.user',
-            ])
-            ->findOrFail($record);
+                'allContacts.establishment',
+            ]);
+        }
+
+        $this->record = Client::query()->with($relations)->findOrFail($record);
     }
 
     public function getTitle(): string
