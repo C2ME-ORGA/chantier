@@ -17,7 +17,7 @@
         $establishmentAddresses = $client->establishments->flatMap(fn ($establishment) => $establishment->addresses);
         $allAddresses = $directAddresses->concat($establishmentAddresses);
         $primaryAddress = $allAddresses->first(
-            fn ($address) => $address->typeAssignments->contains(fn ($assignment) => $assignment->is_primary),
+            fn ($address) => $address->types->contains(fn ($type) => $type->pivot->is_primary),
         );
         $address = $primaryAddress ?? $directAddresses->first() ?? $establishmentAddresses->first();
     @endphp
