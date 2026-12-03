@@ -52,8 +52,7 @@ class ClientsPage extends Page implements HasTable
         $columns = [
             TextColumn::make('reference')
                 ->label('Référence')
-                ->searchable(query: fn (Builder $query, string $search): Builder => $query
-                    ->where('reference', 'like', "%{$search}%"))
+                ->searchable()
                 ->sortable()
                 ->weight('bold')
                 ->url(fn (Client $record): string => ViewClientPage::getUrl(['client' => $record->getKey()])),
