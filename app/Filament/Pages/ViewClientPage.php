@@ -20,7 +20,7 @@ class ViewClientPage extends Page
     {
         abort_unless(Auth::user()?->can('clients.clients.view'), 403);
 
-        $canViewContacts = Auth::user()?->can('clients.contacts.view') ?? false;
+        $canViewContacts = Auth::user()->can('clients.contacts.view');
 
         $relations = [
             'companyDetails',
@@ -45,7 +45,7 @@ class ViewClientPage extends Page
     {
         return $this->record->type === 'company'
             ? ($this->record->companyDetails?->legal_name ?: $this->record->companyDetails?->trade_name ?: $this->record->reference)
-            : trim(($this->record->individualDetails?->first_name ?? '').' '.($this->record->individualDetails?->last_name ?? ''));
+            : trim(($this->record->individualDetails->first_name ?? '').' '.($this->record->individualDetails->last_name ?? ''));
     }
 
     public function getViewData(): array
