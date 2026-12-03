@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Domains\Clients\Models\Client;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Url;
 
 class ViewClientPage extends Page
 {
@@ -13,6 +14,9 @@ class ViewClientPage extends Page
     protected static ?string $slug = 'clients/{client}/consultation';
 
     protected static bool $shouldRegisterNavigation = false;
+
+    #[Url(as: 'tab', history: true)]
+    public string $activeTab = 'general';
 
     public Client $record;
 
@@ -39,13 +43,38 @@ class ViewClientPage extends Page
         }
 
         $this->record = Client::query()->with($relations)->findOrFail($client);
+
+        if (! $canViewContacts && $this->activeTab === 'contacts') {
+            $this->activeTab = 'general';
+        }
     }
 
     public function getTitle(): string
     {
-        return $this->record->type === 'company'
-            ? ($this->record->companyDetails?->legal_name ?: $this->record->companyDetails?->trade_name ?: $this->record->reference)
-            : trim(($this->record->individualDetails->first_name ?? '').' '.($this->record->individualDetails->last_name ?? ''));
+        if ($this->record->type === 'company') {
+            return $this->record->companyDetails?->legal_name
+                ?: $this->record->companyDetails?->trade_name
+                ?: $this->record->reference;
+        }
+
+        $name = trim(($this->record->individualDetails?->first_name ?? '').' '.($this->record->individualDetails?->last_name ?? ''));
+
+        return $name !== '' ? $name : $this->record->reference;
+    }
+
+    public function updatedActiveTab(string $tab): void
+    {
+        $allowedTabs = ['general', 'establishments', 'contacts', 'addresses', 'notes'];
+
+        if (! in_array($tab, $allowedTabs, true)) {
+            $this->activeTab = 'general';
+
+            return;
+        }
+
+        if ($tab === 'contacts' && ! Auth::user()->can('clients.contacts.view')) {
+            $this->activeTab = 'general';
+        }
     }
 
     public function getViewData(): array
@@ -53,7 +82,7 @@ class ViewClientPage extends Page
         return [
             'client' => $this->record,
             'canViewContacts' => Auth::user()->can('clients.contacts.view'),
-            'activeTab' => request()->query('tab', 'general'),
+            'activeTab' => $this->activeTab,
         ];
     }
 }
