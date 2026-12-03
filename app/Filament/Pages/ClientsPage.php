@@ -70,7 +70,7 @@ class ClientsPage extends Page implements HasTable
                 ->label('Client')
                 ->state(fn (Client $record): string => $record->type === 'company'
                     ? ($record->companyDetails?->legal_name ?: $record->companyDetails?->trade_name ?: 'Entreprise sans nom')
-                    : trim(($record->individualDetails?->first_name ?? '').' '.($record->individualDetails?->last_name ?? '')))
+                    : trim(($record->individualDetails->first_name ?? '').' '.($record->individualDetails->last_name ?? '')))
                 ->searchable(query: function (Builder $query, string $search): Builder {
                     return $query->where(function (Builder $query) use ($search): void {
                         $query->whereHas('companyDetails', fn (Builder $q): Builder => $q
