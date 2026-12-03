@@ -36,6 +36,12 @@ final class ClientContactMethod extends ArchivableModel
             };
 
             if ($field !== null) {
+                if (! is_string($method->value)) {
+                    throw ValidationException::withMessages([
+                        $field => 'Cette coordonnée doit être une chaîne de caractères.',
+                    ]);
+                }
+
                 if (trim($method->value) === '') {
                     throw ValidationException::withMessages([
                         $field => 'Une coordonnée vide ne doit pas être enregistrée ; le moyen de contact est facultatif.',
