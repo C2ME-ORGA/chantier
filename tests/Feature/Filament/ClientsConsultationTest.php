@@ -1,0 +1,93 @@
+<?php
+
+use App\Domains\Clients\Models\Client;
+use App\Domains\Clients\Models\ClientAddress;
+use App\Domains\Clients\Models\ClientContact;
+use App\Domains\Clients\Models\ClientContactMethod;
+use App\Domains\Clients\Models\ClientEstablishment;
+use App\Models\User;
+use Database\Seeders\RbacCatalogSeeder;
+
+beforeEach(function (): void {
+    $this->seed(RbacCatalogSeeder::class);
+});
+
+function clientConsultationUser(): User
+{
+    $user = User::factory()->create();
+    $user->assignRole('ADM');
+    $user->saveAppAuthenticationSecret('test-totp-secret');
+
+    return $user;
+}
+
+it('affiche la liste des clients actifs avec les informations de synthèse', function (): void {
+    $client = Client::factory()->create();
+    $client->companyDetails()->create([
+        'legal_name' => 'Entreprise Exemple SARL',
+        'trade_name' => 'Exemple',
+        'siren' => '123456789',
+    ]);
+
+    $address = ClientAddress::factory()->create([
+        'client_id' => $client->id,
+        'city' => 'Montaigu-Vendée',
+    ]);
+
+    $contact = ClientContact::factory()->create([
+        'client_id' => $client->id,
+        'is_primary' => true,
+    ]);
+
+    ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'email',
+        'value' => 'contact@example.test',
+        'is_primary' => true,
+    ]);
+
+    $archivedClient = Client::factory()->create();
+    $archivedClient->companyDetails()->create(['legal_name' => 'Client archivé']);
+    $archivedClient->archive();
+
+    $this->actingAs(clientConsultationUser())
+        ->get('/admin/clients')
+        ->assertOk()
+        ->assertSee($client->reference)
+        ->assertSee('Entreprise Exemple SARL')
+        ->assertSee('123456789')
+        ->assertSee('Montaigu-Vendée')
+        ->assertSee('contact@example.test')
+        ->assertDontSee('Client archivé');
+});
+
+it('affiche la fiche client en lecture seule avec ses onglets', function (): void {
+    $client = Client::factory()->create();
+    $client->companyDetails()->create([
+        'legal_name' => 'Société Fiche Client',
+        'siren' => '987654321',
+    ]);
+
+    $establishment = ClientEstablishment::factory()->for($client)->create([
+        'name' => 'Établissement principal',
+        'is_head_office' => true,
+    ]);
+
+    ClientAddress::factory()->forEstablishment($establishment->id)->create([
+        'line_1' => '10 rue des Ateliers',
+        'postal_code' => '85600',
+        'city' => 'Montaigu-Vendée',
+    ]);
+
+    $this->actingAs(clientConsultationUser())
+        ->get('/admin/clients/'.$client->id)
+        ->assertOk()
+        ->assertSee('Société Fiche Client')
+        ->assertSee('Général')
+        ->assertSee('Établissements')
+        ->assertSee('Contacts')
+        ->assertSee('Adresses')
+        ->assertSee('Notes')
+        ->assertSee('10 rue des Ateliers')
+        ->assertDontSee('Modifier')
+        ->assertDontSee('Archiver');
+});
