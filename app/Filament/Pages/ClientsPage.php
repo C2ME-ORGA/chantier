@@ -4,6 +4,9 @@ namespace App\Filament\Pages;
 
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Normalizers\PhoneNormalizer;
+use App\Domains\Clients\Normalizers\SirenNormalizer;
+use App\Domains\Clients\Normalizers\SiretNormalizer;
+use InvalidArgumentException;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -83,16 +86,46 @@ class ClientsPage extends Page implements HasTable
                 }),
             TextColumn::make('companyDetails.siren')
                 ->label('SIREN')
-                ->searchable(query: fn (Builder $query, string $search): Builder => $query
-                    ->whereHas('companyDetails', fn (Builder $details): Builder => $details
-                        ->where('siren', 'like', "%{$search}%")))
+                ->searchable(query: function (Builder $query, string $search): Builder {
+                    try {
+                        $normalizedSearch = (new SirenNormalizer)->normalize($search);
+                    } catch (InvalidArgumentException) {
+                        $normalizedSearch = null;
+                    }
+
+                    return $query->whereHas('companyDetails', function (Builder $details) use ($search, $normalizedSearch): void {
+                        $details->where(function (Builder $q) use ($search, $normalizedSearch): void {
+                            $q->where('siren', 'like', "%{$search}%");
+
+                            if ($normalizedSearch !== null) {
+                                $q->orWhere('siren', 'like', "%{$normalizedSearch}%");
+                            }
+                        });
+                    });
+                })
                 ->placeholder('—')
                 ->toggleable(),
             TextColumn::make('establishment_siret')
                 ->label('SIRET')
                 ->state(fn (Client $record): ?string => data_get($record->establishments->firstWhere('is_head_office', true), 'siret')
                     ?? $record->establishments->first()?->siret)
-                ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('establishments', fn (Builder $q): Builder => $q->where('siret', 'like', "%{$search}%")))
+                ->searchable(query: function (Builder $query, string $search): Builder {
+                    try {
+                        $normalizedSearch = (new SiretNormalizer)->normalize($search);
+                    } catch (InvalidArgumentException) {
+                        $normalizedSearch = null;
+                    }
+
+                    return $query->whereHas('establishments', function (Builder $q) use ($search, $normalizedSearch): void {
+                        $q->where(function (Builder $q) use ($search, $normalizedSearch): void {
+                            $q->where('siret', 'like', "%{$search}%");
+
+                            if ($normalizedSearch !== null) {
+                                $q->orWhere('siret', 'like', "%{$normalizedSearch}%");
+                            }
+                        });
+                    });
+                })
                 ->placeholder('—')
                 ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('main_city')
@@ -122,8 +155,11 @@ class ClientsPage extends Page implements HasTable
                         return $q
                             ->where('channel', 'phone')
                             ->where(function (Builder $q) use ($search, $normalizedSearch): void {
-                                $q->where('value', 'like', "%{$search}%")
-                                    ->orWhere('value', 'like', "%{$normalizedSearch}%");
+                                $q->where('value', 'like', "%{$search}%");
+
+                                if ($normalizedSearch !== '') {
+                                    $q->orWhere('value', 'like', "%{$normalizedSearch}%");
+                                }
                             });
                     });
                 })
