@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Domains\Clients\Models\Client;
+use App\Domains\Clients\Normalizers\PhoneNormalizer;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -115,7 +116,18 @@ class ClientsPage extends Page implements HasTable
                     $record->allContacts->flatMap(fn ($contact) => $contact->methods)->firstWhere('channel', 'phone'),
                     'value',
                 ))
-                ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('allContacts.methods', fn (Builder $q): Builder => $q->where('channel', 'phone')->where('value', 'like', "%{$search}%")))
+                ->searchable(query: function (Builder $query, string $search): Builder {
+                    $normalizedSearch = (new PhoneNormalizer)->normalize($search);
+
+                    return $query->whereHas('allContacts.methods', function (Builder $q) use ($search, $normalizedSearch): Builder {
+                        return $q
+                            ->where('channel', 'phone')
+                            ->where(function (Builder $q) use ($search, $normalizedSearch): void {
+                                $q->where('value', 'like', "%{$search}%")
+                                    ->orWhere('value', 'like', "%{$normalizedSearch}%");
+                            });
+                    });
+                })
                 ->placeholder('—')
                 ->toggleable();
 
