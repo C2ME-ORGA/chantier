@@ -69,6 +69,37 @@ it('affiche la liste des clients actifs avec les informations de synthèse', fun
     expect($establishment->siret)->toBe('12345678200010');
 });
 
+it('masque les coordonnées et l’onglet contacts sans la permission dédiée', function (): void {
+    $client = Client::factory()->create();
+    $client->companyDetails()->create(['legal_name' => 'Client sans accès contacts']);
+
+    $contact = ClientContact::factory()->for($client)->create([
+        'first_name' => 'Contact',
+        'last_name' => 'Confidentiel',
+    ]);
+
+    ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'email',
+        'value' => 'secret@example.test',
+        'is_primary' => true,
+    ]);
+
+    $user = User::factory()->create();
+    $user->givePermissionTo('clients.clients.view');
+
+    $this->actingAs($user)
+        ->get('/admin/clients')
+        ->assertOk()
+        ->assertDontSee('secret@example.test');
+
+    $this->actingAs($user)
+        ->get(ViewClientPage::getUrl(['record' => $client->getKey()], isAbsolute: false))
+        ->assertOk()
+        ->assertDontSee('Contacts')
+        ->assertDontSee('Confidentiel')
+        ->assertDontSee('secret@example.test');
+});
+
 it('affiche la fiche client en lecture seule avec ses onglets', function (): void {
     $client = Client::factory()->create();
     $client->companyDetails()->create([
