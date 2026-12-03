@@ -14,6 +14,12 @@
         $company = $client->companyDetails;
         $individual = $client->individualDetails;
         $directAddresses = $client->addresses;
+        $establishmentAddresses = $client->establishments->flatMap(fn ($establishment) => $establishment->addresses);
+        $allAddresses = $directAddresses->concat($establishmentAddresses);
+        $primaryAddress = $allAddresses->first(
+            fn ($address) => $address->typeAssignments->contains(fn ($assignment) => $assignment->is_primary),
+        );
+        $address = $primaryAddress ?? $directAddresses->first() ?? $establishmentAddresses->first();
     @endphp
 
     <div class="space-y-6">
@@ -89,7 +95,6 @@
                             ?? $methods->firstWhere('channel', 'phone')?->value;
                         $email = $methods->first(fn ($method) => $method->channel === 'email' && $method->is_primary)?->value
                             ?? $methods->firstWhere('channel', 'email')?->value;
-                        $address = $directAddresses->first() ?? $client->establishments->flatMap(fn ($establishment) => $establishment->addresses)->first();
                     @endphp
                     <dl class="space-y-4">
                         @if ($canViewContacts)
