@@ -231,10 +231,12 @@ it('recherche les clients par référence, SIREN, SIRET, téléphone et e-mail',
         'téléphone' => '0123456789',
         'e-mail' => 'recherche.c2me@example.test',
     ] as $field => $term) {
-        Livewire::test(ClientsPage::class)
-            ->searchTable($term)
-            ->assertSee($client->reference, escape: false)
-            ->assertDontSee($otherClient->reference, escape: false);
+        $component = Livewire::test(ClientsPage::class)
+            ->searchTable($term);
+
+        expect($component->html())
+            ->toContain($client->reference, "La recherche par {$field} doit retourner le client correspondant.")
+            ->not->toContain($otherClient->reference, "La recherche par {$field} ne doit pas retourner un autre client.");
     }
 });
 
