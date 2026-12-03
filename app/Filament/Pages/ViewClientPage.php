@@ -23,12 +23,12 @@ class ViewClientPage extends Page
         $canViewContacts = Auth::user()?->can('clients.contacts.view') ?? false;
 
         $relations = [
-                'companyDetails',
-                'individualDetails',
-                'establishments.addresses.types',
-                'addresses.types',
-                'notes.user',
-            ];
+            'companyDetails',
+            'individualDetails',
+            'establishments.addresses.types',
+            'addresses.types',
+            'notes.user',
+        ];
 
         if ($canViewContacts) {
             $relations = array_merge($relations, [
@@ -44,7 +44,7 @@ class ViewClientPage extends Page
     public function getTitle(): string
     {
         return $this->record->type === 'company'
-            ? ($this->record->companyDetails?->trade_name ?: $this->record->companyDetails?->legal_name ?: $this->record->reference)
+            ? ($this->record->companyDetails?->legal_name ?: $this->record->companyDetails?->trade_name ?: $this->record->reference)
             : trim(($this->record->individualDetails?->first_name ?? '').' '.($this->record->individualDetails?->last_name ?? ''));
     }
 
