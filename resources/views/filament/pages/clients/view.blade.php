@@ -13,6 +13,13 @@
         }
         $company = $client->companyDetails;
         $individual = $client->individualDetails;
+        $websiteUrl = null;
+        if (is_string($company?->website) && filter_var($company->website, FILTER_VALIDATE_URL)) {
+            $websiteScheme = strtolower((string) parse_url($company->website, PHP_URL_SCHEME));
+            if (in_array($websiteScheme, ['http', 'https'], true)) {
+                $websiteUrl = $company->website;
+            }
+        }
         $directAddresses = $client->addresses;
         $establishmentAddresses = $client->establishments->flatMap(fn ($establishment) => $establishment->addresses);
         $allAddresses = $directAddresses->concat($establishmentAddresses);
@@ -81,7 +88,7 @@
                             <div><dt class="text-sm text-gray-500">Code APE</dt><dd class="font-medium">{{ $company->ape_code ?: '—' }}</dd></div>
                             <div><dt class="text-sm text-gray-500">Capital social</dt><dd class="font-medium">{{ $company->share_capital ? number_format((float) $company->share_capital, 2, ',', ' ').' €' : '—' }}</dd></div>
                             <div><dt class="text-sm text-gray-500">Date de création</dt><dd class="font-medium">{{ $company->incorporation_date?->format('d/m/Y') ?: '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">Site internet</dt><dd class="font-medium">@if ($company->website)<a class="text-primary-600 underline" href="{{ $company->website }}" target="_blank" rel="noopener noreferrer">{{ $company->website }}</a>@else — @endif</dd></div>
+                            <div><dt class="text-sm text-gray-500">Site internet</dt><dd class="font-medium">@if ($websiteUrl)<a class="text-primary-600 underline" href="{{ $websiteUrl }}" target="_blank" rel="noopener noreferrer">{{ $company->website }}</a>@elseif ($company->website){{ $company->website }}@else — @endif</dd></div>
                         @elseif ($individual)
                             <div><dt class="text-sm text-gray-500">Civilité</dt><dd class="font-medium">{{ $individual->title ?: '—' }}</dd></div>
                             <div><dt class="text-sm text-gray-500">Prénom</dt><dd class="font-medium">{{ $individual->first_name }}</dd></div>
