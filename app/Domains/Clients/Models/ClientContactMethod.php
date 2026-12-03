@@ -36,20 +36,22 @@ final class ClientContactMethod extends ArchivableModel
             };
 
             if ($field !== null) {
-                if (! is_string($method->value)) {
+                $value = $method->getAttributes()['value'] ?? null;
+
+                if (! is_string($value)) {
                     throw ValidationException::withMessages([
                         $field => 'Cette coordonnée doit être une chaîne de caractères.',
                     ]);
                 }
 
-                if (trim($method->value) === '') {
+                if (trim($value) === '') {
                     throw ValidationException::withMessages([
                         $field => 'Une coordonnée vide ne doit pas être enregistrée ; le moyen de contact est facultatif.',
                     ]);
                 }
 
                 $normalized = app(ClientIdentifierNormalizer::class)->normalizeAndValidate([
-                    $field => $method->value,
+                    $field => $value,
                 ]);
 
                 $method->value = $normalized[$field];
