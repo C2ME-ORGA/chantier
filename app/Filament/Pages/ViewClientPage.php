@@ -18,7 +18,7 @@ class ViewClientPage extends Page
 
     public function mount(int|string $record): void
     {
-        abort_unless(Auth::user()?->can('clients.clients.view'), 403);
+        abort_unless(Auth::user()->can('clients.clients.view'), 403);
 
         $canViewContacts = Auth::user()->can('clients.contacts.view');
 
@@ -52,7 +52,7 @@ class ViewClientPage extends Page
     {
         return [
             'client' => $this->record,
-            'canViewContacts' => Auth::user()?->can('clients.contacts.view') ?? false,
+            'canViewContacts' => Auth::user()->can('clients.contacts.view'),
             'activeTab' => request()->query('tab', 'general'),
         ];
     }
