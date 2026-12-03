@@ -91,7 +91,7 @@ class ClientsPage extends Page implements HasTable
             TextColumn::make('establishment_siret')
                 ->label('SIRET')
                 ->state(fn (Client $record): ?string => $record->establishments
-                    ->firstWhere('is_head_office', true)->siret
+                    ->firstWhere('is_head_office', true)?->siret
                     ?? $record->establishments->first()?->siret)
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('establishments', fn (Builder $q): Builder => $q->where('siret', 'like', "%{$search}%")))
                 ->placeholder('—')
