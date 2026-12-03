@@ -85,7 +85,7 @@ it('masque les coordonnées et l’onglet contacts sans la permission dédiée',
     ]);
 
     $user = User::factory()->create();
-    $user->givePermissionTo('clients.clients.view');
+    $user->givePermissionTo(['identity.admin_panel.access', 'clients.clients.view']);
 
     $this->actingAs($user)
         ->get('/admin/clients')
