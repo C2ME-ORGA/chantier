@@ -118,6 +118,9 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
         'city' => 'Montaigu-Vendée',
     ]);
 
+    expect(\\Illuminate\\Support\\Facades\\Route::has(ViewClientPage::getRouteName()))->toBeTrue();
+    expect(Client::query()->find($client->getKey()))->not->toBeNull();
+
     $this->actingAs(clientConsultationUser())
         ->get(ViewClientPage::getUrl(['record' => $client->getKey()], isAbsolute: false))
         ->assertOk()
