@@ -2,10 +2,12 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Services\ClientReferenceGenerator;
 use Database\Factories\ClientFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Validation\ValidationException;
 
 final class Client extends ArchivableModel
 {
@@ -18,6 +20,23 @@ final class Client extends ArchivableModel
     }
 
     protected $fillable = ['reference', 'type'];
+
+    protected static function booted(): void
+    {
+        parent::booted();
+
+        self::creating(function (self $client): void {
+            $client->reference = app(ClientReferenceGenerator::class)->generate();
+        });
+
+        self::updating(function (self $client): void {
+            if ($client->isDirty('reference')) {
+                throw ValidationException::withMessages([
+                    'reference' => 'La référence client ne peut pas être modifiée après sa création.',
+                ]);
+            }
+        });
+    }
 
     /** @return HasOne<ClientCompanyDetail, $this> */
     public function companyDetails(): HasOne

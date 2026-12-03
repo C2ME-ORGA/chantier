@@ -2,10 +2,12 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Services\ClientIdentifierNormalizer;
 use Database\Factories\ClientEstablishmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 final class ClientEstablishment extends ArchivableModel
 {
@@ -18,6 +20,29 @@ final class ClientEstablishment extends ArchivableModel
     }
 
     protected $fillable = ['client_id', 'name', 'siret', 'is_head_office'];
+
+    protected static function booted(): void
+    {
+        parent::booted();
+
+        self::saving(function (self $establishment): void {
+            $client = Client::withArchived()->find($establishment->client_id);
+            if ($client === null || $client->type !== 'company') {
+                throw ValidationException::withMessages([
+                    'client_id' => 'Un établissement ne peut être rattaché qu’à un client de type entreprise.',
+                ]);
+            }
+
+            $siren = $client->companyDetails?->siren;
+
+            $normalized = app(ClientIdentifierNormalizer::class)->normalizeAndValidate([
+                'siren' => $siren,
+                'siret' => $establishment->siret,
+            ]);
+
+            $establishment->siret = $normalized['siret'];
+        });
+    }
 
     protected function casts(): array
     {

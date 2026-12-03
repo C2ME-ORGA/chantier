@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Services\ClientIdentifierNormalizer;
 use Database\Factories\ClientContactMethodFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,6 +29,34 @@ final class ClientContactMethod extends ArchivableModel
     {
         parent::booted();
         self::saving(function (self $method): void {
+            $field = match ($method->channel) {
+                'email' => 'email',
+                'phone' => 'phone',
+                default => null,
+            };
+
+            if ($field !== null) {
+                $value = $method->getAttributes()['value'] ?? null;
+
+                if (! is_string($value)) {
+                    throw ValidationException::withMessages([
+                        $field => 'Cette coordonnée doit être une chaîne de caractères.',
+                    ]);
+                }
+
+                if (trim($value) === '') {
+                    throw ValidationException::withMessages([
+                        $field => 'Une coordonnée vide ne doit pas être enregistrée ; le moyen de contact est facultatif.',
+                    ]);
+                }
+
+                $normalized = app(ClientIdentifierNormalizer::class)->normalizeAndValidate([
+                    $field => $value,
+                ]);
+
+                $method->value = $normalized[$field];
+            }
+
             if ($method->is_primary && self::query()->where('client_contact_id', $method->client_contact_id)->where('channel', $method->channel)->where('type', $method->type)->where('is_primary', true)->when($method->exists, fn ($query) => $query->whereKeyNot($method->getKey()))->exists()) {
                 throw ValidationException::withMessages(['is_primary' => 'Un seul moyen principal est autorisé par contact, canal et type.']);
             }
