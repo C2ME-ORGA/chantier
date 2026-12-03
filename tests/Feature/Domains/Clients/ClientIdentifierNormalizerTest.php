@@ -3,8 +3,8 @@
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactMethod;
-use App\Domains\Clients\Services\InseeSireneVerifier;
 use App\Domains\Clients\Services\ClientIdentifierNormalizer;
+use App\Domains\Clients\Services\InseeSireneVerifier;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
