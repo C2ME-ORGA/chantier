@@ -5,6 +5,7 @@ use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientEstablishment;
+use App\Filament\Pages\ViewClientPage;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 
@@ -27,6 +28,12 @@ it('affiche la liste des clients actifs avec les informations de synthèse', fun
         'legal_name' => 'Entreprise Exemple SARL',
         'trade_name' => 'Exemple',
         'siren' => '123456782',
+    ]);
+
+    $establishment = ClientEstablishment::factory()->for($client)->create([
+        'name' => 'Siège social',
+        'siret' => '12345678200019',
+        'is_head_office' => true,
     ]);
 
     ClientAddress::factory()->create([
@@ -58,6 +65,8 @@ it('affiche la liste des clients actifs avec les informations de synthèse', fun
         ->assertSee('Montaigu-Vendée')
         ->assertSee('contact@example.test')
         ->assertDontSee('Client archivé');
+
+    expect($establishment->siret)->toBe('12345678200019');
 });
 
 it('affiche la fiche client en lecture seule avec ses onglets', function (): void {
@@ -79,7 +88,7 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
     ]);
 
     $this->actingAs(clientConsultationUser())
-        ->get('/admin/clients/'.$client->id)
+        ->get(ViewClientPage::getUrl(['record' => $client->getKey()], isAbsolute: false))
         ->assertOk()
         ->assertSee('Société Fiche Client')
         ->assertSee('Général')
