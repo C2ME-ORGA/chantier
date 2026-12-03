@@ -149,6 +149,7 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
         ->assertSee('Adresses')
         ->assertSee('Notes')
         ->assertSee('Adresse principale')
+        ->assertSee('85600 Montaigu-Vendée')
         ->assertDontSee('Adresse secondaire')
         ->assertDontSee('Modifier')
         ->assertDontSee('Archiver');
