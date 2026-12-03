@@ -276,7 +276,9 @@ it('recherche les clients par référence, SIREN, SIRET, téléphone et e-mail',
     foreach ([
         'référence' => $client->reference,
         'SIREN' => '123456782',
+        'SIREN formaté' => '123 456 782',
         'SIRET' => '12345678200010',
+        'SIRET formaté' => '123-456-782-00010',
         'téléphone' => '0123456789',
         'e-mail' => 'recherche.c2me@example.test',
     ] as $field => $term) {
@@ -289,6 +291,28 @@ it('recherche les clients par référence, SIREN, SIRET, téléphone et e-mail',
         expect($component->html(), "La recherche par {$field} ne doit pas retourner un autre client.")
             ->not->toContain($otherClient->reference);
     }
+});
+
+
+it('ne retourne pas tous les clients lors d’une recherche téléphonique composée uniquement de séparateurs', function (): void {
+    $clientWithPhone = Client::factory()->create(['type' => 'company']);
+    $clientWithPhone->companyDetails()->create(['legal_name' => 'Client avec téléphone']);
+    $contact = ClientContact::factory()->for($clientWithPhone)->create();
+    ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'phone',
+        'value' => '0123456789',
+    ]);
+
+    $clientWithoutPhone = Client::factory()->create(['type' => 'company']);
+    $clientWithoutPhone->companyDetails()->create(['legal_name' => 'Client sans téléphone']);
+
+    $component = Livewire::actingAs(clientConsultationUser())
+        ->test(ClientsPage::class)
+        ->searchTable('---');
+
+    expect($component->html())
+        ->not->toContain($clientWithPhone->reference)
+        ->not->toContain($clientWithoutPhone->reference);
 });
 
 it('applique la pagination et le tri côté serveur sur la liste des clients', function (): void {
