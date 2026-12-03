@@ -143,6 +143,7 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
         ->get(ViewClientPage::getUrl(['client' => $client->getKey()]))
         ->assertOk()
         ->assertSee('Société Fiche Client')
+        ->assertSee($client->reference)
         ->assertSee('Général')
         ->assertSee('Établissements')
         ->assertSee('Contacts')
