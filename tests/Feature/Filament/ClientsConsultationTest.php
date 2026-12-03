@@ -8,6 +8,7 @@ use App\Domains\Clients\Models\ClientEstablishment;
 use App\Filament\Pages\ViewClientPage;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
+use Illuminate\Support\Facades\Route;
 
 beforeEach(function (): void {
     $this->seed(RbacCatalogSeeder::class);
@@ -85,6 +86,7 @@ it('masque les coordonnées et l’onglet contacts sans la permission dédiée',
     ]);
 
     $user = User::factory()->create();
+    $user->saveAppAuthenticationSecret('test-totp-secret');
     $user->givePermissionTo(['identity.admin_panel.access', 'clients.clients.view']);
 
     $this->actingAs($user)
@@ -93,7 +95,7 @@ it('masque les coordonnées et l’onglet contacts sans la permission dédiée',
         ->assertDontSee('secret@example.test');
 
     $this->actingAs($user)
-        ->get(ViewClientPage::getUrl(['record' => $client->getKey()], isAbsolute: false))
+        ->get('/admin/clients/'.$client->getKey())
         ->assertOk()
         ->assertDontSee('Contacts')
         ->assertDontSee('Confidentiel')
@@ -118,11 +120,11 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
         'city' => 'Montaigu-Vendée',
     ]);
 
-    expect(\Illuminate\Support\Facades\Route::has(ViewClientPage::getRouteName()))->toBeTrue();
+    expect(Route::has(ViewClientPage::getRouteName()))->toBeTrue();
     expect(Client::query()->find($client->getKey()))->not->toBeNull();
 
     $this->actingAs(clientConsultationUser())
-        ->get(ViewClientPage::getUrl(['record' => $client->getKey()], isAbsolute: false))
+        ->get('/admin/clients/'.$client->getKey())
         ->assertOk()
         ->assertSee('Société Fiche Client')
         ->assertSee('Général')
