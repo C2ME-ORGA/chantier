@@ -73,6 +73,21 @@ it('affiche la liste des clients actifs avec les informations de synthèse', fun
     expect($establishment->siret)->toBe('12345678200010');
 });
 
+it('affiche un client sans établissement sans provoquer d’erreur sur le SIRET', function (): void {
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create([
+        'legal_name' => 'Client sans établissement',
+    ]);
+
+    $component = Livewire::actingAs(clientConsultationUser())
+        ->test(ClientsPage::class)
+        ->assertCanSeeTableRecords([$client]);
+
+    expect($component->html())
+        ->toContain($client->reference)
+        ->toContain('Client sans établissement');
+});
+
 it('masque les coordonnées et l’onglet contacts sans la permission dédiée', function (): void {
     $client = Client::factory()->create();
     $client->companyDetails()->create(['legal_name' => 'Client sans accès contacts']);
