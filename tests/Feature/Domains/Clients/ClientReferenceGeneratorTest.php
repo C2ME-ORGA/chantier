@@ -28,7 +28,6 @@ it('fails explicitly when the client sequence is missing', function (): void {
         ->toThrow(RuntimeException::class, 'La séquence des références clients est introuvable.');
 });
 
-
 it('generates the client reference automatically when creating a client', function (): void {
     $client = Client::factory()->create(['reference' => 'CLI-999999']);
 
