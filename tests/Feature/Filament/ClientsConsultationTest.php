@@ -293,7 +293,6 @@ it('recherche les clients par référence, SIREN, SIRET, téléphone et e-mail',
     }
 });
 
-
 it('ne retourne pas tous les clients lors d’une recherche téléphonique composée uniquement de séparateurs', function (): void {
     $clientWithPhone = Client::factory()->create(['type' => 'company']);
     $clientWithPhone->companyDetails()->create(['legal_name' => 'Client avec téléphone']);

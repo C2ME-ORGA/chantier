@@ -6,7 +6,6 @@ use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Normalizers\PhoneNormalizer;
 use App\Domains\Clients\Normalizers\SirenNormalizer;
 use App\Domains\Clients\Normalizers\SiretNormalizer;
-use InvalidArgumentException;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -16,6 +15,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use InvalidArgumentException;
 
 class ClientsPage extends Page implements HasTable
 {
