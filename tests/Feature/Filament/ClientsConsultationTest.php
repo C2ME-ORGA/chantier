@@ -8,10 +8,10 @@ use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Filament\Pages\ClientsPage;
 use App\Filament\Pages\ViewClientPage;
-use Livewire\Livewire;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Illuminate\Support\Facades\Route;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->seed(RbacCatalogSeeder::class);
@@ -158,7 +158,6 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
         ->assertDontSee('Modifier')
         ->assertDontSee('Archiver');
 });
-
 
 it('recherche les clients et filtre la liste par type', function (): void {
     $company = Client::factory()->create(['type' => 'company']);
