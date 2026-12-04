@@ -10,8 +10,40 @@ use App\Domains\Clients\Models\ClientContactFunctionAssignment;
 use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientEstablishment;
 use Database\Seeders\ClientsDemoSeeder;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
+
+/**
+ * Simulate a save performed without an active database transaction while
+ * keeping the test transaction intact for RefreshDatabase cleanup.
+ *
+ * Only DB::transactionLevel() is overridden; Eloquent keeps using the real
+ * connection resolver.
+ */
+function simulateNoActiveDatabaseTransaction(callable $callback): mixed
+{
+    $originalManager = DB::getFacadeRoot();
+
+    $fakeManager = new class extends DatabaseManager
+    {
+        public function __construct() {}
+
+        public function transactionLevel($name = null): int
+        {
+            return 0;
+        }
+    };
+
+    DB::swap($fakeManager);
+
+    try {
+        return $callback();
+    } finally {
+        DB::swap($originalManager);
+    }
+}
 
 it('expose les relations principales du référentiel clients', function (): void {
     $client = Client::factory()->create();
@@ -60,6 +92,88 @@ it('refuse deux contacts principaux pour un même client', function (): void {
     ClientContact::factory()->create(['client_id' => $client->id, 'is_primary' => true]);
     ClientContact::factory()->create(['client_id' => $client->id, 'is_primary' => true]);
 })->throws(ValidationException::class);
+
+it('refuse la sauvegarde d’un contact principal hors transaction', function (): void {
+    $client = Client::factory()->create();
+
+    expect(fn () => simulateNoActiveDatabaseTransaction(
+        fn () => ClientContact::factory()->for($client)->create(['is_primary' => true]),
+    ))->toThrow(
+        LogicException::class,
+        'Un contact principal doit être sauvegardé dans une transaction active pour garantir son unicité.',
+    );
+
+    expect(ClientContact::query()->count())->toBe(0);
+});
+
+it('autorise la sauvegarde d’un contact principal dans une transaction', function (): void {
+    $client = Client::factory()->create();
+
+    $contact = DB::transaction(
+        fn () => ClientContact::factory()->for($client)->create(['is_primary' => true]),
+    );
+
+    expect($contact->exists)->toBeTrue()
+        ->and($contact->fresh()->is_primary)->toBeTrue();
+});
+
+it('refuse la sauvegarde d’un moyen principal hors transaction', function (): void {
+    $client = Client::factory()->create();
+    $contact = ClientContact::factory()->for($client)->create();
+
+    expect(fn () => simulateNoActiveDatabaseTransaction(
+        fn () => ClientContactMethod::factory()->for($contact, 'contact')->create([
+            'channel' => 'email',
+            'type' => 'professional',
+            'value' => 'principal@example.test',
+            'is_primary' => true,
+        ]),
+    ))->toThrow(
+        LogicException::class,
+        'Un moyen de communication principal doit être sauvegardé dans une transaction active pour garantir son unicité.',
+    );
+
+    expect(ClientContactMethod::query()->count())->toBe(0);
+});
+
+it('autorise la sauvegarde d’un moyen principal dans une transaction', function (): void {
+    $client = Client::factory()->create();
+    $contact = ClientContact::factory()->for($client)->create();
+
+    $method = DB::transaction(
+        fn () => ClientContactMethod::factory()->for($contact, 'contact')->create([
+            'channel' => 'email',
+            'type' => 'professional',
+            'value' => 'principal@example.test',
+            'is_primary' => true,
+        ]),
+    );
+
+    expect($method->exists)->toBeTrue()
+        ->and($method->fresh()->is_primary)->toBeTrue();
+});
+
+it('autorise les contacts et moyens secondaires hors transaction', function (): void {
+    $client = Client::factory()->create();
+
+    $contact = simulateNoActiveDatabaseTransaction(
+        fn () => ClientContact::factory()->for($client)->create(['is_primary' => false]),
+    );
+
+    $method = simulateNoActiveDatabaseTransaction(
+        fn () => ClientContactMethod::factory()->for($contact, 'contact')->create([
+            'channel' => 'email',
+            'type' => 'professional',
+            'value' => 'secondaire@example.test',
+            'is_primary' => false,
+        ]),
+    );
+
+    expect($contact->exists)->toBeTrue()
+        ->and($method->exists)->toBeTrue()
+        ->and($contact->fresh()->is_primary)->toBeFalse()
+        ->and($method->fresh()->is_primary)->toBeFalse();
+});
 
 it('refuse deux moyens principaux de même canal et type pour un contact', function (): void {
     $contact = ClientContact::factory()->create();

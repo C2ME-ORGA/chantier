@@ -154,7 +154,7 @@ it('n’autorise que les URL HTTP et HTTPS pour le site internet du client', fun
         ->assertDontSee('href="javascript:alert(1)"', escape: false);
 });
 
-it('affiche la fiche client en lecture seule avec ses onglets', function (): void {
+it('affiche la fiche client avec ses onglets et ses actions de gestion', function (): void {
     $client = Client::factory()->create();
     $client->companyDetails()->create([
         'legal_name' => 'Société Fiche Client',
@@ -204,7 +204,7 @@ it('affiche la fiche client en lecture seule avec ses onglets', function (): voi
         ->assertSee('Adresse principale')
         ->assertSee('85600 Montaigu-Vendée')
         ->assertDontSee('Adresse secondaire')
-        ->assertDontSee('Modifier')
+        ->assertSee('Modifier')
         ->assertDontSee('Archiver');
 });
 

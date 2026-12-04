@@ -41,15 +41,27 @@
                 </div>
             </div>
 
-            <x-filament::button
-                tag="a"
-                href="{{ \App\Filament\Pages\ClientsPage::getUrl() }}"
-                color="gray"
-                outlined
-                icon="heroicon-o-arrow-left"
-            >
-                Retour à la liste
-            </x-filament::button>
+            <div class="flex flex-wrap items-center gap-3">
+                @if ($canUpdateClient)
+                    <x-filament::button
+                        tag="a"
+                        href="{{ \App\Filament\Pages\EditClientPage::getUrl(['client' => $client->getKey()]) }}"
+                        icon="heroicon-o-pencil-square"
+                    >
+                        Modifier
+                    </x-filament::button>
+                @endif
+
+                <x-filament::button
+                    tag="a"
+                    href="{{ \App\Filament\Pages\ClientsPage::getUrl() }}"
+                    color="gray"
+                    outlined
+                    icon="heroicon-o-arrow-left"
+                >
+                    Retour à la liste
+                </x-filament::button>
+            </div>
         </div>
 
         <div class="border-b border-gray-200 dark:border-white/10">
@@ -129,13 +141,42 @@
             </div>
         @elseif ($activeTab === 'establishments')
             <x-filament::section heading="Établissements">
+                @if ($canUpdateClient && $client->type === 'company')
+                    <div class="mb-4 flex justify-end">
+                        <x-filament::button
+                            size="sm"
+                            icon="heroicon-o-plus"
+                            wire:click="mountAction('createEstablishment')"
+                        >
+                            Ajouter un établissement
+                        </x-filament::button>
+                    </div>
+                @endif
+
                 @forelse ($client->establishments as $establishment)
                     <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                        <div class="flex flex-wrap items-center gap-2 font-medium">
-                            {{ $establishment->name ?: 'Établissement sans nom' }}
-                            @if ($establishment->is_head_office)<x-filament::badge color="success">Siège social</x-filament::badge>@endif
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2 font-medium">
+                                    {{ $establishment->name ?: 'Établissement sans nom' }}
+                                    @if ($establishment->is_head_office)<x-filament::badge color="success">Siège social</x-filament::badge>@endif
+                                </div>
+                                <div class="mt-1 text-sm text-gray-500">SIRET : {{ $establishment->siret ?: '—' }}</div>
+                            </div>
+
+                            @if ($canUpdateClient)
+                                <x-filament::button
+                                    size="sm"
+                                    color="gray"
+                                    outlined
+                                    icon="heroicon-o-pencil-square"
+                                    wire:click="mountAction('editEstablishment', { establishment: {{ $establishment->getKey() }} })"
+                                >
+                                    Modifier
+                                </x-filament::button>
+                            @endif
                         </div>
-                        <div class="mt-1 text-sm text-gray-500">SIRET : {{ $establishment->siret ?: '—' }}</div>
+
                         @foreach ($establishment->addresses as $address)
                             <div class="mt-2 text-sm">
                                 {{ $address->line_1 }}, {{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}
@@ -151,17 +192,46 @@
             </x-filament::section>
         @elseif ($activeTab === 'contacts' && $canViewContacts)
             <x-filament::section heading="Contacts">
+                @if ($canCreateContact)
+                    <div class="mb-4 flex justify-end">
+                        <x-filament::button
+                            size="sm"
+                            icon="heroicon-o-plus"
+                            wire:click="mountAction('createContact')"
+                        >
+                            Ajouter un contact
+                        </x-filament::button>
+                    </div>
+                @endif
+
                 @php
                     $contacts = $client->allContacts;
                 @endphp
                 @forelse ($contacts as $contact)
                     <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                        <div class="font-medium">
-                            {{ trim(($contact->title ? $contact->title.' ' : '').($contact->first_name ? $contact->first_name.' ' : '').$contact->last_name) }}
-                            @if ($contact->is_primary)<x-filament::badge color="success">Principal</x-filament::badge>@endif
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <div class="font-medium">
+                                    {{ trim(($contact->title ? $contact->title.' ' : '').($contact->first_name ? $contact->first_name.' ' : '').$contact->last_name) }}
+                                    @if ($contact->is_primary)<x-filament::badge color="success">Principal</x-filament::badge>@endif
+                                </div>
+                                @if ($contact->job_title)<div class="text-sm text-gray-500">{{ $contact->job_title }}</div>@endif
+                                @if ($contact->establishment)<div class="text-sm text-gray-500">{{ $contact->establishment->name ?: 'Établissement' }}</div>@endif
+                            </div>
+
+                            @if ($canUpdateContact)
+                                <x-filament::button
+                                    size="sm"
+                                    color="gray"
+                                    outlined
+                                    icon="heroicon-o-pencil-square"
+                                    wire:click="mountAction('editContact', { contact: {{ $contact->getKey() }} })"
+                                >
+                                    Modifier
+                                </x-filament::button>
+                            @endif
                         </div>
-                        @if ($contact->job_title)<div class="text-sm text-gray-500">{{ $contact->job_title }}</div>@endif
-                        @if ($contact->establishment)<div class="text-sm text-gray-500">{{ $contact->establishment->name ?: 'Établissement' }}</div>@endif
+
                         <div class="mt-2 flex flex-wrap gap-4 text-sm">
                             @foreach ($contact->methods as $method)
                                 <span>{{ $method->channel === 'email' ? 'E-mail' : ($method->channel === 'phone' ? 'Téléphone' : ucfirst($method->channel)) }} : {{ $method->value }}</span>
@@ -181,19 +251,47 @@
             </x-filament::section>
         @elseif ($activeTab === 'addresses')
             <x-filament::section heading="Adresses du client">
+                @if ($canUpdateClient)
+                    <div class="mb-4 flex justify-end">
+                        <x-filament::button
+                            size="sm"
+                            icon="heroicon-o-plus"
+                            wire:click="mountAction('createAddress')"
+                        >
+                            Ajouter une adresse
+                        </x-filament::button>
+                    </div>
+                @endif
+
                 @forelse ($directAddresses as $address)
                     <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                        <div class="font-medium">{{ $address->label ?: 'Adresse' }}</div>
-                        <div class="text-sm">{{ $address->line_1 }}</div>
-                        @if ($address->line_2)<div class="text-sm">{{ $address->line_2 }}</div>@endif
-                        @if ($address->line_3)<div class="text-sm">{{ $address->line_3 }}</div>@endif
-                        <div class="text-sm">{{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}</div>
-                        <div class="mt-2 flex flex-wrap gap-2">
-                            @foreach ($address->types as $type)
-                                <x-filament::badge color="{{ $type->pivot->is_primary ? 'success' : 'gray' }}">
-                                    {{ $type->name }}{{ $type->pivot->is_primary ? ' · Principale' : '' }}
-                                </x-filament::badge>
-                            @endforeach
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <div class="font-medium">{{ $address->label ?: 'Adresse' }}</div>
+                                <div class="text-sm">{{ $address->line_1 }}</div>
+                                @if ($address->line_2)<div class="text-sm">{{ $address->line_2 }}</div>@endif
+                                @if ($address->line_3)<div class="text-sm">{{ $address->line_3 }}</div>@endif
+                                <div class="text-sm">{{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}</div>
+                                <div class="mt-2 flex flex-wrap gap-2">
+                                    @foreach ($address->types as $type)
+                                        <x-filament::badge color="{{ $type->pivot->is_primary ? 'success' : 'gray' }}">
+                                            {{ $type->name }}{{ $type->pivot->is_primary ? ' · Principale' : '' }}
+                                        </x-filament::badge>
+                                    @endforeach
+                                </div>
+                            </div>
+
+                            @if ($canUpdateClient)
+                                <x-filament::button
+                                    size="sm"
+                                    color="gray"
+                                    outlined
+                                    icon="heroicon-o-pencil-square"
+                                    wire:click="mountAction('editAddress', { address: {{ $address->getKey() }} })"
+                                >
+                                    Modifier
+                                </x-filament::button>
+                            @endif
                         </div>
                     </div>
                 @empty
@@ -206,11 +304,27 @@
                         @foreach ($client->establishments as $establishment)
                             @foreach ($establishment->addresses as $address)
                                 <div class="mt-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                                    <div class="font-medium">{{ $establishment->name ?: 'Établissement' }}</div>
-                                    {{ $address->line_1 }}, {{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}
-                                    @foreach ($address->types as $type)
-                                        <span class="text-gray-500"> · {{ $type->name }}{{ $type->pivot->is_primary ? ' (principale)' : '' }}</span>
-                                    @endforeach
+                                    <div class="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <div class="font-medium">{{ $establishment->name ?: 'Établissement' }}</div>
+                                            {{ $address->line_1 }}, {{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}
+                                            @foreach ($address->types as $type)
+                                                <span class="text-gray-500"> · {{ $type->name }}{{ $type->pivot->is_primary ? ' (principale)' : '' }}</span>
+                                            @endforeach
+                                        </div>
+
+                                        @if ($canUpdateClient)
+                                            <x-filament::button
+                                                size="sm"
+                                                color="gray"
+                                                outlined
+                                                icon="heroicon-o-pencil-square"
+                                                wire:click="mountAction('editAddress', { address: {{ $address->getKey() }} })"
+                                            >
+                                                Modifier
+                                            </x-filament::button>
+                                        @endif
+                                    </div>
                                 </div>
                             @endforeach
                         @endforeach
@@ -219,6 +333,18 @@
             </x-filament::section>
         @elseif ($activeTab === 'notes')
             <x-filament::section heading="Notes">
+                @if ($canUpdateClient)
+                    <div class="mb-4 flex justify-end">
+                        <x-filament::button
+                            size="sm"
+                            icon="heroicon-o-plus"
+                            wire:click="mountAction('addNote')"
+                        >
+                            Ajouter une note
+                        </x-filament::button>
+                    </div>
+                @endif
+
                 @forelse ($client->notes->sortByDesc('noted_at') as $note)
                     <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
                         <div class="flex flex-wrap justify-between gap-2 text-sm text-gray-500">
