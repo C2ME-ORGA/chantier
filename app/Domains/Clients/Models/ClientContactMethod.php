@@ -6,7 +6,9 @@ use App\Domains\Clients\Services\ClientIdentifierNormalizer;
 use Database\Factories\ClientContactMethodFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 final class ClientContactMethod extends ArchivableModel
 {
@@ -57,7 +59,25 @@ final class ClientContactMethod extends ArchivableModel
                 $method->value = $normalized[$field];
             }
 
-            if ($method->is_primary && self::query()->where('client_contact_id', $method->client_contact_id)->where('channel', $method->channel)->where('type', $method->type)->where('is_primary', true)->when($method->exists, fn ($query) => $query->whereKeyNot($method->getKey()))->exists()) {
+            if (! $method->is_primary) {
+                return;
+            }
+
+            // Primary methods require an explicit transaction so the parent
+            // contact row lock and the uniqueness check are reliable.
+            // Secondary methods skip these controls.
+            if (DB::transactionLevel() === 0) {
+                throw new LogicException(
+                    'Un moyen de communication principal doit être sauvegardé dans une transaction active pour garantir son unicité.',
+                );
+            }
+
+            // Serialize primary flag changes on the parent contact. A plain
+            // unique index cannot express this rule because secondary rows may
+            // repeat the same tuple.
+            ClientContact::query()->whereKey($method->client_contact_id)->lockForUpdate()->first();
+
+            if (self::query()->where('client_contact_id', $method->client_contact_id)->where('channel', $method->channel)->where('type', $method->type)->where('is_primary', true)->when($method->exists, fn ($query) => $query->whereKeyNot($method->getKey()))->exists()) {
                 throw ValidationException::withMessages(['is_primary' => 'Un seul moyen principal est autorisé par contact, canal et type.']);
             }
         });

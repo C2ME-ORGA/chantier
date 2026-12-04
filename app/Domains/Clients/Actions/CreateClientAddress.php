@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Domains\Clients\Actions;
+
+use App\Domains\Clients\Actions\Concerns\InteractsWithClientRelations;
+use App\Domains\Clients\Models\Client;
+use App\Domains\Clients\Models\ClientAddress;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class CreateClientAddress
+{
+    use InteractsWithClientRelations;
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function handle(User $actor, Client $client, array $data): ClientAddress
+    {
+        $this->authorize($actor, 'clients.clients.update', 'Vous n’êtes pas autorisé à modifier les adresses de ce client.');
+
+        $client = $this->activeClient($client);
+
+        $line1 = $this->requiredString(
+            $data['line_1'] ?? null,
+            'line_1',
+            'La première ligne d’adresse est obligatoire.',
+        );
+
+        $countryCode = $this->stringOrNull($data['country_code'] ?? null) ?? 'FR';
+
+        if (strlen($countryCode) !== 2) {
+            throw ValidationException::withMessages([
+                'country_code' => 'Le code pays doit contenir exactement deux caractères.',
+            ]);
+        }
+
+        $types = $this->normalizeAddressTypes($data['types'] ?? []);
+
+        return DB::transaction(function () use ($client, $data, $line1, $countryCode, $types): ClientAddress {
+            $address = new ClientAddress;
+            $this->assignAddressOwner($address, $client, $data['client_establishment_id'] ?? null);
+            $address->label = $this->stringOrNull($data['label'] ?? null);
+            $address->line_1 = $line1;
+            $address->line_2 = $this->stringOrNull($data['line_2'] ?? null);
+            $address->line_3 = $this->stringOrNull($data['line_3'] ?? null);
+            $address->postal_code = $this->stringOrNull($data['postal_code'] ?? null);
+            $address->city = $this->stringOrNull($data['city'] ?? null);
+            $address->region = $this->stringOrNull($data['region'] ?? null);
+            $address->country_code = strtoupper($countryCode);
+            $address->country = $this->stringOrNull($data['country'] ?? null) ?? 'France';
+            $address->save();
+
+            $this->syncAddressTypes($address, $types);
+
+            return $address->refresh();
+        });
+    }
+}

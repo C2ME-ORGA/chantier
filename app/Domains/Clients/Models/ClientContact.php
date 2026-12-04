@@ -7,7 +7,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 final class ClientContact extends ArchivableModel
 {
@@ -38,6 +40,18 @@ final class ClientContact extends ArchivableModel
                 return;
             }
 
+            // Primary contacts require an explicit transaction: the client row
+            // lock and the cross-establishment uniqueness check are only
+            // reliable inside a transaction. Secondary contacts skip them.
+            if (DB::transactionLevel() === 0) {
+                throw new LogicException(
+                    'Un contact principal doit être sauvegardé dans une transaction active pour garantir son unicité.',
+                );
+            }
+
+            // The uniqueness scope spans the client and all its establishments,
+            // which cannot be expressed as a simple portable unique index.
+            // The client row lock serializes concurrent primary changes.
             $clientId = $contact->client_id;
 
             if ($clientId === null) {
@@ -51,6 +65,10 @@ final class ClientContact extends ArchivableModel
 
                 $clientId = $establishment->client_id;
             }
+
+            // Serialize primary flag changes even for callers that save the
+            // model outside the dedicated contact actions.
+            Client::query()->whereKey($clientId)->lockForUpdate()->first();
 
             $query = self::query()
                 ->where('is_primary', true)

@@ -11,6 +11,7 @@ use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 class ClientsDemoSeeder extends Seeder
@@ -21,6 +22,15 @@ class ClientsDemoSeeder extends Seeder
             throw new LogicException('ClientsDemoSeeder is disabled in production.');
         }
 
+        // Primary contacts and primary contact methods require an active
+        // transaction because their uniqueness checks use row locks.
+        DB::transaction(function (): void {
+            $this->seedDemoData();
+        });
+    }
+
+    private function seedDemoData(): void
+    {
         $company = Client::withoutEvents(fn () => Client::withArchived()->firstOrCreate(['reference' => 'DEMO-CLIENT-001'], ['type' => 'company']));
         $company->restoreArchived();
         $company->companyDetails()->firstOrCreate([], ['legal_name' => 'Entreprise Démonstration SARL', 'legal_form' => 'SARL', 'share_capital' => 10000]);

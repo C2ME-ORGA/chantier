@@ -38,6 +38,20 @@ class ClientsPage extends Page implements HasTable
         return Auth::user()?->can('clients.clients.view') ?? false;
     }
 
+    /**
+     * @return array<int, Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('create')
+                ->label('Nouveau client')
+                ->icon('heroicon-o-plus')
+                ->url(CreateClientPage::getUrl())
+                ->visible(fn (): bool => Auth::user()?->can('clients.clients.create') ?? false),
+        ];
+    }
+
     public function table(Table $table): Table
     {
         $canViewContacts = Auth::user()?->can('clients.contacts.view') ?? false;

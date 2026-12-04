@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Filament\Pages\Clients;
+
+use App\Domains\Clients\Rules\SirenRule;
+use App\Domains\Clients\Rules\VatNumberRule;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+
+final class ClientFormSchema
+{
+    /**
+     * @return array<int, Component>
+     */
+    public static function components(?string $reference = null): array
+    {
+        return [
+            Section::make('Identification')
+                ->schema([
+                    Placeholder::make('reference_display')
+                        ->label('Référence client')
+                        ->content($reference ?? 'Générée automatiquement à l’enregistrement.'),
+                    Select::make('type')
+                        ->label('Type de client')
+                        ->options([
+                            'company' => 'Entreprise',
+                            'individual' => 'Particulier',
+                        ])
+                        ->required()
+                        ->live()
+                        ->native(false),
+                ])
+                ->columns(2),
+            Section::make('Informations entreprise')
+                ->visible(fn (Get $get): bool => $get('type') === 'company')
+                ->schema([
+                    TextInput::make('legal_name')
+                        ->label('Raison sociale')
+                        ->required(fn (Get $get): bool => $get('type') === 'company')
+                        ->maxLength(255),
+                    TextInput::make('trade_name')
+                        ->label('Nom commercial')
+                        ->maxLength(255),
+                    TextInput::make('siren')
+                        ->label('SIREN')
+                        ->maxLength(20)
+                        ->rule(new SirenRule),
+                    TextInput::make('vat_number')
+                        ->label('Numéro de TVA intracommunautaire')
+                        ->maxLength(20)
+                        ->rule(new VatNumberRule),
+                    TextInput::make('legal_form')
+                        ->label('Forme juridique')
+                        ->maxLength(100),
+                    TextInput::make('share_capital')
+                        ->label('Capital social')
+                        ->numeric()
+                        ->minValue(0),
+                    TextInput::make('ape_code')
+                        ->label('Code APE')
+                        ->maxLength(10),
+                    DatePicker::make('incorporation_date')
+                        ->label('Date de création'),
+                    TextInput::make('website')
+                        ->label('Site internet')
+                        ->maxLength(255)
+                        ->rules(['url:http,https'])
+                        ->columnSpanFull(),
+                ])
+                ->columns(2),
+            Section::make('Informations particulier')
+                ->visible(fn (Get $get): bool => $get('type') === 'individual')
+                ->schema([
+                    Select::make('title')
+                        ->label('Civilité')
+                        ->options([
+                            'M.' => 'M.',
+                            'Mme' => 'Mme',
+                            'Mlle' => 'Mlle',
+                        ])
+                        ->native(false),
+                    TextInput::make('first_name')
+                        ->label('Prénom')
+                        ->required(fn (Get $get): bool => $get('type') === 'individual')
+                        ->maxLength(100),
+                    TextInput::make('last_name')
+                        ->label('Nom')
+                        ->required(fn (Get $get): bool => $get('type') === 'individual')
+                        ->maxLength(100),
+                ])
+                ->columns(2),
+        ];
+    }
+}

@@ -7,8 +7,12 @@ use Database\Factories\ClientCompanyDetailFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * @property Carbon|null $incorporation_date
+ */
 final class ClientCompanyDetail extends Model
 {
     /** @use HasFactory<ClientCompanyDetailFactory> */
