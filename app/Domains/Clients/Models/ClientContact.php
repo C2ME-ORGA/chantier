@@ -87,6 +87,94 @@ final class ClientContact extends ArchivableModel
         });
     }
 
+    protected function assertCanBeRestored(): void
+    {
+        if (! $this->is_primary) {
+            return;
+        }
+
+        $clientId = $this->client_id;
+
+        if ($clientId === null) {
+            $establishment = ClientEstablishment::withArchived()->find($this->client_establishment_id);
+
+            if ($establishment === null) {
+                return;
+            }
+
+            $clientId = $establishment->client_id;
+        }
+
+        $query = self::query()
+            ->where('is_primary', true)
+            ->whereKeyNot($this->getKey())
+            ->where(function ($query) use ($clientId): void {
+                $query->where('client_id', $clientId)
+                    ->orWhereIn('client_establishment_id', ClientEstablishment::withArchived()
+                        ->where('client_id', $clientId)
+                        ->select('id'));
+            });
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages([
+                'is_primary' => 'Un seul contact principal est autorisé par client ; la restauration créerait un conflit.',
+            ]);
+        }
+    }
+
+    public function assertParentIsActive(): void
+    {
+        if ($this->client_id !== null) {
+            $client = $this->client()->withArchived()->first();
+
+            if (! $client instanceof Client) {
+                throw ValidationException::withMessages([
+                    'client_id' => 'Le client du contact est introuvable.',
+                ]);
+            }
+
+            $client->assertIsActive();
+
+            return;
+        }
+
+        if ($this->client_establishment_id === null) {
+            return;
+        }
+
+        $establishment = $this->establishment()->withArchived()->first();
+
+        if (! $establishment instanceof ClientEstablishment) {
+            throw ValidationException::withMessages([
+                'client_establishment_id' => 'L’établissement de rattachement du contact est introuvable.',
+            ]);
+        }
+
+        if ($establishment->archived_at !== null) {
+            throw ValidationException::withMessages([
+                'client_establishment_id' => 'L’établissement du contact est archivé ; aucune modification n’est autorisée.',
+            ]);
+        }
+
+        $establishment->assertParentIsActive();
+    }
+
+    public function assertIsActiveForChildren(): void
+    {
+        if ($this->archived_at !== null) {
+            throw ValidationException::withMessages([
+                'client_contact_id' => 'Le contact est archivé ; aucune modification de ses données n’est autorisée.',
+            ]);
+        }
+
+        $this->assertParentIsActive();
+    }
+
+    protected function assertParentAllowsMutation(): void
+    {
+        $this->assertParentIsActive();
+    }
+
     /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {

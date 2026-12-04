@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\GuardsClientMutation;
 use App\Domains\Clients\Services\ClientIdentifierNormalizer;
 use Database\Factories\ClientCompanyDetailFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class ClientCompanyDetail extends Model
 {
+    use GuardsClientMutation;
+
     /** @use HasFactory<ClientCompanyDetailFactory> */
     use HasFactory;
 
@@ -44,6 +47,23 @@ final class ClientCompanyDetail extends Model
             $details->siren = $normalized['siren'];
             $details->vat_number = $normalized['vat_number'];
         });
+
+        self::deleting(function (self $details): void {
+            $details->assertClientMutationIsAllowed();
+        });
+    }
+
+    protected function assertClientMutationIsAllowed(): void
+    {
+        $client = $this->client()->withArchived()->first();
+
+        if (! $client instanceof Client) {
+            throw ValidationException::withMessages([
+                'client_id' => 'Le client des informations société est introuvable.',
+            ]);
+        }
+
+        $client->assertIsActive();
     }
 
     protected function casts(): array

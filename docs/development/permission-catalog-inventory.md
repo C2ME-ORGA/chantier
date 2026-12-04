@@ -1,8 +1,8 @@
 # Inventaire canonique des permissions — CHAN-40
 
-> **Statut :** inventaire des 18 domaines documenté — lots 1 à 5 ; catalogue technique initial v0.1.0 implémenté (8 rôles, 61 permissions) et vérifié localement ; catalogue global non gelé.
+> **Statut :** inventaire des 18 domaines documenté — lots 1 à 5 ; catalogue technique v0.2.0 implémenté (8 rôles, 72 permissions) et vérifié localement ; catalogue global non gelé.
 > **Référentiel :** `docs/development/authorization-matrix.md`, relu le 24/11/2026.
-> **Gel :** non effectué. Le catalogue PHP et ses seeders initiaux existent ; les permissions non justifiées et les domaines/actions encore à décomposer restent exclus. La version 0.1.0 ne constitue pas le gel global du référentiel.
+> **Gel :** non effectué. Le catalogue PHP et ses seeders existent ; les permissions non justifiées et les domaines/actions encore à décomposer restent exclus. La version 0.2.0 ne constitue pas le gel global du référentiel.
 
 ## 1. Méthode
 
@@ -50,6 +50,22 @@ Les actions ci-dessous sont des candidats issus des actions explicitement citée
 | `echeanciers` | `view`, `create`, `update`, `validate`, `close` ; `delete` conditionnel | GAF : view/create/update | Retenu |
 | `litiges_facturation` | `view`, `create`, `update`, `arbitrate`, `close` ; traitement à normaliser | GAF : view/create/update | Anomalie A-07 : `treat` absent du registre ; régularisation financière distincte |
 | `reglements` | `view`, `create`, `update`, `validate`, `reconcile`, `close` ; `delete` conditionnel | GAF : view/reconcile | Retenu ; aucun droit de préparation/exécution de paiement |
+
+**Complément CHAN-52 — archivage, restauration et doublons :**
+
+| Permission | Rôles hors SA | Statut |
+| --- | --- | --- |
+| `clients.archives.view` | DIR, ADM | Retenu ; consultation des archives |
+| `clients.clients.archive` | DIR | Retenu ; archivage d'un client, d'un établissement ou d'une adresse |
+| `clients.clients.restore` | DIR | Retenu ; restauration d'un client, d'un établissement ou d'une adresse |
+| `clients.clients.merge` | DIR | Retenu ; fusion explicite |
+| `clients.contacts.archive` | DIR | Retenu ; archivage d'un contact |
+| `clients.contacts.restore` | DIR | Retenu ; restauration d'un contact |
+| `clients.doublons.view` | DIR, ADM | Retenu ; consultation des rapprochements |
+| `clients.doublons.detect` | DIR, ADM | Retenu ; lancement d'une détection |
+| `clients.doublons.dismiss` | DIR | Retenu ; ignorance d'un rapprochement |
+
+Aucune de ces permissions n'est attribuée à SA dans le catalogue. Les actions `restore`, `detect` et `dismiss` sont documentées dans le registre A-07 de la matrice d'autorisation.
 
 **Propriété des ressources :** les documents de facturation et de gestion client restent dans `clients`. Procurement reste propriétaire des factures fournisseurs et des commandes fournisseurs ; aucune ressource de facturation n'est dupliquée dans un domaine comptable.
 

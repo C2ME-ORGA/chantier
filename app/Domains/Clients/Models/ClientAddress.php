@@ -36,6 +36,82 @@ final class ClientAddress extends ArchivableModel
         });
     }
 
+    protected function assertCanBeRestored(): void
+    {
+        foreach ($this->typeAssignments()->where('is_primary', true)->get() as $assignment) {
+            $conflict = $assignment->newQuery()
+                ->where('client_address_type_id', $assignment->client_address_type_id)
+                ->where('is_primary', true)
+                ->whereKeyNot($assignment->getKey())
+                ->whereHas('address', function ($query): void {
+                    if ($this->client_id !== null) {
+                        $query->where('client_id', $this->client_id);
+                    } else {
+                        $query->where('client_establishment_id', $this->client_establishment_id);
+                    }
+                });
+
+            if ($conflict->exists()) {
+                throw ValidationException::withMessages([
+                    'is_primary' => 'Une seule adresse principale est autorisée par type et propriétaire ; la restauration créerait un conflit.',
+                ]);
+            }
+        }
+    }
+
+    public function assertParentIsActive(): void
+    {
+        if ($this->client_id !== null) {
+            $client = $this->client()->withArchived()->first();
+
+            if (! $client instanceof Client) {
+                throw ValidationException::withMessages([
+                    'client_id' => 'Le client de l’adresse est introuvable.',
+                ]);
+            }
+
+            $client->assertIsActive();
+
+            return;
+        }
+
+        if ($this->client_establishment_id === null) {
+            return;
+        }
+
+        $establishment = $this->establishment()->withArchived()->first();
+
+        if (! $establishment instanceof ClientEstablishment) {
+            throw ValidationException::withMessages([
+                'client_establishment_id' => 'L’établissement de l’adresse est introuvable.',
+            ]);
+        }
+
+        if ($establishment->archived_at !== null) {
+            throw ValidationException::withMessages([
+                'client_establishment_id' => 'L’établissement de l’adresse est archivé ; aucune modification n’est autorisée.',
+            ]);
+        }
+
+        $establishment->assertParentIsActive();
+    }
+
+    public function assertIsActiveForChildren(): void
+    {
+        if ($this->archived_at !== null) {
+            throw ValidationException::withMessages([
+                'client_address_id' => 'L’adresse est archivée ; aucune modification de ses données n’est autorisée.',
+            ]);
+        }
+
+        $this->assertParentIsActive();
+    }
+
+    protected function assertParentAllowsMutation(): void
+    {
+        $this->assertParentIsActive();
+    }
+
     /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {

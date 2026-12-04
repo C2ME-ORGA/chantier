@@ -83,6 +83,39 @@ final class ClientContactMethod extends ArchivableModel
         });
     }
 
+    protected function assertCanBeRestored(): void
+    {
+        if (! $this->is_primary) {
+            return;
+        }
+
+        $conflict = self::query()
+            ->where('client_contact_id', $this->client_contact_id)
+            ->where('channel', $this->channel)
+            ->where('type', $this->type)
+            ->where('is_primary', true)
+            ->whereKeyNot($this->getKey());
+
+        if ($conflict->exists()) {
+            throw ValidationException::withMessages([
+                'is_primary' => 'Un seul moyen principal est autorisé par contact, canal et type ; la restauration créerait un conflit.',
+            ]);
+        }
+    }
+
+    protected function assertParentAllowsMutation(): void
+    {
+        $contact = $this->contact()->withArchived()->first();
+
+        if (! $contact instanceof ClientContact) {
+            throw ValidationException::withMessages([
+                'client_contact_id' => 'Le contact du moyen de communication est introuvable.',
+            ]);
+        }
+
+        $contact->assertIsActiveForChildren();
+    }
+
     /** @return BelongsTo<ClientContact, $this> */
     public function contact(): BelongsTo
     {

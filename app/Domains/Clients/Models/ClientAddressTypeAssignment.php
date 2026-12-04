@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\GuardsClientMutation;
 use Database\Factories\ClientAddressTypeAssignmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 final class ClientAddressTypeAssignment extends Pivot
 {
+    use GuardsClientMutation;
+
     /** @use HasFactory<ClientAddressTypeAssignmentFactory> */
     use HasFactory;
 
@@ -53,6 +56,23 @@ final class ClientAddressTypeAssignment extends Pivot
                 throw ValidationException::withMessages(['is_primary' => 'Une seule adresse principale est autorisée par type et propriétaire.']);
             }
         });
+
+        self::deleting(function (self $assignment): void {
+            $assignment->assertClientMutationIsAllowed();
+        });
+    }
+
+    protected function assertClientMutationIsAllowed(): void
+    {
+        $address = $this->address()->withArchived()->first();
+
+        if (! $address instanceof ClientAddress) {
+            throw ValidationException::withMessages([
+                'client_address_id' => 'L’adresse de l’association de type est introuvable.',
+            ]);
+        }
+
+        $address->assertIsActiveForChildren();
     }
 
     /** @return BelongsTo<ClientAddress, $this> */

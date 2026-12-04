@@ -44,6 +44,24 @@ final class ClientEstablishment extends ArchivableModel
         });
     }
 
+    public function assertParentIsActive(): void
+    {
+        $client = $this->client()->withArchived()->first();
+
+        if (! $client instanceof Client) {
+            throw ValidationException::withMessages([
+                'client_id' => 'Le client de l’établissement est introuvable.',
+            ]);
+        }
+
+        $client->assertIsActive();
+    }
+
+    protected function assertParentAllowsMutation(): void
+    {
+        $this->assertParentIsActive();
+    }
+
     protected function casts(): array
     {
         return ['is_head_office' => 'boolean', 'archived_at' => 'datetime'];
