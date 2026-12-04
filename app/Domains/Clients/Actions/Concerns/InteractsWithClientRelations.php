@@ -365,8 +365,14 @@ trait InteractsWithClientRelations
      */
     protected function normalizeContactMethods(mixed $value): array
     {
-        if (! is_array($value)) {
+        if ($value === null) {
             return [];
+        }
+
+        if (! is_array($value)) {
+            throw ValidationException::withMessages([
+                'methods' => 'La structure des moyens de communication est invalide.',
+            ]);
         }
 
         $methods = [];
@@ -418,8 +424,14 @@ trait InteractsWithClientRelations
      */
     protected function normalizeAddressTypes(mixed $value): array
     {
-        if (! is_array($value)) {
+        if ($value === null) {
             return [];
+        }
+
+        if (! is_array($value)) {
+            throw ValidationException::withMessages([
+                'types' => 'La structure des types d’adresse est invalide.',
+            ]);
         }
 
         $types = [];

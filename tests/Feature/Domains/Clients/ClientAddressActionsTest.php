@@ -237,6 +237,69 @@ it('refuse une adresse rattachée à un client archivé', function (): void {
     ]))->toThrow(ValidationException::class);
 });
 
+it('refuse une structure de types d’adresse invalide sans modifier l’adresse', function (mixed $types): void {
+    $client = Client::factory()->create();
+    $activeType = ClientAddressType::factory()->create(['is_active' => true]);
+    $inactiveType = ClientAddressType::factory()->create(['is_active' => false]);
+    $address = ClientAddress::factory()->create([
+        'client_id' => $client->id,
+        'line_1' => 'Ancienne ligne',
+    ]);
+    $activeAssignment = $address->typeAssignments()->create([
+        'client_address_type_id' => $activeType->id,
+        'is_primary' => false,
+    ]);
+    $inactiveAssignment = $address->typeAssignments()->create([
+        'client_address_type_id' => $inactiveType->id,
+        'is_primary' => false,
+    ]);
+
+    expect(fn () => app(UpdateClientAddress::class)->handle(addressManagementUser(), $client, $address->id, [
+        'line_1' => 'Nouvelle ligne',
+        'country_code' => 'FR',
+        'country' => 'France',
+        'types' => $types,
+    ]))->toThrow(ValidationException::class, 'La structure des types d’adresse est invalide.');
+
+    expect($address->fresh()->line_1)->toBe('Ancienne ligne')
+        ->and($activeAssignment->fresh())->not->toBeNull()
+        ->and($inactiveAssignment->fresh())->not->toBeNull();
+})->with([
+    'chaîne' => ['invalid'],
+    'entier' => [123],
+    'booléen' => [false],
+    'objet' => [new stdClass],
+]);
+
+it('traite null et une liste vide de types comme une synchronisation vide', function (mixed $types): void {
+    $client = Client::factory()->create();
+    $activeType = ClientAddressType::factory()->create(['is_active' => true]);
+    $inactiveType = ClientAddressType::factory()->create(['is_active' => false]);
+    $address = ClientAddress::factory()->create(['client_id' => $client->id]);
+    $activeAssignment = $address->typeAssignments()->create([
+        'client_address_type_id' => $activeType->id,
+        'is_primary' => false,
+    ]);
+    $inactiveAssignment = $address->typeAssignments()->create([
+        'client_address_type_id' => $inactiveType->id,
+        'is_primary' => false,
+    ]);
+
+    $updated = app(UpdateClientAddress::class)->handle(addressManagementUser(), $client, $address->id, [
+        'line_1' => 'Adresse mise à jour',
+        'country_code' => 'FR',
+        'country' => 'France',
+        'types' => $types,
+    ]);
+
+    expect($updated->line_1)->toBe('Adresse mise à jour')
+        ->and($activeAssignment->fresh())->toBeNull()
+        ->and($inactiveAssignment->fresh())->not->toBeNull();
+})->with([
+    'null' => [null],
+    'tableau vide' => [[]],
+]);
+
 it('refuse une adresse rattachée à un établissement archivé', function (): void {
     $client = Client::factory()->create(['type' => 'company']);
     $client->companyDetails()->create(['legal_name' => 'Client Adresse Archivée']);

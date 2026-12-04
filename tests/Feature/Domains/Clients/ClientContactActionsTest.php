@@ -284,6 +284,59 @@ it('préserve les moyens de communication qui ne sont pas modifiés', function (
         ->and($updated->fresh()->value)->toBe('nouveau@example.test');
 });
 
+it('refuse une structure de moyens de communication invalide sans modifier le contact', function (mixed $methods): void {
+    $client = Client::factory()->create();
+    $contact = ClientContact::factory()->for($client)->create(['last_name' => 'Ancien nom']);
+    $email = ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'email',
+        'value' => 'ancien@example.test',
+    ]);
+    $phone = ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'phone',
+        'value' => '0123456789',
+    ]);
+
+    expect(fn () => app(UpdateClientContact::class)->handle(contactManagementUser(), $client, $contact->id, [
+        'last_name' => 'Nouveau nom',
+        'methods' => $methods,
+    ]))->toThrow(ValidationException::class, 'La structure des moyens de communication est invalide.');
+
+    expect($contact->fresh()->last_name)->toBe('Ancien nom')
+        ->and($email->fresh()->value)->toBe('ancien@example.test')
+        ->and($phone->fresh()->value)->toBe('+33123456789');
+})->with([
+    'chaîne' => ['invalid'],
+    'entier' => [123],
+    'booléen' => [false],
+    'objet' => [new stdClass],
+]);
+
+it('traite null et une liste vide de moyens comme une modification partielle', function (mixed $methods): void {
+    $client = Client::factory()->create();
+    $contact = ClientContact::factory()->for($client)->create(['last_name' => 'Ancien nom']);
+    $email = ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'email',
+        'value' => 'ancien@example.test',
+    ]);
+    $phone = ClientContactMethod::factory()->for($contact, 'contact')->create([
+        'channel' => 'phone',
+        'value' => '0123456789',
+    ]);
+
+    $updated = app(UpdateClientContact::class)->handle(contactManagementUser(), $client, $contact->id, [
+        'last_name' => 'Nouveau nom',
+        'methods' => $methods,
+    ]);
+
+    expect($updated->last_name)->toBe('Nouveau nom')
+        ->and($updated->methods)->toHaveCount(2)
+        ->and($email->fresh()->value)->toBe('ancien@example.test')
+        ->and($phone->fresh()->value)->toBe('+33123456789');
+})->with([
+    'null' => [null],
+    'tableau vide' => [[]],
+]);
+
 it('ne laisse aucun contact partiel lorsqu’un moyen de communication est invalide', function (): void {
     $client = Client::factory()->create();
     $beforeContacts = ClientContact::query()->count();
