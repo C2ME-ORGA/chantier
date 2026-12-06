@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\GuardsClientMutation;
 use Database\Factories\ClientContactFunctionAssignmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 final class ClientContactFunctionAssignment extends Pivot
 {
+    use GuardsClientMutation;
+
     /** @use HasFactory<ClientContactFunctionAssignmentFactory> */
     use HasFactory;
 
@@ -53,6 +56,11 @@ final class ClientContactFunctionAssignment extends Pivot
                 throw ValidationException::withMessages(['is_primary' => 'Un seul contact privilégié est autorisé par fonction et par établissement.']);
             }
         });
+    }
+
+    protected function assertClientMutationAllowed(): void
+    {
+        $this->ensureActiveContactForMutation((int) $this->client_contact_id);
     }
 
     /** @return BelongsTo<ClientContact, $this> */

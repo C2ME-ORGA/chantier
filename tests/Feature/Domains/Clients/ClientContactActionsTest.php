@@ -376,6 +376,34 @@ it('refuse la modification d’un contact archivé', function (): void {
     ]))->toThrow(ValidationException::class);
 });
 
+it('refuse la modification, le détachement et le déplacement d’un contact sous établissement archivé', function (): void {
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create(['legal_name' => 'Client Contact Parent Archivé']);
+    $archivedEstablishment = ClientEstablishment::factory()->for($client)->create();
+    $targetEstablishment = ClientEstablishment::factory()->for($client)->create();
+    $contact = ClientContact::factory()->forEstablishment($archivedEstablishment->id)->create([
+        'last_name' => 'Ancien nom',
+    ]);
+    $archivedEstablishment->archive();
+
+    expect(fn () => app(UpdateClientContact::class)->handle(contactManagementUser(), $client, $contact->id, [
+        'last_name' => 'Nouveau nom',
+    ]))->toThrow(ValidationException::class);
+
+    expect(fn () => app(UpdateClientContact::class)->handle(contactManagementUser(), $client, $contact->id, [
+        'last_name' => 'Nouveau nom',
+        'client_establishment_id' => null,
+    ]))->toThrow(ValidationException::class);
+
+    expect(fn () => app(UpdateClientContact::class)->handle(contactManagementUser(), $client, $contact->id, [
+        'last_name' => 'Nouveau nom',
+        'client_establishment_id' => $targetEstablishment->id,
+    ]))->toThrow(ValidationException::class);
+
+    expect($contact->fresh()->last_name)->toBe('Ancien nom')
+        ->and($contact->fresh()->client_establishment_id)->toBe($archivedEstablishment->id);
+});
+
 it('refuse la création d’un contact sous un établissement archivé', function (): void {
     $client = Client::factory()->create(['type' => 'company']);
     $client->companyDetails()->create(['legal_name' => 'Client Établissement Archivé']);

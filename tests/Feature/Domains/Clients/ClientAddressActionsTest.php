@@ -9,6 +9,8 @@ use App\Domains\Clients\Models\ClientEstablishment;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
@@ -300,6 +302,34 @@ it('traite null et une liste vide de types comme une synchronisation vide', func
     'tableau vide' => [[]],
 ]);
 
+it('refuse la modification, le détachement et le déplacement d’une adresse sous établissement archivé', function (): void {
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create(['legal_name' => 'Client Adresse Parent Archivé']);
+    $archivedEstablishment = ClientEstablishment::factory()->for($client)->create();
+    $targetEstablishment = ClientEstablishment::factory()->for($client)->create();
+    $address = ClientAddress::factory()->forEstablishment($archivedEstablishment->id)->create([
+        'line_1' => 'Ancienne ligne',
+    ]);
+    $archivedEstablishment->archive();
+
+    expect(fn () => app(UpdateClientAddress::class)->handle(addressManagementUser(), $client, $address->id, [
+        'line_1' => 'Nouvelle ligne',
+    ]))->toThrow(ValidationException::class);
+
+    expect(fn () => app(UpdateClientAddress::class)->handle(addressManagementUser(), $client, $address->id, [
+        'line_1' => 'Nouvelle ligne',
+        'client_establishment_id' => null,
+    ]))->toThrow(ValidationException::class);
+
+    expect(fn () => app(UpdateClientAddress::class)->handle(addressManagementUser(), $client, $address->id, [
+        'line_1' => 'Nouvelle ligne',
+        'client_establishment_id' => $targetEstablishment->id,
+    ]))->toThrow(ValidationException::class);
+
+    expect($address->fresh()->line_1)->toBe('Ancienne ligne')
+        ->and($address->fresh()->client_establishment_id)->toBe($archivedEstablishment->id);
+});
+
 it('refuse une adresse rattachée à un établissement archivé', function (): void {
     $client = Client::factory()->create(['type' => 'company']);
     $client->companyDetails()->create(['legal_name' => 'Client Adresse Archivée']);
@@ -348,6 +378,53 @@ it('refuse la modification d’une adresse archivée', function (): void {
     expect(fn () => app(UpdateClientAddress::class)->handle(addressManagementUser(), $client, $address->id, [
         'line_1' => 'Nouvelle ligne',
     ]))->toThrow(ValidationException::class);
+});
+
+it('refuse la modification d’une adresse lorsque le client parent est archivé', function (): void {
+    $client = Client::factory()->create();
+    $address = ClientAddress::factory()->create(['client_id' => $client->id, 'line_1' => 'Ancienne ligne']);
+    $client->archive();
+
+    expect(fn () => app(UpdateClientAddress::class)->handle(addressManagementUser(), $client, $address->id, [
+        'line_1' => 'Nouvelle ligne',
+    ]))->toThrow(ValidationException::class, 'Le client est introuvable ou archivé.');
+
+    expect($address->fresh()->line_1)->toBe('Ancienne ligne');
+});
+
+it('verrouille le client parent dans la transaction avant de résoudre l’adresse', function (): void {
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create(['legal_name' => 'Client Verrouillage Adresse']);
+    $address = ClientAddress::factory()->create(['client_id' => $client->id, 'line_1' => 'Ancienne ligne']);
+
+    $queries = [];
+
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = [
+            'sql' => $query->sql,
+            'transaction_level' => DB::transactionLevel(),
+        ];
+    });
+
+    app(UpdateClientAddress::class)->handle(addressManagementUser(), $client, $address->id, [
+        'line_1' => 'Nouvelle ligne',
+        'country_code' => 'FR',
+        'country' => 'France',
+    ]);
+
+    $clientQueryIndex = collect($queries)->search(
+        static fn (array $query): bool => str_contains($query['sql'], 'from "clients"'),
+    );
+    $addressQueryIndex = collect($queries)->search(
+        static fn (array $query): bool => str_contains($query['sql'], 'from "client_addresses"')
+            && str_contains($query['sql'], '"id" = ?'),
+    );
+
+    expect($clientQueryIndex)->not->toBeFalse()
+        ->and($addressQueryIndex)->not->toBeFalse()
+        ->and($clientQueryIndex)->toBeLessThan($addressQueryIndex)
+        ->and($queries[$clientQueryIndex]['transaction_level'])->toBeGreaterThan(0)
+        ->and($queries[$addressQueryIndex]['transaction_level'])->toBeGreaterThan(0);
 });
 
 it('refuse la gestion des adresses sans autorisation', function (): void {

@@ -27,6 +27,17 @@ final class ClientContactMethod extends ArchivableModel
         return ['is_primary' => 'boolean', 'archived_at' => 'datetime'];
     }
 
+    protected function assertClientMutationAllowed(): void
+    {
+        parent::assertClientMutationAllowed();
+        $this->ensureActiveContactForMutation((int) $this->client_contact_id);
+    }
+
+    protected function assertArchiveLifecycleAllowed(): void
+    {
+        $this->ensureActiveContactForMutation((int) $this->client_contact_id);
+    }
+
     protected static function booted(): void
     {
         parent::booted();

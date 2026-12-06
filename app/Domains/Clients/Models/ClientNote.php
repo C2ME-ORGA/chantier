@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\GuardsClientMutation;
 use App\Models\User;
 use Database\Factories\ClientNoteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 final class ClientNote extends Model
 {
+    use GuardsClientMutation;
+
     /** @use HasFactory<ClientNoteFactory> */
     use HasFactory;
 
@@ -23,6 +26,11 @@ final class ClientNote extends Model
     protected function casts(): array
     {
         return ['noted_at' => 'datetime'];
+    }
+
+    protected function assertClientMutationAllowed(): void
+    {
+        $this->ensureActiveClientForMutation((int) $this->client_id);
     }
 
     /** @return BelongsTo<Client, $this> */

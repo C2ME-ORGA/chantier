@@ -3,9 +3,17 @@
 namespace App\Filament\Pages;
 
 use App\Domains\Clients\Actions\AddClientNote;
+use App\Domains\Clients\Actions\ArchiveClient;
+use App\Domains\Clients\Actions\ArchiveClientAddress;
+use App\Domains\Clients\Actions\ArchiveClientContact;
+use App\Domains\Clients\Actions\ArchiveClientEstablishment;
 use App\Domains\Clients\Actions\CreateClientAddress;
 use App\Domains\Clients\Actions\CreateClientContact;
 use App\Domains\Clients\Actions\CreateClientEstablishment;
+use App\Domains\Clients\Actions\RestoreClient;
+use App\Domains\Clients\Actions\RestoreClientAddress;
+use App\Domains\Clients\Actions\RestoreClientContact;
+use App\Domains\Clients\Actions\RestoreClientEstablishment;
 use App\Domains\Clients\Actions\UpdateClientAddress;
 use App\Domains\Clients\Actions\UpdateClientContact;
 use App\Domains\Clients\Actions\UpdateClientEstablishment;
@@ -14,6 +22,7 @@ use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientAddressType;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientEstablishment;
+use App\Domains\Clients\Services\ClientActivityTimeline;
 use App\Filament\Pages\Clients\ClientFormErrors;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -24,8 +33,12 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
@@ -41,17 +54,45 @@ class ViewClientPage extends Page
     #[Url(as: 'tab', history: true)]
     public string $activeTab = 'general';
 
+    #[Url(as: 'establishments_state', history: true)]
+    public string $establishmentsState = 'active';
+
+    #[Url(as: 'contacts_state', history: true)]
+    public string $contactsState = 'active';
+
+    #[Url(as: 'addresses_state', history: true)]
+    public string $addressesState = 'active';
+
     public Client $record;
+
+    public static function canAccess(): bool
+    {
+        return Auth::user()?->can('clients.clients.view') ?? false;
+    }
 
     public function mount(int|string $client): void
     {
-        abort_unless(Auth::user()?->can('clients.clients.view'), 403);
+        $this->authorizeAccess();
 
-        $this->record = Client::query()->with($this->clientRelations())->findOrFail($client);
+        $this->record = Client::withArchived()
+            ->with($this->clientRelations())
+            ->findOrFail($client);
+
+        $this->assertRecordArchivesAccessible();
+
+        $this->establishmentsState = $this->normalizeArchiveState($this->establishmentsState);
+        $this->contactsState = $this->normalizeArchiveState($this->contactsState);
+        $this->addressesState = $this->normalizeArchiveState($this->addressesState);
+        $this->assertArchiveStatesAllowed();
 
         if (! $this->canViewContacts() && $this->activeTab === 'contacts') {
             $this->activeTab = 'general';
         }
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeRecordAccess();
     }
 
     public function getTitle(): string
@@ -71,7 +112,7 @@ class ViewClientPage extends Page
 
     public function updatedActiveTab(string $tab): void
     {
-        $allowedTabs = ['general', 'establishments', 'contacts', 'addresses', 'notes'];
+        $allowedTabs = ['general', 'establishments', 'contacts', 'addresses', 'notes', 'history'];
 
         if (! in_array($tab, $allowedTabs, true)) {
             $this->activeTab = 'general';
@@ -84,19 +125,226 @@ class ViewClientPage extends Page
         }
     }
 
+    public function updatedEstablishmentsState(string $state): void
+    {
+        $this->establishmentsState = $this->normalizeArchiveState($state);
+        $this->assertArchiveStateAllowed($this->establishmentsState);
+    }
+
+    public function updatedContactsState(string $state): void
+    {
+        $this->contactsState = $this->normalizeArchiveState($state);
+        $this->assertArchiveStateAllowed($this->contactsState);
+    }
+
+    public function updatedAddressesState(string $state): void
+    {
+        $this->addressesState = $this->normalizeArchiveState($state);
+        $this->assertArchiveStateAllowed($this->addressesState);
+    }
+
     /**
      * @return array<string, mixed>
      */
     public function getViewData(): array
     {
+        $this->authorizeRecordAccess();
+
+        $activeTab = $this->activeTab;
+
         return [
             'client' => $this->record,
             'canViewContacts' => $this->canViewContacts(),
+            'canViewArchives' => $this->canViewArchives(),
             'canUpdateClient' => $this->canUpdateClient(),
             'canCreateContact' => $this->canCreateContact(),
             'canUpdateContact' => $this->canUpdateContact(),
-            'activeTab' => $this->activeTab,
+            'canArchiveClient' => $this->canArchiveClient(),
+            'canRestoreClient' => $this->canRestoreClient(),
+            'isArchived' => $this->record->archived_at !== null,
+            'archivedAt' => $this->record->archived_at,
+            'activeTab' => $activeTab,
+            'establishmentsState' => $this->establishmentsState,
+            'contactsState' => $this->contactsState,
+            'addressesState' => $this->addressesState,
+            'establishments' => $activeTab === 'establishments'
+                ? $this->establishmentsForDisplay()
+                : collect(),
+            'contacts' => $activeTab === 'contacts' && $this->canViewContacts()
+                ? $this->contactsForDisplay()
+                : collect(),
+            'directAddresses' => $activeTab === 'addresses'
+                ? $this->directAddressesForDisplay()
+                : collect(),
+            'establishmentAddresses' => $activeTab === 'addresses'
+                ? $this->establishmentAddressesForDisplay()
+                : collect(),
+            'history' => $activeTab === 'history'
+                ? app(ClientActivityTimeline::class)->forClientWithChildren(
+                    $this->record,
+                    $this->canViewContacts(),
+                    $this->canViewArchives(),
+                )
+                : collect(),
         ];
+    }
+
+    /**
+     * @return Collection<int, ClientEstablishment>
+     */
+    private function establishmentsForDisplay(): Collection
+    {
+        $query = ClientEstablishment::withArchived()
+            ->where('client_id', $this->record->getKey());
+
+        $this->applyArchiveState($query, $this->establishmentsState);
+
+        return $query
+            ->with(['addresses.types'])
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, ClientContact>
+     */
+    private function contactsForDisplay(): Collection
+    {
+        $establishmentIds = ($this->canViewArchives()
+            ? ClientEstablishment::withArchived()
+            : ClientEstablishment::query())
+            ->where('client_id', $this->record->getKey())
+            ->select('id');
+
+        $query = ClientContact::withArchived()
+            ->where(function (Builder $query) use ($establishmentIds): void {
+                $query->where('client_id', $this->record->getKey())
+                    ->orWhereIn('client_establishment_id', $establishmentIds);
+            });
+
+        $this->applyArchiveState($query, $this->contactsState);
+
+        return $query
+            ->with([
+                'methods',
+                'functions',
+                'establishment' => fn ($query) => $query->withArchived(),
+            ])
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, ClientAddress>
+     */
+    private function directAddressesForDisplay(): Collection
+    {
+        $query = ClientAddress::withArchived()
+            ->where('client_id', $this->record->getKey());
+
+        $this->applyArchiveState($query, $this->addressesState);
+
+        return $query
+            ->with(['types', 'typeAssignments.addressType'])
+            ->orderBy('label')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, ClientAddress>
+     */
+    private function establishmentAddressesForDisplay(): Collection
+    {
+        $establishmentIds = ($this->canViewArchives()
+            ? ClientEstablishment::withArchived()
+            : ClientEstablishment::query())
+            ->where('client_id', $this->record->getKey())
+            ->select('id');
+
+        $query = ClientAddress::withArchived()
+            ->whereIn('client_establishment_id', $establishmentIds);
+
+        $this->applyArchiveState($query, $this->addressesState);
+
+        return $query
+            ->with([
+                'types',
+                'typeAssignments.addressType',
+                'establishment' => fn ($query) => $query->withArchived(),
+            ])
+            ->orderBy('label')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @param  Builder<*>  $query
+     */
+    private function applyArchiveState(Builder $query, string $state): void
+    {
+        $state = $this->normalizeArchiveState($state);
+        $this->assertArchiveStateAllowed($state);
+
+        if ($state === 'active') {
+            $query->whereNull('archived_at');
+
+            return;
+        }
+
+        if ($state === 'archived') {
+            $query->whereNotNull('archived_at');
+        }
+    }
+
+    private function normalizeArchiveState(string $state): string
+    {
+        return in_array($state, ['active', 'archived', 'all'], true) ? $state : 'active';
+    }
+
+    private function assertArchiveStatesAllowed(): void
+    {
+        $this->assertArchiveStateAllowed($this->establishmentsState);
+        $this->assertArchiveStateAllowed($this->contactsState);
+        $this->assertArchiveStateAllowed($this->addressesState);
+    }
+
+    private function assertArchiveStateAllowed(string $state): void
+    {
+        if ($state !== 'active' && ! $this->canViewArchives()) {
+            throw new AuthorizationException('Vous n’êtes pas autorisé à consulter les archives.');
+        }
+    }
+
+    private function authorizeAccess(): void
+    {
+        abort_unless(self::canAccess(), 403);
+    }
+
+    private function authorizeRecordAccess(): void
+    {
+        $this->authorizeAccess();
+
+        if (! isset($this->record)) {
+            abort(403);
+        }
+
+        $this->assertRecordArchivesAccessible();
+    }
+
+    private function assertRecordArchivesAccessible(): void
+    {
+        if ($this->record->archived_at !== null) {
+            abort_unless($this->canViewArchives(), 403);
+        }
+    }
+
+    private function canViewArchives(): bool
+    {
+        return Auth::user()?->can('clients.archives.view') ?? false;
     }
 
     protected function createEstablishmentAction(): Action
@@ -125,7 +373,12 @@ class ViewClientPage extends Page
         return Action::make('editEstablishment')
             ->label('Modifier l’établissement')
             ->icon('heroicon-o-pencil-square')
-            ->visible(fn (): bool => $this->canUpdateClient())
+            ->visible(function (array $arguments): bool {
+                $establishment = $this->findEstablishmentForLifecycle($arguments);
+
+                return $establishment instanceof ClientEstablishment
+                    && $this->canEditEstablishment($establishment);
+            })
             ->modalHeading('Modifier l’établissement')
             ->modalSubmitActionLabel('Enregistrer')
             ->schema($this->establishmentSchema())
@@ -187,7 +440,12 @@ class ViewClientPage extends Page
         return Action::make('editContact')
             ->label('Modifier le contact')
             ->icon('heroicon-o-pencil-square')
-            ->visible(fn (): bool => $this->canUpdateContact())
+            ->visible(function (array $arguments): bool {
+                $contact = $this->findContactForLifecycle($arguments);
+
+                return $contact instanceof ClientContact
+                    && $this->canEditContact($contact);
+            })
             ->modalHeading('Modifier le contact')
             ->modalSubmitActionLabel('Enregistrer')
             ->schema($this->contactSchema())
@@ -263,7 +521,12 @@ class ViewClientPage extends Page
         return Action::make('editAddress')
             ->label('Modifier l’adresse')
             ->icon('heroicon-o-pencil-square')
-            ->visible(fn (): bool => $this->canUpdateClient())
+            ->visible(function (array $arguments): bool {
+                $address = $this->findAddressForLifecycle($arguments);
+
+                return $address instanceof ClientAddress
+                    && $this->canEditAddress($address);
+            })
             ->modalHeading('Modifier l’adresse')
             ->modalSubmitActionLabel('Enregistrer')
             ->schema($this->addressSchema())
@@ -344,6 +607,278 @@ class ViewClientPage extends Page
                 $this->refreshClientRecord();
             })
             ->successNotificationTitle('Note ajoutée');
+    }
+
+    protected function archiveClientAction(): Action
+    {
+        return Action::make('archiveClient')
+            ->label('Archiver')
+            ->icon('heroicon-o-archive-box')
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading('Archiver ce client ?')
+            ->modalDescription('Le client sera conservé et retiré des listes actives. Ses données associées ne seront pas archivées automatiquement.')
+            ->modalSubmitActionLabel('Archiver')
+            ->visible(fn (): bool => $this->canArchiveClient())
+            ->action(function (): void {
+                $this->authorizeRecordAccess();
+
+                try {
+                    app(ArchiveClient::class)->handle($this->actor(), $this->record);
+                } catch (ValidationException $exception) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Archivage impossible')
+                        ->body($exception->getMessage())
+                        ->send();
+
+                    return;
+                }
+
+                $this->refreshClientRecord();
+            })
+            ->successNotificationTitle('Client archivé');
+    }
+
+    protected function restoreClientAction(): Action
+    {
+        return Action::make('restoreClient')
+            ->label('Restaurer')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('success')
+            ->requiresConfirmation()
+            ->modalHeading('Restaurer ce client ?')
+            ->modalDescription('Le client sera replacé dans les listes actives. Ses établissements, contacts et adresses archivés individuellement ne seront pas restaurés automatiquement.')
+            ->modalSubmitActionLabel('Restaurer')
+            ->visible(fn (): bool => $this->canRestoreClient())
+            ->action(function (): void {
+                $this->authorizeRecordAccess();
+
+                try {
+                    app(RestoreClient::class)->handle($this->actor(), $this->record);
+                } catch (ValidationException $exception) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Restauration impossible')
+                        ->body($exception->getMessage())
+                        ->send();
+
+                    return;
+                }
+
+                $this->refreshClientRecord();
+            })
+            ->successNotificationTitle('Client restauré');
+    }
+
+    protected function archiveEstablishmentAction(): Action
+    {
+        return Action::make('archiveEstablishment')
+            ->label('Archiver')
+            ->icon('heroicon-o-archive-box')
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading('Archiver cet établissement ?')
+            ->modalDescription('L’établissement sera conservé et retiré des listes actives. Ses contacts et adresses ne seront pas archivés automatiquement.')
+            ->modalSubmitActionLabel('Archiver')
+            ->visible(function (array $arguments): bool {
+                $establishment = $this->findEstablishmentForLifecycle($arguments);
+
+                return $establishment instanceof ClientEstablishment
+                    && $this->canArchiveEstablishment($establishment);
+            })
+            ->action(function (array $arguments): void {
+                $this->authorizeRecordAccess();
+
+                try {
+                    app(ArchiveClientEstablishment::class)->handle(
+                        $this->actor(),
+                        $this->resolveEstablishmentForLifecycle($arguments),
+                    );
+                } catch (ValidationException $exception) {
+                    $this->notifyValidationFailure('Archivage impossible', $exception);
+
+                    return;
+                }
+
+                $this->refreshClientRecord();
+            })
+            ->successNotificationTitle('Établissement archivé');
+    }
+
+    protected function restoreEstablishmentAction(): Action
+    {
+        return Action::make('restoreEstablishment')
+            ->label('Restaurer')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('success')
+            ->requiresConfirmation()
+            ->modalHeading('Restaurer cet établissement ?')
+            ->modalDescription('L’établissement sera replacé dans les listes actives. Ses contacts et adresses archivés individuellement ne seront pas restaurés automatiquement.')
+            ->modalSubmitActionLabel('Restaurer')
+            ->visible(function (array $arguments): bool {
+                $establishment = $this->findEstablishmentForLifecycle($arguments);
+
+                return $establishment instanceof ClientEstablishment
+                    && $this->canRestoreEstablishment($establishment);
+            })
+            ->action(function (array $arguments): void {
+                $this->authorizeRecordAccess();
+
+                try {
+                    app(RestoreClientEstablishment::class)->handle(
+                        $this->actor(),
+                        $this->resolveEstablishmentForLifecycle($arguments),
+                    );
+                } catch (ValidationException $exception) {
+                    $this->notifyValidationFailure('Restauration impossible', $exception);
+
+                    return;
+                }
+
+                $this->refreshClientRecord();
+            })
+            ->successNotificationTitle('Établissement restauré');
+    }
+
+    protected function archiveContactAction(): Action
+    {
+        return Action::make('archiveContact')
+            ->label('Archiver')
+            ->icon('heroicon-o-archive-box')
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading('Archiver ce contact ?')
+            ->modalDescription('Le contact sera conservé et retiré des listes actives. Ses moyens de communication ne seront pas supprimés.')
+            ->modalSubmitActionLabel('Archiver')
+            ->visible(function (array $arguments): bool {
+                $contact = $this->findContactForLifecycle($arguments);
+
+                return $contact instanceof ClientContact
+                    && $this->canArchiveContact($contact);
+            })
+            ->action(function (array $arguments): void {
+                $this->authorizeRecordAccess();
+
+                try {
+                    app(ArchiveClientContact::class)->handle(
+                        $this->actor(),
+                        $this->resolveContactForLifecycle($arguments),
+                    );
+                } catch (ValidationException $exception) {
+                    $this->notifyValidationFailure('Archivage impossible', $exception);
+
+                    return;
+                }
+
+                $this->refreshClientRecord();
+            })
+            ->successNotificationTitle('Contact archivé');
+    }
+
+    protected function restoreContactAction(): Action
+    {
+        return Action::make('restoreContact')
+            ->label('Restaurer')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('success')
+            ->requiresConfirmation()
+            ->modalHeading('Restaurer ce contact ?')
+            ->modalDescription('Le contact sera replacé dans les listes actives. Les autres entités archivées ne seront pas restaurées automatiquement.')
+            ->modalSubmitActionLabel('Restaurer')
+            ->visible(function (array $arguments): bool {
+                $contact = $this->findContactForLifecycle($arguments);
+
+                return $contact instanceof ClientContact
+                    && $this->canRestoreContact($contact);
+            })
+            ->action(function (array $arguments): void {
+                $this->authorizeRecordAccess();
+
+                try {
+                    app(RestoreClientContact::class)->handle(
+                        $this->actor(),
+                        $this->resolveContactForLifecycle($arguments),
+                    );
+                } catch (ValidationException $exception) {
+                    $this->notifyValidationFailure('Restauration impossible', $exception);
+
+                    return;
+                }
+
+                $this->refreshClientRecord();
+            })
+            ->successNotificationTitle('Contact restauré');
+    }
+
+    protected function archiveAddressAction(): Action
+    {
+        return Action::make('archiveAddress')
+            ->label('Archiver')
+            ->icon('heroicon-o-archive-box')
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading('Archiver cette adresse ?')
+            ->modalDescription('L’adresse sera conservée et retirée des listes actives. Ses types et liaisons ne seront pas supprimés.')
+            ->modalSubmitActionLabel('Archiver')
+            ->visible(function (array $arguments): bool {
+                $address = $this->findAddressForLifecycle($arguments);
+
+                return $address instanceof ClientAddress
+                    && $this->canArchiveAddress($address);
+            })
+            ->action(function (array $arguments): void {
+                $this->authorizeRecordAccess();
+
+                try {
+                    app(ArchiveClientAddress::class)->handle(
+                        $this->actor(),
+                        $this->resolveAddressForLifecycle($arguments),
+                    );
+                } catch (ValidationException $exception) {
+                    $this->notifyValidationFailure('Archivage impossible', $exception);
+
+                    return;
+                }
+
+                $this->refreshClientRecord();
+            })
+            ->successNotificationTitle('Adresse archivée');
+    }
+
+    protected function restoreAddressAction(): Action
+    {
+        return Action::make('restoreAddress')
+            ->label('Restaurer')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('success')
+            ->requiresConfirmation()
+            ->modalHeading('Restaurer cette adresse ?')
+            ->modalDescription('L’adresse sera replacée dans les listes actives. Les autres entités archivées ne seront pas restaurées automatiquement.')
+            ->modalSubmitActionLabel('Restaurer')
+            ->visible(function (array $arguments): bool {
+                $address = $this->findAddressForLifecycle($arguments);
+
+                return $address instanceof ClientAddress
+                    && $this->canRestoreAddress($address);
+            })
+            ->action(function (array $arguments): void {
+                $this->authorizeRecordAccess();
+
+                try {
+                    app(RestoreClientAddress::class)->handle(
+                        $this->actor(),
+                        $this->resolveAddressForLifecycle($arguments),
+                    );
+                } catch (ValidationException $exception) {
+                    $this->notifyValidationFailure('Restauration impossible', $exception);
+
+                    return;
+                }
+
+                $this->refreshClientRecord();
+            })
+            ->successNotificationTitle('Adresse restaurée');
     }
 
     /**
@@ -585,13 +1120,19 @@ class ViewClientPage extends Page
 
     private function refreshClientRecord(): void
     {
-        $client = Client::query()
+        $client = Client::withArchived()
             ->with($this->clientRelations())
             ->whereKey($this->record->getKey())
             ->first();
 
         if (! $client instanceof Client) {
             abort(404);
+        }
+
+        if ($client->archived_at !== null && ! (Auth::user()?->can('clients.archives.view') ?? false)) {
+            $this->redirect(ClientsPage::getUrl());
+
+            return;
         }
 
         $this->record = $client;
@@ -628,16 +1169,269 @@ class ViewClientPage extends Page
 
     private function canUpdateClient(): bool
     {
-        return Auth::user()?->can('clients.clients.update') ?? false;
+        return $this->record->archived_at === null
+            && ! $this->isMergedClient()
+            && (Auth::user()?->can('clients.clients.update') ?? false);
     }
 
     private function canCreateContact(): bool
     {
-        return Auth::user()?->can('clients.contacts.create') ?? false;
+        return $this->record->archived_at === null
+            && ! $this->isMergedClient()
+            && (Auth::user()?->can('clients.contacts.create') ?? false);
     }
 
     private function canUpdateContact(): bool
     {
-        return Auth::user()?->can('clients.contacts.update') ?? false;
+        return $this->record->archived_at === null
+            && ! $this->isMergedClient()
+            && (Auth::user()?->can('clients.contacts.update') ?? false);
+    }
+
+    public function canEditEstablishment(ClientEstablishment $establishment): bool
+    {
+        return $establishment->archived_at === null && $this->canUpdateClient();
+    }
+
+    public function canEditContact(ClientContact $contact): bool
+    {
+        return $contact->archived_at === null
+            && $this->canUpdateContact()
+            && ! $this->contactParentIsReadOnly($contact);
+    }
+
+    public function canEditAddress(ClientAddress $address): bool
+    {
+        return $address->archived_at === null
+            && $this->canUpdateClient()
+            && ! $this->addressParentIsReadOnly($address);
+    }
+
+    public function canArchiveEstablishment(ClientEstablishment $establishment): bool
+    {
+        return (Auth::user()?->can('clients.clients.archive') ?? false)
+            && $establishment->archived_at === null
+            && ! $this->clientIsReadOnly();
+    }
+
+    public function canRestoreEstablishment(ClientEstablishment $establishment): bool
+    {
+        return $this->canViewArchives()
+            && (Auth::user()?->can('clients.clients.restore') ?? false)
+            && $establishment->archived_at !== null
+            && ! $this->clientIsReadOnly();
+    }
+
+    public function canArchiveContact(ClientContact $contact): bool
+    {
+        return (Auth::user()?->can('clients.contacts.archive') ?? false)
+            && $contact->archived_at === null
+            && ! $this->contactParentIsReadOnly($contact);
+    }
+
+    public function canRestoreContact(ClientContact $contact): bool
+    {
+        return $this->canViewArchives()
+            && (Auth::user()?->can('clients.contacts.restore') ?? false)
+            && $contact->archived_at !== null
+            && ! $this->contactParentIsReadOnly($contact);
+    }
+
+    public function canArchiveAddress(ClientAddress $address): bool
+    {
+        return (Auth::user()?->can('clients.clients.archive') ?? false)
+            && $address->archived_at === null
+            && ! $this->addressParentIsReadOnly($address);
+    }
+
+    public function canRestoreAddress(ClientAddress $address): bool
+    {
+        return $this->canViewArchives()
+            && (Auth::user()?->can('clients.clients.restore') ?? false)
+            && $address->archived_at !== null
+            && ! $this->addressParentIsReadOnly($address);
+    }
+
+    private function clientIsReadOnly(): bool
+    {
+        return $this->record->archived_at !== null || $this->isMergedClient();
+    }
+
+    private function contactParentIsReadOnly(ClientContact $contact): bool
+    {
+        if ($this->clientIsReadOnly()) {
+            return true;
+        }
+
+        return $this->establishmentIsArchived($this->contactEstablishment($contact));
+    }
+
+    private function addressParentIsReadOnly(ClientAddress $address): bool
+    {
+        if ($this->clientIsReadOnly()) {
+            return true;
+        }
+
+        return $this->establishmentIsArchived($this->addressEstablishment($address));
+    }
+
+    private function contactEstablishment(ClientContact $contact): ?ClientEstablishment
+    {
+        if ($contact->client_establishment_id === null) {
+            return null;
+        }
+
+        if ($contact->relationLoaded('establishment')
+            && $contact->establishment instanceof ClientEstablishment) {
+            return $contact->establishment;
+        }
+
+        return ClientEstablishment::withArchived()->find($contact->client_establishment_id);
+    }
+
+    private function addressEstablishment(ClientAddress $address): ?ClientEstablishment
+    {
+        if ($address->client_establishment_id === null) {
+            return null;
+        }
+
+        if ($address->relationLoaded('establishment')
+            && $address->establishment instanceof ClientEstablishment) {
+            return $address->establishment;
+        }
+
+        return ClientEstablishment::withArchived()->find($address->client_establishment_id);
+    }
+
+    private function establishmentIsArchived(?ClientEstablishment $establishment): bool
+    {
+        return $establishment?->archived_at !== null;
+    }
+
+    private function notifyValidationFailure(string $title, ValidationException $exception): void
+    {
+        Notification::make()
+            ->danger()
+            ->title($title)
+            ->body($exception->getMessage())
+            ->send();
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function findEstablishmentForLifecycle(array $arguments): ?ClientEstablishment
+    {
+        return ClientEstablishment::withArchived()
+            ->whereKey($this->establishmentIdArgument($arguments))
+            ->where('client_id', $this->record->getKey())
+            ->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function resolveEstablishmentForLifecycle(array $arguments): ClientEstablishment
+    {
+        return ClientEstablishment::withArchived()
+            ->whereKey($this->establishmentIdArgument($arguments))
+            ->where('client_id', $this->record->getKey())
+            ->firstOrFail();
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function findContactForLifecycle(array $arguments): ?ClientContact
+    {
+        return $this->contactLifecycleQuery()
+            ->whereKey($this->contactIdArgument($arguments))
+            ->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function resolveContactForLifecycle(array $arguments): ClientContact
+    {
+        return $this->contactLifecycleQuery()
+            ->whereKey($this->contactIdArgument($arguments))
+            ->firstOrFail();
+    }
+
+    /**
+     * @return Builder<ClientContact>
+     */
+    private function contactLifecycleQuery(): Builder
+    {
+        $establishmentIds = ClientEstablishment::withArchived()
+            ->where('client_id', $this->record->getKey())
+            ->select('id');
+
+        return ClientContact::withArchived()
+            ->where(function (Builder $query) use ($establishmentIds): void {
+                $query->where('client_id', $this->record->getKey())
+                    ->orWhereIn('client_establishment_id', $establishmentIds);
+            });
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function findAddressForLifecycle(array $arguments): ?ClientAddress
+    {
+        return $this->addressLifecycleQuery()
+            ->whereKey($this->addressIdArgument($arguments))
+            ->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function resolveAddressForLifecycle(array $arguments): ClientAddress
+    {
+        return $this->addressLifecycleQuery()
+            ->whereKey($this->addressIdArgument($arguments))
+            ->firstOrFail();
+    }
+
+    /**
+     * @return Builder<ClientAddress>
+     */
+    private function addressLifecycleQuery(): Builder
+    {
+        $establishmentIds = ClientEstablishment::withArchived()
+            ->where('client_id', $this->record->getKey())
+            ->select('id');
+
+        return ClientAddress::withArchived()
+            ->where(function (Builder $query) use ($establishmentIds): void {
+                $query->where('client_id', $this->record->getKey())
+                    ->orWhereIn('client_establishment_id', $establishmentIds);
+            });
+    }
+
+    private function canArchiveClient(): bool
+    {
+        return (Auth::user()?->can('clients.clients.archive') ?? false)
+            && $this->record->archived_at === null
+            && ! $this->isMergedClient();
+    }
+
+    private function canRestoreClient(): bool
+    {
+        $actor = Auth::user();
+
+        return $actor !== null
+            && $actor->can('clients.clients.restore')
+            && $actor->can('clients.archives.view')
+            && $this->record->archived_at !== null
+            && ! $this->isMergedClient();
+    }
+
+    private function isMergedClient(): bool
+    {
+        return $this->record->merged_into_client_id !== null
+            || $this->record->merged_at !== null;
     }
 }
