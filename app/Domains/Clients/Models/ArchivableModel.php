@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\GuardsClientMutation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -12,6 +13,8 @@ use LogicException;
  */
 abstract class ArchivableModel extends Model
 {
+    use GuardsClientMutation;
+
     protected static function booted(): void
     {
         static::addGlobalScope('active', fn (Builder $query) => $query->whereNull($query->getModel()->qualifyColumn('archived_at')));
@@ -43,9 +46,13 @@ abstract class ArchivableModel extends Model
             return false;
         }
 
-        $this->forceFill(['archived_at' => now()]);
+        $this->assertArchiveLifecycleAllowed();
 
-        return $this->save();
+        return $this->withoutClientMutationGuard(function (): bool {
+            $this->forceFill(['archived_at' => now()]);
+
+            return $this->save();
+        });
     }
 
     public function restoreArchived(): bool
@@ -54,8 +61,24 @@ abstract class ArchivableModel extends Model
             return false;
         }
 
-        $this->forceFill(['archived_at' => null]);
+        $this->assertArchiveLifecycleAllowed();
 
-        return $this->save();
+        return $this->withoutClientMutationGuard(function (): bool {
+            $this->forceFill(['archived_at' => null]);
+
+            return $this->save();
+        });
     }
+
+    protected function assertClientMutationAllowed(): void
+    {
+        if ($this->archived_at !== null) {
+            $this->rejectClientMutation('id', 'Cette fiche archivée ne peut pas être modifiée.');
+        }
+    }
+
+    /**
+     * Checks parent and merge prerequisites before an archive state transition.
+     */
+    protected function assertArchiveLifecycleAllowed(): void {}
 }

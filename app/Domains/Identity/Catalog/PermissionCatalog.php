@@ -10,7 +10,7 @@ namespace App\Domains\Identity\Catalog;
  */
 final class PermissionCatalog
 {
-    public const CATALOG_VERSION = '0.1.0';
+    public const CATALOG_VERSION = '0.2.0';
 
     /**
      * @return array<string, list<string>>
@@ -30,10 +30,21 @@ final class PermissionCatalog
             'clients.clients.view' => ['DIR', 'ADM'],
             'clients.clients.create' => ['DIR', 'ADM'],
             'clients.clients.update' => ['DIR', 'ADM'],
+            'clients.clients.archive' => ['DIR'],
+            'clients.clients.restore' => ['DIR'],
+            'clients.clients.merge' => ['DIR'],
 
             'clients.contacts.view' => ['DIR', 'ADM'],
             'clients.contacts.create' => ['DIR', 'ADM'],
             'clients.contacts.update' => ['DIR', 'ADM'],
+            'clients.contacts.archive' => ['DIR'],
+            'clients.contacts.restore' => ['DIR'],
+
+            'clients.archives.view' => ['DIR', 'ADM'],
+
+            'clients.doublons.view' => ['DIR', 'ADM'],
+            'clients.doublons.detect' => ['DIR', 'ADM'],
+            'clients.doublons.dismiss' => ['DIR'],
 
             'clients.relations_commerciales.view' => ['DIR', 'ADM'],
             'clients.relations_commerciales.create' => ['DIR', 'ADM'],
