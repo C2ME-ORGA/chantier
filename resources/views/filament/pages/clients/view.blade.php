@@ -6,6 +6,7 @@
             'contacts' => 'Contacts',
             'addresses' => 'Adresses',
             'notes' => 'Notes',
+            'history' => 'Historique',
         ];
         $activeTab = in_array($activeTab, array_keys($tabs), true) ? $activeTab : 'general';
         if ($activeTab === 'contacts' && ! $canViewContacts) {
@@ -20,13 +21,13 @@
                 $websiteUrl = $company->website;
             }
         }
-        $directAddresses = $client->addresses;
-        $establishmentAddresses = $client->establishments->flatMap(fn ($establishment) => $establishment->addresses);
-        $allAddresses = $directAddresses->concat($establishmentAddresses);
+        $primaryDirectAddresses = $client->addresses;
+        $primaryEstablishmentAddresses = $client->establishments->flatMap(fn ($establishment) => $establishment->addresses);
+        $allAddresses = $primaryDirectAddresses->concat($primaryEstablishmentAddresses);
         $primaryAddress = $allAddresses->first(
             fn ($address) => $address->types->contains(fn ($type) => $type->pivot->is_primary),
         );
-        $address = $primaryAddress ?? $directAddresses->first() ?? $establishmentAddresses->first();
+        $address = $primaryAddress ?? $primaryDirectAddresses->first() ?? $primaryEstablishmentAddresses->first();
     @endphp
 
     <div class="space-y-6">
@@ -34,11 +35,21 @@
             <div>
                 <div class="text-sm text-gray-500 dark:text-gray-400">{{ $client->reference }}</div>
                 <h2 class="mt-1 text-xl font-semibold text-gray-950 dark:text-white">{{ $this->getTitle() }}</h2>
-                <div class="mt-2">
+                <div class="mt-2 flex flex-wrap items-center gap-2">
                     <x-filament::badge color="info">
                         {{ $client->type === 'company' ? 'Entreprise' : 'Particulier' }}
                     </x-filament::badge>
+
+                    @if ($isArchived)
+                        <x-filament::badge color="warning">Archivé</x-filament::badge>
+                    @endif
                 </div>
+
+                @if ($isArchived && $archivedAt)
+                    <div class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                        Archivé le {{ $archivedAt->format('d/m/Y H:i') }}
+                    </div>
+                @endif
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
@@ -49,6 +60,26 @@
                         icon="heroicon-o-pencil-square"
                     >
                         Modifier
+                    </x-filament::button>
+                @endif
+
+                @if ($canArchiveClient)
+                    <x-filament::button
+                        color="danger"
+                        icon="heroicon-o-archive-box"
+                        wire:click="mountAction('archiveClient')"
+                    >
+                        Archiver
+                    </x-filament::button>
+                @endif
+
+                @if ($canRestoreClient)
+                    <x-filament::button
+                        color="success"
+                        icon="heroicon-o-arrow-uturn-left"
+                        wire:click="mountAction('restoreClient')"
+                    >
+                        Restaurer
                     </x-filament::button>
                 @endif
 
@@ -141,6 +172,12 @@
             </div>
         @elseif ($activeTab === 'establishments')
             <x-filament::section heading="Établissements">
+                @include('filament.pages.clients.partials.archive-state-filter', [
+                    'state' => $establishmentsState,
+                    'property' => 'establishmentsState',
+                    'canViewArchives' => $canViewArchives,
+                ])
+
                 @if ($canUpdateClient && $client->type === 'company')
                     <div class="mb-4 flex justify-end">
                         <x-filament::button
@@ -153,28 +190,60 @@
                     </div>
                 @endif
 
-                @forelse ($client->establishments as $establishment)
+                @forelse ($establishments as $establishment)
                     <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <div class="flex flex-wrap items-center gap-2 font-medium">
                                     {{ $establishment->name ?: 'Établissement sans nom' }}
                                     @if ($establishment->is_head_office)<x-filament::badge color="success">Siège social</x-filament::badge>@endif
+                                    @if ($establishment->archived_at !== null)
+                                        <x-filament::badge color="warning">Archivé</x-filament::badge>
+                                    @endif
                                 </div>
                                 <div class="mt-1 text-sm text-gray-500">SIRET : {{ $establishment->siret ?: '—' }}</div>
+                                @if ($establishment->archived_at !== null)
+                                    <div class="text-sm text-gray-500">Archivé le {{ $establishment->archived_at->format('d/m/Y H:i') }}</div>
+                                @endif
                             </div>
 
-                            @if ($canUpdateClient)
-                                <x-filament::button
-                                    size="sm"
-                                    color="gray"
-                                    outlined
-                                    icon="heroicon-o-pencil-square"
-                                    wire:click="mountAction('editEstablishment', { establishment: {{ $establishment->getKey() }} })"
-                                >
-                                    Modifier
-                                </x-filament::button>
-                            @endif
+                            <div class="flex flex-wrap items-center gap-2">
+                                @if ($this->canEditEstablishment($establishment))
+                                    <x-filament::button
+                                        size="sm"
+                                        color="gray"
+                                        outlined
+                                        icon="heroicon-o-pencil-square"
+                                        wire:click="mountAction('editEstablishment', { establishment: {{ $establishment->getKey() }} })"
+                                    >
+                                        Modifier
+                                    </x-filament::button>
+                                @endif
+
+                                @if ($this->canArchiveEstablishment($establishment))
+                                    <x-filament::button
+                                        size="sm"
+                                        color="danger"
+                                        outlined
+                                        icon="heroicon-o-archive-box"
+                                        wire:click="mountAction('archiveEstablishment', { establishment: {{ $establishment->getKey() }} })"
+                                    >
+                                        Archiver
+                                    </x-filament::button>
+                                @endif
+
+                                @if ($this->canRestoreEstablishment($establishment))
+                                    <x-filament::button
+                                        size="sm"
+                                        color="success"
+                                        outlined
+                                        icon="heroicon-o-arrow-uturn-left"
+                                        wire:click="mountAction('restoreEstablishment', { establishment: {{ $establishment->getKey() }} })"
+                                    >
+                                        Restaurer
+                                    </x-filament::button>
+                                @endif
+                            </div>
                         </div>
 
                         @foreach ($establishment->addresses as $address)
@@ -192,6 +261,12 @@
             </x-filament::section>
         @elseif ($activeTab === 'contacts' && $canViewContacts)
             <x-filament::section heading="Contacts">
+                @include('filament.pages.clients.partials.archive-state-filter', [
+                    'state' => $contactsState,
+                    'property' => 'contactsState',
+                    'canViewArchives' => $canViewArchives,
+                ])
+
                 @if ($canCreateContact)
                     <div class="mb-4 flex justify-end">
                         <x-filament::button
@@ -204,9 +279,6 @@
                     </div>
                 @endif
 
-                @php
-                    $contacts = $client->allContacts;
-                @endphp
                 @forelse ($contacts as $contact)
                     <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
                         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -214,22 +286,61 @@
                                 <div class="font-medium">
                                     {{ trim(($contact->title ? $contact->title.' ' : '').($contact->first_name ? $contact->first_name.' ' : '').$contact->last_name) }}
                                     @if ($contact->is_primary)<x-filament::badge color="success">Principal</x-filament::badge>@endif
+                                    @if ($contact->archived_at !== null)
+                                        <x-filament::badge color="warning">Archivé</x-filament::badge>
+                                    @endif
                                 </div>
                                 @if ($contact->job_title)<div class="text-sm text-gray-500">{{ $contact->job_title }}</div>@endif
-                                @if ($contact->establishment)<div class="text-sm text-gray-500">{{ $contact->establishment->name ?: 'Établissement' }}</div>@endif
+                                @if ($contact->establishment)
+                                    <div class="text-sm text-gray-500">
+                                        {{ $contact->establishment->name ?: 'Établissement' }}
+                                        @if ($contact->establishment->archived_at !== null)
+                                            <x-filament::badge color="warning">Établissement archivé</x-filament::badge>
+                                        @endif
+                                    </div>
+                                @endif
+                                @if ($contact->archived_at !== null)
+                                    <div class="text-sm text-gray-500">Archivé le {{ $contact->archived_at->format('d/m/Y H:i') }}</div>
+                                @endif
                             </div>
 
-                            @if ($canUpdateContact)
-                                <x-filament::button
-                                    size="sm"
-                                    color="gray"
-                                    outlined
-                                    icon="heroicon-o-pencil-square"
-                                    wire:click="mountAction('editContact', { contact: {{ $contact->getKey() }} })"
-                                >
-                                    Modifier
-                                </x-filament::button>
-                            @endif
+                            <div class="flex flex-wrap items-center gap-2">
+                                @if ($this->canEditContact($contact))
+                                    <x-filament::button
+                                        size="sm"
+                                        color="gray"
+                                        outlined
+                                        icon="heroicon-o-pencil-square"
+                                        wire:click="mountAction('editContact', { contact: {{ $contact->getKey() }} })"
+                                    >
+                                        Modifier
+                                    </x-filament::button>
+                                @endif
+
+                                @if ($this->canArchiveContact($contact))
+                                    <x-filament::button
+                                        size="sm"
+                                        color="danger"
+                                        outlined
+                                        icon="heroicon-o-archive-box"
+                                        wire:click="mountAction('archiveContact', { contact: {{ $contact->getKey() }} })"
+                                    >
+                                        Archiver
+                                    </x-filament::button>
+                                @endif
+
+                                @if ($this->canRestoreContact($contact))
+                                    <x-filament::button
+                                        size="sm"
+                                        color="success"
+                                        outlined
+                                        icon="heroicon-o-arrow-uturn-left"
+                                        wire:click="mountAction('restoreContact', { contact: {{ $contact->getKey() }} })"
+                                    >
+                                        Restaurer
+                                    </x-filament::button>
+                                @endif
+                            </div>
                         </div>
 
                         <div class="mt-2 flex flex-wrap gap-4 text-sm">
@@ -251,6 +362,12 @@
             </x-filament::section>
         @elseif ($activeTab === 'addresses')
             <x-filament::section heading="Adresses du client">
+                @include('filament.pages.clients.partials.archive-state-filter', [
+                    'state' => $addressesState,
+                    'property' => 'addressesState',
+                    'canViewArchives' => $canViewArchives,
+                ])
+
                 @if ($canUpdateClient)
                     <div class="mb-4 flex justify-end">
                         <x-filament::button
@@ -267,11 +384,19 @@
                     <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
                         <div class="flex flex-wrap items-start justify-between gap-3">
                             <div>
-                                <div class="font-medium">{{ $address->label ?: 'Adresse' }}</div>
+                                <div class="font-medium">
+                                    {{ $address->label ?: 'Adresse' }}
+                                    @if ($address->archived_at !== null)
+                                        <x-filament::badge color="warning">Archivé</x-filament::badge>
+                                    @endif
+                                </div>
                                 <div class="text-sm">{{ $address->line_1 }}</div>
                                 @if ($address->line_2)<div class="text-sm">{{ $address->line_2 }}</div>@endif
                                 @if ($address->line_3)<div class="text-sm">{{ $address->line_3 }}</div>@endif
                                 <div class="text-sm">{{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}</div>
+                                @if ($address->archived_at !== null)
+                                    <div class="text-sm text-gray-500">Archivé le {{ $address->archived_at->format('d/m/Y H:i') }}</div>
+                                @endif
                                 <div class="mt-2 flex flex-wrap gap-2">
                                     @foreach ($address->types as $type)
                                         <x-filament::badge color="{{ $type->pivot->is_primary ? 'success' : 'gray' }}">
@@ -281,39 +406,76 @@
                                 </div>
                             </div>
 
-                            @if ($canUpdateClient)
-                                <x-filament::button
-                                    size="sm"
-                                    color="gray"
-                                    outlined
-                                    icon="heroicon-o-pencil-square"
-                                    wire:click="mountAction('editAddress', { address: {{ $address->getKey() }} })"
-                                >
-                                    Modifier
-                                </x-filament::button>
-                            @endif
+                            <div class="flex flex-wrap items-center gap-2">
+                                @if ($this->canEditAddress($address))
+                                    <x-filament::button
+                                        size="sm"
+                                        color="gray"
+                                        outlined
+                                        icon="heroicon-o-pencil-square"
+                                        wire:click="mountAction('editAddress', { address: {{ $address->getKey() }} })"
+                                    >
+                                        Modifier
+                                    </x-filament::button>
+                                @endif
+
+                                @if ($this->canArchiveAddress($address))
+                                    <x-filament::button
+                                        size="sm"
+                                        color="danger"
+                                        outlined
+                                        icon="heroicon-o-archive-box"
+                                        wire:click="mountAction('archiveAddress', { address: {{ $address->getKey() }} })"
+                                    >
+                                        Archiver
+                                    </x-filament::button>
+                                @endif
+
+                                @if ($this->canRestoreAddress($address))
+                                    <x-filament::button
+                                        size="sm"
+                                        color="success"
+                                        outlined
+                                        icon="heroicon-o-arrow-uturn-left"
+                                        wire:click="mountAction('restoreAddress', { address: {{ $address->getKey() }} })"
+                                    >
+                                        Restaurer
+                                    </x-filament::button>
+                                @endif
+                            </div>
                         </div>
                     </div>
                 @empty
                     <p class="text-sm text-gray-500">Aucune adresse directement rattachée au client.</p>
                 @endforelse
 
-                @if ($client->establishments->isNotEmpty())
+                @if ($establishmentAddresses->isNotEmpty())
                     <div class="mt-6">
                         <h3 class="font-medium">Adresses des établissements</h3>
-                        @foreach ($client->establishments as $establishment)
-                            @foreach ($establishment->addresses as $address)
-                                <div class="mt-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                                    <div class="flex flex-wrap items-start justify-between gap-3">
-                                        <div>
-                                            <div class="font-medium">{{ $establishment->name ?: 'Établissement' }}</div>
-                                            {{ $address->line_1 }}, {{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}
-                                            @foreach ($address->types as $type)
-                                                <span class="text-gray-500"> · {{ $type->name }}{{ $type->pivot->is_primary ? ' (principale)' : '' }}</span>
-                                            @endforeach
+                        @foreach ($establishmentAddresses as $address)
+                            <div class="mt-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <div class="font-medium">
+                                            {{ $address->establishment?->name ?: 'Établissement' }}
+                                            @if ($address->establishment?->archived_at !== null)
+                                                <x-filament::badge color="warning">Établissement archivé</x-filament::badge>
+                                            @endif
+                                            @if ($address->archived_at !== null)
+                                                <x-filament::badge color="warning">Archivé</x-filament::badge>
+                                            @endif
                                         </div>
+                                        {{ $address->line_1 }}, {{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}
+                                        @foreach ($address->types as $type)
+                                            <span class="text-gray-500"> · {{ $type->name }}{{ $type->pivot->is_primary ? ' (principale)' : '' }}</span>
+                                        @endforeach
+                                        @if ($address->archived_at !== null)
+                                            <div class="text-gray-500">Archivé le {{ $address->archived_at->format('d/m/Y H:i') }}</div>
+                                        @endif
+                                    </div>
 
-                                        @if ($canUpdateClient)
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        @if ($this->canEditAddress($address))
                                             <x-filament::button
                                                 size="sm"
                                                 color="gray"
@@ -324,9 +486,33 @@
                                                 Modifier
                                             </x-filament::button>
                                         @endif
+
+                                        @if ($this->canArchiveAddress($address))
+                                            <x-filament::button
+                                                size="sm"
+                                                color="danger"
+                                                outlined
+                                                icon="heroicon-o-archive-box"
+                                                wire:click="mountAction('archiveAddress', { address: {{ $address->getKey() }} })"
+                                            >
+                                                Archiver
+                                            </x-filament::button>
+                                        @endif
+
+                                        @if ($this->canRestoreAddress($address))
+                                            <x-filament::button
+                                                size="sm"
+                                                color="success"
+                                                outlined
+                                                icon="heroicon-o-arrow-uturn-left"
+                                                wire:click="mountAction('restoreAddress', { address: {{ $address->getKey() }} })"
+                                            >
+                                                Restaurer
+                                            </x-filament::button>
+                                        @endif
                                     </div>
                                 </div>
-                            @endforeach
+                            </div>
                         @endforeach
                     </div>
                 @endif
@@ -355,6 +541,45 @@
                     </div>
                 @empty
                     <p class="text-sm text-gray-500">Aucune note renseignée.</p>
+                @endforelse
+            </x-filament::section>
+        @elseif ($activeTab === 'history')
+            <x-filament::section heading="Historique">
+                @forelse ($history as $entry)
+                    @php
+                        $log = $entry->log;
+                        $actionLabel = match ($log->action) {
+                            'archived' => 'Archivage',
+                            'restored' => 'Restauration',
+                            default => $log->action,
+                        };
+                    @endphp
+                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-filament::badge color="gray">{{ $entry->category }}</x-filament::badge>
+                                <span class="font-medium">{{ $actionLabel }}</span>
+                                <span class="text-sm text-gray-500 dark:text-gray-400">{{ $entry->subjectLabel }}</span>
+                            </div>
+                            <div class="text-sm text-gray-500 dark:text-gray-400">
+                                {{ $log->occurred_at?->format('d/m/Y H:i') }}
+                            </div>
+                        </div>
+
+                        <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            {{ $log->actor?->name ?: 'Utilisateur inconnu' }}
+                        </div>
+
+                        @if (filled($log->context))
+                            <div class="mt-1 flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
+                                @foreach ($log->context as $key => $value)
+                                    <span>{{ $key }} : {{ is_scalar($value) || $value === null ? ($value ?? '—') : json_encode($value) }}</span>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                @empty
+                    <p class="text-sm text-gray-500">Aucun événement enregistré.</p>
                 @endforelse
             </x-filament::section>
         @endif

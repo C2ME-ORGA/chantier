@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\GuardsClientMutation;
 use Database\Factories\ClientIndividualDetailFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,6 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 final class ClientIndividualDetail extends Model
 {
+    use GuardsClientMutation;
+
     /** @use HasFactory<ClientIndividualDetailFactory> */
     use HasFactory;
 
@@ -31,6 +34,11 @@ final class ClientIndividualDetail extends Model
                 ]);
             }
         });
+    }
+
+    protected function assertClientMutationAllowed(): void
+    {
+        $this->ensureActiveClientForMutation((int) $this->client_id);
     }
 
     /** @return BelongsTo<Client, $this> */

@@ -28,6 +28,36 @@ final class ClientContact extends ArchivableModel
         return ['is_primary' => 'boolean', 'archived_at' => 'datetime'];
     }
 
+    protected function assertClientMutationAllowed(): void
+    {
+        parent::assertClientMutationAllowed();
+        $this->assertParentAllowsArchiveLifecycle();
+    }
+
+    protected function assertArchiveLifecycleAllowed(): void
+    {
+        $this->assertParentAllowsArchiveLifecycle();
+    }
+
+    private function assertParentAllowsArchiveLifecycle(): void
+    {
+        if ($this->client_id !== null) {
+            $this->ensureActiveClientForMutation((int) $this->client_id);
+
+            return;
+        }
+
+        if ($this->client_establishment_id !== null) {
+            // Preserve the domain message raised by the saving hook when the
+            // establishment does not exist.
+            if (ClientEstablishment::withArchived()->find((int) $this->client_establishment_id) === null) {
+                return;
+            }
+
+            $this->ensureActiveEstablishmentForMutation((int) $this->client_establishment_id);
+        }
+    }
+
     protected static function booted(): void
     {
         parent::booted();
@@ -76,7 +106,7 @@ final class ClientContact extends ArchivableModel
 
             $query->where(function ($q) use ($clientId): void {
                 $q->where('client_id', $clientId)
-                    ->orWhereIn('client_establishment_id', ClientEstablishment::withArchived()
+                    ->orWhereIn('client_establishment_id', ClientEstablishment::query()
                         ->where('client_id', $clientId)
                         ->select('id'));
             });

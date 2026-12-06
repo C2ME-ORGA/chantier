@@ -105,15 +105,20 @@ trait InteractsWithClientRelations
         return $contact;
     }
 
-    protected function resolveAddress(Client $client, int $addressId): ClientAddress
+    protected function resolveAddress(Client $client, int $addressId, bool $lockForUpdate = false): ClientAddress
     {
-        $address = ClientAddress::query()
+        $query = ClientAddress::query()
             ->whereKey($addressId)
             ->where(function ($query) use ($client): void {
                 $query->where('client_id', $client->getKey())
                     ->orWhereHas('establishment', fn ($establishment) => $establishment->where('client_id', $client->getKey()));
-            })
-            ->first();
+            });
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        $address = $query->first();
 
         if (! $address instanceof ClientAddress) {
             throw ValidationException::withMessages([
@@ -122,6 +127,54 @@ trait InteractsWithClientRelations
         }
 
         return $address;
+    }
+
+    protected function assertContactParentIsActiveForUpdate(Client $client, ClientContact $contact): void
+    {
+        if ($contact->client_establishment_id === null) {
+            return;
+        }
+
+        $establishment = ClientEstablishment::withArchived()
+            ->whereKey($contact->client_establishment_id)
+            ->where('client_id', $client->getKey())
+            ->first();
+
+        if (! $establishment instanceof ClientEstablishment) {
+            throw ValidationException::withMessages([
+                'client_establishment_id' => 'L’établissement de rattachement du contact est introuvable.',
+            ]);
+        }
+
+        if ($establishment->archived_at !== null) {
+            throw ValidationException::withMessages([
+                'client_establishment_id' => 'L’établissement parent est archivé : aucune modification n’est autorisée.',
+            ]);
+        }
+    }
+
+    protected function assertAddressParentIsActiveForUpdate(Client $client, ClientAddress $address): void
+    {
+        if ($address->client_establishment_id === null) {
+            return;
+        }
+
+        $establishment = ClientEstablishment::withArchived()
+            ->whereKey($address->client_establishment_id)
+            ->where('client_id', $client->getKey())
+            ->first();
+
+        if (! $establishment instanceof ClientEstablishment) {
+            throw ValidationException::withMessages([
+                'client_establishment_id' => 'L’établissement de rattachement de l’adresse est introuvable.',
+            ]);
+        }
+
+        if ($establishment->archived_at !== null) {
+            throw ValidationException::withMessages([
+                'client_establishment_id' => 'L’établissement parent est archivé : aucune modification n’est autorisée.',
+            ]);
+        }
     }
 
     protected function assignContactOwner(ClientContact $contact, Client $client, mixed $establishmentId): void

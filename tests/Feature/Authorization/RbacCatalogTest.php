@@ -52,6 +52,31 @@ test('les associations de rôles suivent le catalogue explicite', function () {
         ->and($salarie->hasPermissionTo('identity.admin_panel.access'))->toBeFalse();
 });
 
+test('les permissions CHAN-52 sont attribuées sans nouveau droit SA', function () {
+    $expectedAssignments = [
+        'clients.archives.view' => ['DIR', 'ADM'],
+        'clients.clients.archive' => ['DIR'],
+        'clients.clients.restore' => ['DIR'],
+        'clients.clients.merge' => ['DIR'],
+        'clients.contacts.archive' => ['DIR'],
+        'clients.contacts.restore' => ['DIR'],
+        'clients.doublons.view' => ['DIR', 'ADM'],
+        'clients.doublons.detect' => ['DIR', 'ADM'],
+        'clients.doublons.dismiss' => ['DIR'],
+    ];
+
+    foreach ($expectedAssignments as $permission => $roles) {
+        expect(PermissionCatalog::all())->toHaveKey($permission)
+            ->and(PermissionCatalog::all()[$permission])->toBe($roles);
+
+        foreach (array_keys(RoleCatalog::all()) as $roleName) {
+            $role = Role::findByName($roleName, 'web');
+
+            expect($role->hasPermissionTo($permission))->toBe(in_array($roleName, $roles, true));
+        }
+    }
+});
+
 test('le seeder est réexécutable sans créer de doublons', function () {
     $expectedRoles = count(RoleCatalog::all());
     $expectedPermissions = count(PermissionCatalog::all());

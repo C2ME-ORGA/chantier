@@ -30,6 +30,7 @@ final class UpdateClientContact
         return DB::transaction(function () use ($client, $contactId, $data, $lastName, $methods): ClientContact {
             $lockedClient = $this->lockActiveClient($client);
             $contact = $this->resolveContact($lockedClient, $contactId, lockForUpdate: true);
+            $this->assertContactParentIsActiveForUpdate($lockedClient, $contact);
 
             $this->assignContactOwner($contact, $lockedClient, $data['client_establishment_id'] ?? null);
             $contact->title = $this->stringOrNull($data['title'] ?? null);

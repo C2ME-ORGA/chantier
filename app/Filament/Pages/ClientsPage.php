@@ -2,19 +2,24 @@
 
 namespace App\Filament\Pages;
 
+use App\Domains\Clients\Actions\ArchiveClient;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Normalizers\PhoneNormalizer;
 use App\Domains\Clients\Normalizers\SirenNormalizer;
 use App\Domains\Clients\Normalizers\SiretNormalizer;
+use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class ClientsPage extends Page implements HasTable
@@ -83,6 +88,11 @@ class ClientsPage extends Page implements HasTable
                     default => 'Non défini',
                 })
                 ->sortable(),
+            TextColumn::make('archive_state')
+                ->label('État')
+                ->badge()
+                ->state(fn (Client $record): string => $record->archived_at === null ? 'Actif' : 'Archivé')
+                ->color(fn (string $state): string => $state === 'Archivé' ? 'warning' : 'success'),
             TextColumn::make('display_name')
                 ->label('Client')
                 ->state(fn (Client $record): string => $record->type === 'company'
@@ -194,10 +204,41 @@ class ClientsPage extends Page implements HasTable
                 ->toggleable();
         }
 
+        $canViewArchives = self::canViewArchives();
+
         return $table
             ->query(Client::query()->with($relations))
             ->columns($columns)
             ->filters([
+                SelectFilter::make('archive_state')
+                    ->label('État du client')
+                    ->options($canViewArchives
+                        ? [
+                            'active' => 'Actifs',
+                            'archived' => 'Archivés',
+                            'all' => 'Tous',
+                        ]
+                        : [
+                            'active' => 'Actifs',
+                        ])
+                    ->default('active')
+                    ->query(function (Builder $query, array $data) use ($canViewArchives): Builder {
+                        $state = $data['value'] ?? 'active';
+
+                        if (! is_string($state) || ! in_array($state, ['active', 'archived', 'all'], true)) {
+                            throw new AuthorizationException('État de consultation invalide.');
+                        }
+
+                        if ($state !== 'active' && ! $canViewArchives) {
+                            throw new AuthorizationException('Vous n’êtes pas autorisé à consulter les archives clients.');
+                        }
+
+                        return match ($state) {
+                            'archived' => $query->withoutGlobalScope('active')->whereNotNull('archived_at'),
+                            'all' => $query->withoutGlobalScope('active'),
+                            default => $query,
+                        };
+                    }),
                 SelectFilter::make('type')
                     ->label('Type de client')
                     ->options([
@@ -210,9 +251,64 @@ class ClientsPage extends Page implements HasTable
                     ->label('Consulter')
                     ->icon('heroicon-o-eye')
                     ->url(fn (Client $record): string => ViewClientPage::getUrl(['client' => $record->getKey()])),
+                Action::make('archive')
+                    ->label('Archiver')
+                    ->icon('heroicon-o-archive-box')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('Archiver ce client ?')
+                    ->modalDescription('Le client sera conservé et retiré des listes actives. Ses données associées ne seront pas archivées automatiquement.')
+                    ->modalSubmitActionLabel('Archiver')
+                    ->visible(fn (Client $record): bool => self::canArchiveClient($record))
+                    ->action(function (Client $record): void {
+                        try {
+                            app(ArchiveClient::class)->handle($this->actor(), $record);
+                        } catch (ValidationException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Archivage impossible')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Client archivé')
+                            ->send();
+
+                        $this->flushCachedTableRecords();
+                    }),
             ])
             ->defaultSort('reference')
             ->paginated([10, 25, 50, 100])
             ->defaultPaginationPageOption(25);
+    }
+
+    private static function canViewArchives(): bool
+    {
+        return Auth::user()?->can('clients.archives.view') ?? false;
+    }
+
+    private static function canArchiveClient(Client $client): bool
+    {
+        return (Auth::user()?->can('clients.clients.archive') ?? false)
+            && $client->archived_at === null
+            && ! self::isMerged($client);
+    }
+
+    private static function isMerged(Client $client): bool
+    {
+        return $client->merged_into_client_id !== null || $client->merged_at !== null;
+    }
+
+    private function actor(): User
+    {
+        $actor = Auth::user();
+
+        abort_unless($actor instanceof User, 403);
+
+        return $actor;
     }
 }

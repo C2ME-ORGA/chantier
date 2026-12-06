@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\GuardsClientMutation;
 use App\Domains\Clients\Services\ClientIdentifierNormalizer;
 use Database\Factories\ClientCompanyDetailFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class ClientCompanyDetail extends Model
 {
+    use GuardsClientMutation;
+
     /** @use HasFactory<ClientCompanyDetailFactory> */
     use HasFactory;
 
@@ -49,6 +52,11 @@ final class ClientCompanyDetail extends Model
     protected function casts(): array
     {
         return ['share_capital' => 'decimal:2', 'incorporation_date' => 'date'];
+    }
+
+    protected function assertClientMutationAllowed(): void
+    {
+        $this->ensureActiveClientForMutation((int) $this->client_id);
     }
 
     /** @return BelongsTo<Client, $this> */
