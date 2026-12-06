@@ -158,7 +158,7 @@ Ne pas recopier ni redéfinir ces procédures dans ce fichier. Pour les question
 
 ## Foundational Context
 
-This application is a Laravel application running on PHP 8.5. Always use the APIs that match the installed major version of each package — do not assume a version.
+This application is a Laravel application whose reference runtime is PHP 8.4, matching the PHP-FPM 8.4 production environment. The `composer.json` manifest allows `^8.4.1`. A newer PHP CLI available locally (such as PHP 8.5) is a development tool, not a project requirement. Always use the APIs that match the installed major version of each package — do not assume a version.
 
 Before relying on a package's API, confirm its installed version:
 - PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.
@@ -219,7 +219,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Project Rules
 
-- This project contains committed, area-grouped rules in `.ai/rules` when that directory exists, including path-scoped framework guidelines under `.ai/rules/boost`. Before you enter plan mode or create/edit any file, you MUST first: open @.ai/rules/index.md (it maps file globs to rule files), read every rule file whose globs cover the path(s) in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match alone misses. Do not write code until you have read and are following every matching rule. If `.ai/rules` does not exist, continue without it.
+- This repository does not currently ship a committed `.ai/rules` directory, so do not assume that area-grouped or path-scoped project rules already exist. If such a directory is added later, read `.ai/rules/index.md` (it maps file globs to rule files), read every rule file whose globs cover the path(s) in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match alone misses before editing any file.
 
 ## Artisan
 
@@ -248,7 +248,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 # Deployment
 
-- Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
+- The application is self-hosted, not deployed on Laravel Cloud. The documented production environment is Ubuntu 24.04 LTS with aaPanel and PHP-FPM, on a self-administered server. Deployment is performed with `.github/scripts/deploy/remote-deploy.sh`; no other deployment procedure is defined here.
 
 === herd rules ===
 
