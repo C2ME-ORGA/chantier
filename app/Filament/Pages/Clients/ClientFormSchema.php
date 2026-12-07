@@ -17,7 +17,7 @@ final class ClientFormSchema
     /**
      * @return array<int, Component>
      */
-    public static function components(?string $reference = null): array
+    public static function components(?string $reference = null, bool $liveCompanySearch = false): array
     {
         return [
             Section::make('Identification')
@@ -25,35 +25,50 @@ final class ClientFormSchema
                     Placeholder::make('reference_display')
                         ->label('Référence client')
                         ->content($reference ?? 'Générée automatiquement à l’enregistrement.'),
-                    Select::make('type')
-                        ->label('Type de client')
-                        ->options([
-                            'company' => 'Entreprise',
-                            'individual' => 'Particulier',
-                        ])
-                        ->required()
-                        ->live()
-                        ->native(false),
+                    self::withSuggestionRefresh(
+                        Select::make('type')
+                            ->label('Type de client')
+                            ->options([
+                                'company' => 'Entreprise',
+                                'individual' => 'Particulier',
+                            ])
+                            ->required()
+                            ->live()
+                            ->native(false),
+                        $liveCompanySearch,
+                    ),
                 ])
                 ->columns(2),
             Section::make('Informations entreprise')
                 ->visible(fn (Get $get): bool => $get('type') === 'company')
                 ->schema([
-                    TextInput::make('legal_name')
-                        ->label('Raison sociale')
-                        ->required(fn (Get $get): bool => $get('type') === 'company')
-                        ->maxLength(255),
-                    TextInput::make('trade_name')
-                        ->label('Nom commercial')
-                        ->maxLength(255),
-                    TextInput::make('siren')
-                        ->label('SIREN')
-                        ->maxLength(20)
-                        ->rule(new SirenRule),
-                    TextInput::make('vat_number')
-                        ->label('Numéro de TVA intracommunautaire')
-                        ->maxLength(20)
-                        ->rule(new VatNumberRule),
+                    self::withSuggestionRefresh(
+                        TextInput::make('legal_name')
+                            ->label('Raison sociale')
+                            ->required(fn (Get $get): bool => $get('type') === 'company')
+                            ->maxLength(255),
+                        $liveCompanySearch,
+                    ),
+                    self::withSuggestionRefresh(
+                        TextInput::make('trade_name')
+                            ->label('Nom commercial')
+                            ->maxLength(255),
+                        $liveCompanySearch,
+                    ),
+                    self::withSuggestionRefresh(
+                        TextInput::make('siren')
+                            ->label('SIREN')
+                            ->maxLength(20)
+                            ->rule(new SirenRule),
+                        $liveCompanySearch,
+                    ),
+                    self::withSuggestionRefresh(
+                        TextInput::make('vat_number')
+                            ->label('Numéro de TVA intracommunautaire')
+                            ->maxLength(20)
+                            ->rule(new VatNumberRule),
+                        $liveCompanySearch,
+                    ),
                     TextInput::make('legal_form')
                         ->label('Forme juridique')
                         ->maxLength(100),
@@ -66,11 +81,14 @@ final class ClientFormSchema
                         ->maxLength(10),
                     DatePicker::make('incorporation_date')
                         ->label('Date de création'),
-                    TextInput::make('website')
-                        ->label('Site internet')
-                        ->maxLength(255)
-                        ->rules(['url:http,https'])
-                        ->columnSpanFull(),
+                    self::withSuggestionRefresh(
+                        TextInput::make('website')
+                            ->label('Site internet')
+                            ->maxLength(255)
+                            ->rules(['url:http,https'])
+                            ->columnSpanFull(),
+                        $liveCompanySearch,
+                    ),
                 ])
                 ->columns(2),
             Section::make('Informations particulier')
@@ -95,5 +113,22 @@ final class ClientFormSchema
                 ])
                 ->columns(2),
         ];
+    }
+
+    private static function withSuggestionRefresh(Select|TextInput $field, bool $enabled): Select|TextInput
+    {
+        if (! $enabled) {
+            return $field;
+        }
+
+        if ($field instanceof TextInput) {
+            $field->live(onBlur: true);
+        }
+
+        return $field->afterStateUpdated(static function (mixed $livewire): void {
+            if (is_object($livewire) && method_exists($livewire, 'searchAttachmentSuggestions')) {
+                $livewire->searchAttachmentSuggestions();
+            }
+        });
     }
 }
