@@ -136,6 +136,57 @@ final class ClientComparisonProfileBuilder
         );
     }
 
+    /**
+     * Builds an in-memory profile for unsaved creation-form data.
+     *
+     * No identifier is assigned to persisted records: the draft uses client id
+     * 0 so it can be compared without writing anything to the database.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function buildFromInput(array $data): ClientComparisonProfile
+    {
+        $type = $data['type'] ?? null;
+
+        if (! is_string($type) || ! in_array($type, ['company', 'individual'], true)) {
+            throw new InvalidArgumentException('Le type de client saisi est invalide.');
+        }
+
+        $legalName = $this->stringOrNull($data['legal_name'] ?? null);
+        $tradeName = $this->stringOrNull($data['trade_name'] ?? null);
+        $firstName = $this->stringOrNull($data['first_name'] ?? null);
+        $lastName = $this->stringOrNull($data['last_name'] ?? null);
+
+        return new ClientComparisonProfile(
+            clientId: 0,
+            clientType: $type,
+            reference: 'BROUILLON',
+            archived: false,
+            merged: false,
+            mergedIntoClientId: null,
+            legalName: $legalName,
+            legalNameNormalized: $this->normalizeName($legalName),
+            legalNameWithoutLegalForm: $legalName === null ? null : $this->stringOrNull(
+                $this->companyNameNormalizer->normalizeWithoutLegalForm($legalName),
+            ),
+            tradeName: $tradeName,
+            tradeNameNormalized: $this->normalizeName($tradeName),
+            legalForm: $this->stringOrNull($data['legal_form'] ?? null),
+            siren: $this->stringOrNull($data['siren'] ?? null),
+            normalizedSiren: $this->normalizeIdentifier($this->stringOrNull($data['siren'] ?? null), $this->sirenNormalizer->normalize(...)),
+            vatNumber: $this->stringOrNull($data['vat_number'] ?? null),
+            normalizedVatNumber: $this->normalizeIdentifier($this->stringOrNull($data['vat_number'] ?? null), $this->vatNumberNormalizer->normalize(...)),
+            website: $this->stringOrNull($data['website'] ?? null),
+            firstName: $firstName,
+            firstNameNormalized: $this->normalizeName($firstName),
+            lastName: $lastName,
+            lastNameNormalized: $this->normalizeName($lastName),
+            establishments: [],
+            addresses: [],
+            contacts: [],
+        );
+    }
+
     private function loadClient(Client $client, ClientComparisonMode $mode): ?Client
     {
         $relations = $mode->includesArchived()
