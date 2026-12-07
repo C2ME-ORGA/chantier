@@ -25,8 +25,10 @@
                                     @if ($suggestion['siren_match'])
                                         <x-filament::badge color="success">SIREN identique</x-filament::badge>
                                     @endif
-                                    <x-filament::badge color="info">Score : {{ $suggestion['score'] }} / 100</x-filament::badge>
-                                    <x-filament::badge color="gray">{{ $suggestion['level'] }}</x-filament::badge>
+                                    @if (isset($suggestion['score'], $suggestion['level']))
+                                        <x-filament::badge color="info">Score : {{ $suggestion['score'] }} / 100</x-filament::badge>
+                                        <x-filament::badge color="gray">{{ $suggestion['level'] }}</x-filament::badge>
+                                    @endif
                                 </div>
                             </div>
 

@@ -52,6 +52,22 @@ class CreateClientPage extends Page
         ]);
     }
 
+    public function hydrate(): void
+    {
+        if ($this->canViewDuplicateScoring()) {
+            return;
+        }
+
+        $this->attachmentSuggestions = array_map(
+            static function (array $suggestion): array {
+                unset($suggestion['score'], $suggestion['level']);
+
+                return $suggestion;
+            },
+            $this->attachmentSuggestions,
+        );
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -225,7 +241,7 @@ class CreateClientPage extends Page
      */
     private function mapSuggestion(ClientAttachmentSuggestion $suggestion): array
     {
-        return [
+        $mapped = [
             'client_id' => $suggestion->clientId,
             'reference' => $suggestion->reference,
             'display_name' => $suggestion->displayName(),
@@ -235,12 +251,17 @@ class CreateClientPage extends Page
             'siret' => $suggestion->siret,
             'address' => $suggestion->address,
             'reasons' => $suggestion->reasons,
-            'score' => $suggestion->score,
-            'level' => $suggestion->level->label(),
             'siren_match' => $suggestion->sirenMatch,
             'incompatible_siren' => $suggestion->hasIncompatibleSiren,
             'url' => ViewClientPage::getUrl(['client' => $suggestion->clientId]),
         ];
+
+        if ($this->canViewDuplicateScoring()) {
+            $mapped['score'] = $suggestion->score;
+            $mapped['level'] = $suggestion->level->label();
+        }
+
+        return $mapped;
     }
 
     /**
@@ -261,6 +282,11 @@ class CreateClientPage extends Page
     private function canLookupExistingClients(): bool
     {
         return Auth::user()?->can('clients.clients.view') ?? false;
+    }
+
+    private function canViewDuplicateScoring(): bool
+    {
+        return Auth::user()?->can('clients.doublons.view') ?? false;
     }
 
     private function resetAttachmentSuggestionState(bool $keepConfirmed = false): void

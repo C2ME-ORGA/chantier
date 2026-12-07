@@ -31,6 +31,19 @@ function attachmentSuggestionsLimitedUser(): User
     return $user;
 }
 
+function attachmentSuggestionsClientViewer(): User
+{
+    $user = User::factory()->create();
+    $user->givePermissionTo([
+        'identity.admin_panel.access',
+        'clients.clients.view',
+        'clients.clients.create',
+    ]);
+    $user->saveAppAuthenticationSecret('test-totp-secret');
+
+    return $user;
+}
+
 /**
  * @param  array<string, mixed>  $overrides
  */
@@ -85,6 +98,96 @@ it('affiche les entreprises correspondantes et attend un choix explicite à la c
         ->and($fresh->merged_at)->toBeNull()
         ->and($fresh->archived_at)->toBeNull()
         ->and($fresh->companyDetails->legal_name)->toBe('Entreprise Existante Formulaire');
+});
+
+it('expose le score et le niveau aux utilisateurs autorisés aux doublons', function (): void {
+    attachmentSuggestionsCompany('Entreprise Score Autorisé', [
+        'siren' => '123456782',
+    ]);
+
+    $component = Livewire::actingAs(attachmentSuggestionsAdmin())
+        ->test(CreateClientPage::class)
+        ->fillForm([
+            'type' => 'company',
+            'legal_name' => 'Entreprise Score Autorisé',
+            'siren' => '123456782',
+        ])
+        ->call('create')
+        ->assertSet('showAttachmentSuggestions', true);
+
+    $suggestions = $component->get('attachmentSuggestions');
+
+    expect($suggestions)->toHaveCount(1)
+        ->and($suggestions[0])->toHaveKeys(['score', 'level'])
+        ->and($suggestions[0]['score'])->toBeInt()
+        ->and($suggestions[0]['level'])->toBeString();
+
+    $component->assertSee('Score :');
+});
+
+it('ne transmet ni n’affiche le score et le niveau sans permission doublons', function (): void {
+    $existing = attachmentSuggestionsCompany('Entreprise Sans Score', [
+        'siren' => '123456782',
+        'trade_name' => 'Nom Commercial Sans Score',
+    ]);
+
+    $component = Livewire::actingAs(attachmentSuggestionsClientViewer())
+        ->test(CreateClientPage::class)
+        ->fillForm([
+            'type' => 'company',
+            'legal_name' => 'Entreprise Sans Score',
+            'siren' => '123456782',
+        ])
+        ->call('create')
+        ->assertSet('showAttachmentSuggestions', true);
+
+    $suggestions = $component->get('attachmentSuggestions');
+
+    expect($suggestions)->toHaveCount(1)
+        ->and($suggestions[0])->not->toHaveKey('score')
+        ->and($suggestions[0])->not->toHaveKey('level')
+        ->and($suggestions[0]['client_id'])->toBe((int) $existing->getKey())
+        ->and($suggestions[0]['legal_name'])->toBe('Entreprise Sans Score')
+        ->and($suggestions[0]['trade_name'])->toBe('Nom Commercial Sans Score')
+        ->and($suggestions[0]['siren'])->toBe('123456782')
+        ->and($suggestions[0]['url'])->not->toBeEmpty();
+
+    $component
+        ->assertSee('Utiliser cette fiche')
+        ->assertDontSee('Score :');
+});
+
+it('retire le score et le niveau si la permission doublons est révoquée après chargement', function (): void {
+    $actor = attachmentSuggestionsClientViewer();
+    $actor->givePermissionTo('clients.doublons.view');
+
+    attachmentSuggestionsCompany('Entreprise Révocation Score', [
+        'siren' => '123456782',
+    ]);
+
+    $component = Livewire::actingAs($actor)
+        ->test(CreateClientPage::class)
+        ->fillForm([
+            'type' => 'company',
+            'legal_name' => 'Entreprise Révocation Score',
+            'siren' => '123456782',
+        ])
+        ->call('create')
+        ->assertSet('showAttachmentSuggestions', true);
+
+    expect($component->get('attachmentSuggestions')[0])->toHaveKeys(['score', 'level']);
+
+    $actor->revokePermissionTo('clients.doublons.view');
+
+    $component->call('$refresh');
+
+    $suggestions = $component->get('attachmentSuggestions');
+
+    expect($suggestions)->toHaveCount(1)
+        ->and($suggestions[0])->not->toHaveKey('score')
+        ->and($suggestions[0])->not->toHaveKey('level');
+
+    $component->assertDontSee('Score :');
 });
 
 it('permet de poursuivre volontairement la création malgré une proposition', function (): void {
