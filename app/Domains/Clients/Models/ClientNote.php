@@ -3,6 +3,7 @@
 namespace App\Domains\Clients\Models;
 
 use App\Domains\Clients\Models\Concerns\GuardsClientMutation;
+use App\Domains\Clients\Models\Concerns\TransfersClientOwnership;
 use App\Models\User;
 use Database\Factories\ClientNoteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,8 @@ final class ClientNote extends Model
 
     /** @use HasFactory<ClientNoteFactory> */
     use HasFactory;
+
+    use TransfersClientOwnership;
 
     protected static function newFactory(): ClientNoteFactory
     {

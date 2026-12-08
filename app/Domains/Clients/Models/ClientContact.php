@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\TransfersClientOwnership;
 use Database\Factories\ClientContactFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,6 +16,8 @@ final class ClientContact extends ArchivableModel
 {
     /** @use HasFactory<ClientContactFactory> */
     use HasFactory;
+
+    use TransfersClientOwnership;
 
     protected static function newFactory(): ClientContactFactory
     {
@@ -67,6 +70,14 @@ final class ClientContact extends ArchivableModel
             }
 
             if (! $contact->is_primary) {
+                return;
+            }
+
+            // A merge moves an archived primary contact to another owner
+            // without changing its flag. Archived contacts are outside the
+            // active uniqueness scope, so the transfer must not reject them
+            // because the target happens to have an active primary contact.
+            if ($contact->isTransferringClientOwnership() && $contact->archived_at !== null) {
                 return;
             }
 

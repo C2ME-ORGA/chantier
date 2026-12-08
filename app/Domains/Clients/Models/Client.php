@@ -4,6 +4,7 @@ namespace App\Domains\Clients\Models;
 
 use App\Domains\Clients\Services\ClientReferenceGenerator;
 use Database\Factories\ClientFactory;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -127,6 +128,52 @@ final class Client extends ArchivableModel
             'archived_at' => 'datetime',
             'merged_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Atomically archive the source client and link it to its merge target.
+     *
+     * Archiving and merge tracking must happen in a single write: the archive
+     * lifecycle refuses to archive an already merged client, and the mutation
+     * guard refuses every later write on an archived client.
+     */
+    public function markMergedInto(self $target, DateTimeInterface $mergedAt): void
+    {
+        if ((int) $target->getKey() === (int) $this->getKey()) {
+            throw ValidationException::withMessages([
+                'target_client_id' => 'Une fiche client ne peut pas être fusionnée avec elle-même.',
+            ]);
+        }
+
+        if ($this->merged_into_client_id !== null || $this->merged_at !== null) {
+            throw ValidationException::withMessages([
+                'id' => 'Cette fiche client est déjà fusionnée.',
+            ]);
+        }
+
+        if ($this->archived_at !== null) {
+            throw ValidationException::withMessages([
+                'id' => 'Une fiche client archivée ne peut pas être fusionnée.',
+            ]);
+        }
+
+        if ($target->archived_at !== null
+            || $target->merged_into_client_id !== null
+            || $target->merged_at !== null) {
+            throw ValidationException::withMessages([
+                'target_client_id' => 'La fiche cible n’est pas disponible pour une fusion.',
+            ]);
+        }
+
+        $this->withoutClientMutationGuard(function () use ($target, $mergedAt): void {
+            $this->forceFill([
+                'archived_at' => $mergedAt,
+                'merged_into_client_id' => $target->getKey(),
+                'merged_at' => $mergedAt,
+            ]);
+
+            $this->save();
+        });
     }
 
     protected function assertClientMutationAllowed(): void

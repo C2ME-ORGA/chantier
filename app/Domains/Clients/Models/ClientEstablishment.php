@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\TransfersClientOwnership;
 use App\Domains\Clients\Services\ClientIdentifierNormalizer;
 use Database\Factories\ClientEstablishmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,6 +14,8 @@ final class ClientEstablishment extends ArchivableModel
 {
     /** @use HasFactory<ClientEstablishmentFactory> */
     use HasFactory;
+
+    use TransfersClientOwnership;
 
     protected static function newFactory(): ClientEstablishmentFactory
     {
