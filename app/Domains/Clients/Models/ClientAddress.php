@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Models;
 
+use App\Domains\Clients\Models\Concerns\TransfersClientOwnership;
 use Database\Factories\ClientAddressFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,8 @@ final class ClientAddress extends ArchivableModel
 {
     /** @use HasFactory<ClientAddressFactory> */
     use HasFactory;
+
+    use TransfersClientOwnership;
 
     protected static function newFactory(): ClientAddressFactory
     {
