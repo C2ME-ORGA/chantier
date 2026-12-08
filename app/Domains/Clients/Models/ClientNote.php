@@ -8,7 +8,6 @@ use Database\Factories\ClientNoteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Validation\ValidationException;
 
 final class ClientNote extends Model
 {
@@ -29,17 +28,9 @@ final class ClientNote extends Model
         return ['noted_at' => 'datetime'];
     }
 
-    protected function assertClientMutationIsAllowed(): void
+    protected function assertClientMutationAllowed(): void
     {
-        $client = $this->client()->withArchived()->first();
-
-        if (! $client instanceof Client) {
-            throw ValidationException::withMessages([
-                'client_id' => 'Le client de la note est introuvable.',
-            ]);
-        }
-
-        $client->assertIsActive();
+        $this->ensureActiveClientForMutation((int) $this->client_id);
     }
 
     /** @return BelongsTo<Client, $this> */

@@ -71,6 +71,11 @@ final class ClientCompanyDetail extends Model
         return ['share_capital' => 'decimal:2', 'incorporation_date' => 'date'];
     }
 
+    protected function assertClientMutationAllowed(): void
+    {
+        $this->ensureActiveClientForMutation((int) $this->client_id);
+    }
+
     /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {

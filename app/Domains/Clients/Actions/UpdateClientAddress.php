@@ -20,9 +20,6 @@ final class UpdateClientAddress
     {
         $this->authorize($actor, 'clients.clients.update', 'Vous n’êtes pas autorisé à modifier les adresses de ce client.');
 
-        $client = $this->activeClient($client);
-        $address = $this->resolveAddress($client, $addressId);
-
         $line1 = $this->requiredString(
             $data['line_1'] ?? null,
             'line_1',
@@ -39,8 +36,12 @@ final class UpdateClientAddress
 
         $types = $this->normalizeAddressTypes($data['types'] ?? []);
 
-        return DB::transaction(function () use ($client, $address, $data, $line1, $countryCode, $types): ClientAddress {
-            $this->assignAddressOwner($address, $client, $data['client_establishment_id'] ?? null);
+        return DB::transaction(function () use ($client, $addressId, $data, $line1, $countryCode, $types): ClientAddress {
+            $lockedClient = $this->lockActiveClient($client);
+            $address = $this->resolveAddress($lockedClient, $addressId, lockForUpdate: true);
+            $this->assertAddressParentIsActiveForUpdate($lockedClient, $address);
+
+            $this->assignAddressOwner($address, $lockedClient, $data['client_establishment_id'] ?? null);
             $address->label = $this->stringOrNull($data['label'] ?? null);
             $address->line_1 = $line1;
             $address->line_2 = $this->stringOrNull($data['line_2'] ?? null);
@@ -55,6 +56,6 @@ final class UpdateClientAddress
             $this->syncAddressTypes($address, $types);
 
             return $address->refresh();
-        });
+        }, attempts: 3);
     }
 }

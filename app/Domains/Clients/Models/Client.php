@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Validation\ValidationException;
-use LogicException;
 
 final class Client extends ArchivableModel
 {
@@ -95,59 +95,60 @@ final class Client extends ArchivableModel
     }
 
     /** @return HasMany<Client, $this> */
-    public function mergedSources(): HasMany
+    public function mergedClients(): HasMany
     {
         return $this->hasMany(self::class, 'merged_into_client_id');
     }
 
-    public function isMerged(): bool
+    /** @return MorphMany<ClientActivityLog, $this> */
+    public function activityLogs(): MorphMany
     {
-        return $this->merged_into_client_id !== null;
+        return $this->morphMany(ClientActivityLog::class, 'subject');
     }
 
-    public function assertIsActive(): void
+    /** @return HasMany<ClientDuplicateCandidate, $this> */
+    public function duplicateCandidates(): HasMany
     {
-        if ($this->archived_at !== null) {
-            throw ValidationException::withMessages([
-                'client_id' => 'Le client est archivé ; aucune modification de ses données n’est autorisée.',
-            ]);
-        }
-
-        if ($this->merged_into_client_id !== null) {
-            throw ValidationException::withMessages([
-                'client_id' => 'Le client est fusionné dans une autre fiche ; aucune modification n’est autorisée.',
-            ]);
-        }
+        return $this->hasMany('App\\Domains\\Clients\\Models\\ClientDuplicateCandidate');
     }
 
-    protected function assertCanBeRestored(): void
+    /** @return HasMany<ClientDuplicateCandidate, $this> */
+    public function candidateForDuplicateCandidates(): HasMany
     {
-        if ($this->isMerged()) {
-            throw ValidationException::withMessages([
-                'client_id' => 'Une fiche fusionnée ne peut pas être restaurée indépendamment de sa fiche cible.',
-            ]);
-        }
-    }
-
-    protected function assertAdditionalMutationAllowed(): void
-    {
-        if (! $this->exists) {
-            return;
-        }
-
-        if ($this->isDirty('reference')) {
-            throw ValidationException::withMessages([
-                'reference' => 'La référence client ne peut pas être modifiée après sa création.',
-            ]);
-        }
-
-        if ($this->getOriginal('merged_into_client_id') !== null) {
-            throw new LogicException('Une fiche client fusionnée ne peut plus être modifiée.');
-        }
+        return $this->hasMany(
+            'App\\Domains\\Clients\\Models\\ClientDuplicateCandidate',
+            'candidate_client_id',
+        );
     }
 
     protected function casts(): array
     {
-        return ['archived_at' => 'datetime', 'merged_at' => 'datetime'];
+        return [
+            'archived_at' => 'datetime',
+            'merged_at' => 'datetime',
+        ];
+    }
+
+    protected function assertClientMutationAllowed(): void
+    {
+        parent::assertClientMutationAllowed();
+
+        // A first merge transition may set the merge link from an active
+        // client. Once the client is persisted as merged, all later writes are
+        // rejected; the merge operation itself must use the dedicated future
+        // business action.
+        $wasMerged = $this->getOriginal('merged_into_client_id') !== null
+            || $this->getOriginal('merged_at') !== null;
+
+        if ($wasMerged) {
+            $this->rejectClientMutation('id', 'Cette fiche client fusionnée ne peut pas être modifiée.');
+        }
+    }
+
+    protected function assertArchiveLifecycleAllowed(): void
+    {
+        if ($this->merged_into_client_id !== null || $this->merged_at !== null) {
+            $this->rejectClientMutation('id', 'Une fiche client fusionnée ne peut pas changer d’état d’archivage.');
+        }
     }
 }

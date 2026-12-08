@@ -67,6 +67,22 @@ final class ClientEstablishment extends ArchivableModel
         return ['is_head_office' => 'boolean', 'archived_at' => 'datetime'];
     }
 
+    protected function assertClientMutationAllowed(): void
+    {
+        parent::assertClientMutationAllowed();
+        $this->assertParentAllowsArchiveLifecycle();
+    }
+
+    protected function assertArchiveLifecycleAllowed(): void
+    {
+        $this->assertParentAllowsArchiveLifecycle();
+    }
+
+    private function assertParentAllowsArchiveLifecycle(): void
+    {
+        $this->ensureActiveClientForMutation((int) $this->client_id);
+    }
+
     /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {

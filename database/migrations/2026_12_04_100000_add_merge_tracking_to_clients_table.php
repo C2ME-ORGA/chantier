@@ -14,13 +14,13 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('clients', function (Blueprint $table): void {
-            $table->foreignId('merged_into_client_id')->nullable();
-            $table->timestamp('merged_at')->nullable();
-            $table->index('merged_into_client_id');
-            $table->foreign('merged_into_client_id')
-                ->references('id')
-                ->on('clients')
+            $table->foreignId('merged_into_client_id')
+                ->nullable()
+                ->constrained('clients')
                 ->restrictOnDelete();
+            $table->timestamp('merged_at')->nullable();
+
+            $table->index('merged_into_client_id');
         });
     }
 

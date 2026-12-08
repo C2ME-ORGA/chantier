@@ -1,0 +1,186 @@
+<?php
+
+namespace App\Domains\Clients\Services;
+
+use App\Domains\Clients\Data\ClientActivityTimelineEntry;
+use App\Domains\Clients\Models\Client;
+use App\Domains\Clients\Models\ClientActivityLog;
+use App\Domains\Clients\Models\ClientAddress;
+use App\Domains\Clients\Models\ClientContact;
+use App\Domains\Clients\Models\ClientEstablishment;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+
+/**
+ * Read-only activity timelines for a client aggregate.
+ *
+ * The caller remains responsible for enforcing client, contact and archive
+ * permissions before exposing any timeline.
+ */
+final class ClientActivityTimeline
+{
+    /**
+     * @return \Illuminate\Database\Eloquent\Collection<int, ClientActivityLog>
+     */
+    public function forClient(Client $client): \Illuminate\Database\Eloquent\Collection
+    {
+        return ClientActivityLog::query()
+            ->with('actor')
+            ->where('subject_type', $client->getMorphClass())
+            ->where('subject_id', $client->getKey())
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, ClientActivityTimelineEntry>
+     */
+    public function forClientWithChildren(
+        Client $client,
+        bool $includeContacts = true,
+        bool $includeArchivedChildren = false,
+    ): Collection {
+        $establishments = ($includeArchivedChildren
+            ? ClientEstablishment::withArchived()
+            : ClientEstablishment::query())
+            ->where('client_id', $client->getKey())
+            ->get()
+            ->keyBy('id');
+        $establishmentIds = $establishments->keys()->all();
+
+        $contacts = collect();
+
+        if ($includeContacts) {
+            $contacts = ($includeArchivedChildren
+                ? ClientContact::withArchived()
+                : ClientContact::query())
+                ->where(function (Builder $query) use ($client, $establishmentIds): void {
+                    $query->where('client_id', $client->getKey());
+
+                    if ($establishmentIds !== []) {
+                        $query->orWhereIn('client_establishment_id', $establishmentIds);
+                    }
+                })
+                ->get()
+                ->keyBy('id');
+        }
+
+        $addresses = ($includeArchivedChildren
+            ? ClientAddress::withArchived()
+            : ClientAddress::query())
+            ->where(function (Builder $query) use ($client, $establishmentIds): void {
+                $query->where('client_id', $client->getKey());
+
+                if ($establishmentIds !== []) {
+                    $query->orWhereIn('client_establishment_id', $establishmentIds);
+                }
+            })
+            ->get()
+            ->keyBy('id');
+
+        $logs = collect()
+            ->merge($this->logsFor($client->getMorphClass(), [$client->getKey()]))
+            ->merge($this->logsFor((new ClientEstablishment)->getMorphClass(), $establishmentIds));
+
+        if ($includeContacts) {
+            $logs = $logs->merge($this->logsFor((new ClientContact)->getMorphClass(), $contacts->keys()->all()));
+        }
+
+        $logs = $logs->merge($this->logsFor((new ClientAddress)->getMorphClass(), $addresses->keys()->all()));
+
+        return $logs
+            ->map(function (ClientActivityLog $log) use ($client, $establishments, $contacts, $addresses): ClientActivityTimelineEntry {
+                $subjectId = (int) $log->subject_id;
+
+                return match ($log->subject_type) {
+                    $client->getMorphClass() => new ClientActivityTimelineEntry(
+                        log: $log,
+                        category: 'Client',
+                        subjectLabel: $client->reference,
+                    ),
+                    (new ClientEstablishment)->getMorphClass() => new ClientActivityTimelineEntry(
+                        log: $log,
+                        category: 'Établissement',
+                        subjectLabel: $establishments->get($subjectId)?->name
+                            ?: 'Établissement #'.$subjectId,
+                    ),
+                    (new ClientContact)->getMorphClass() => new ClientActivityTimelineEntry(
+                        log: $log,
+                        category: 'Contact',
+                        subjectLabel: $this->contactLabel($contacts->get($subjectId), $subjectId),
+                    ),
+                    (new ClientAddress)->getMorphClass() => new ClientActivityTimelineEntry(
+                        log: $log,
+                        category: 'Adresse',
+                        subjectLabel: $this->addressLabel($addresses->get($subjectId), $subjectId),
+                    ),
+                    default => new ClientActivityTimelineEntry(
+                        log: $log,
+                        category: 'Autre',
+                        subjectLabel: (string) $log->subject_id,
+                    ),
+                };
+            })
+            ->sort(function (ClientActivityTimelineEntry $left, ClientActivityTimelineEntry $right): int {
+                $leftTime = $left->log->occurred_at->getTimestamp();
+                $rightTime = $right->log->occurred_at->getTimestamp();
+
+                if ($leftTime !== $rightTime) {
+                    return $rightTime <=> $leftTime;
+                }
+
+                return (int) $right->log->getKey() <=> (int) $left->log->getKey();
+            })
+            ->values();
+    }
+
+    /**
+     * @param  array<int, int|string>  $subjectIds
+     * @return \Illuminate\Database\Eloquent\Collection<int, ClientActivityLog>
+     */
+    private function logsFor(string $subjectType, array $subjectIds): \Illuminate\Database\Eloquent\Collection
+    {
+        if ($subjectIds === []) {
+            return ClientActivityLog::query()->whereRaw('1 = 0')->get();
+        }
+
+        return ClientActivityLog::query()
+            ->with('actor')
+            ->where('subject_type', $subjectType)
+            ->whereIn('subject_id', $subjectIds)
+            ->get();
+    }
+
+    private function contactLabel(?ClientContact $contact, int $subjectId): string
+    {
+        if (! $contact instanceof ClientContact) {
+            return 'Contact #'.$subjectId;
+        }
+
+        $name = trim(sprintf(
+            '%s %s %s',
+            (string) ($contact->title ?? ''),
+            (string) ($contact->first_name ?? ''),
+            (string) ($contact->last_name ?? ''),
+        ));
+
+        return $name !== '' ? $name : 'Contact #'.$subjectId;
+    }
+
+    private function addressLabel(?ClientAddress $address, int $subjectId): string
+    {
+        if (! $address instanceof ClientAddress) {
+            return 'Adresse #'.$subjectId;
+        }
+
+        $label = $address->label ?: $address->line_1;
+        $city = $address->city;
+
+        if (filled($label) && filled($city)) {
+            return $label.' — '.$city;
+        }
+
+        return $label ?: $city ?: 'Adresse #'.$subjectId;
+    }
+}

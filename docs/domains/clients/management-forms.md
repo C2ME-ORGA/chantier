@@ -100,6 +100,18 @@ Les types d'adresse sont vérifiés côté serveur : ils doivent exister, ne pas
 
 Les actions vérifient systématiquement que le client, l'établissement, le contact ou l'adresse sont actifs. Aucune donnée archivée n'est modifiée, aucune donnée n'est rattachée à un parent archivé et aucune restauration automatique n'est déclenchée. L'archivage et la restauration restent hors périmètre de CHAN-51.
 
+## Socle CHAN-52 — archivage et rapprochements
+
+L'étape 1 de CHAN-52 prépare uniquement le stockage, sans action automatique ni interface :
+
+- `clients.merged_into_client_id` et `clients.merged_at` conservent la destination et la date d'une future fusion, sans changer la référence historique du client source. Les relations `mergedInto` et `mergedClients` permettent de naviguer dans ce lien.
+- `client_activity_logs` est le journal polymorphe des événements Clients. Il référence facultativement l'utilisateur acteur via `actor_user_id`, le sujet via `subject_type`/`subject_id`, l'action, la date d'occurrence et un contexte JSON. Aucune modification ou suppression applicative n'est exposée à ce stade.
+- `client_duplicate_candidates` conserve les rapprochements potentiels, leurs niveaux, score, raisons, statut et revue. La paire est normalisée par `ClientDuplicateCandidate` et protégée par une unicité SQL sur les colonnes générées `canonical_client_id` et `canonical_candidate_client_id`. Un client ne peut pas être son propre candidat.
+
+Les clés étrangères des clients et des journaux sont restrictives ou neutralisent l'utilisateur supprimé ; elles ne libèrent aucun identifiant légal et ne permettent pas de suppression physique des clients.
+
+Le cycle de vie d'archivage et de restauration de l'étape 2 est documenté dans [`archive-restore.md`](archive-restore.md).
+
 ## Limites connues
 
 - Les associations au référentiel `ClientContactFunction` ne sont pas gérées dans ce ticket ; seul le champ `job_title` est saisi.

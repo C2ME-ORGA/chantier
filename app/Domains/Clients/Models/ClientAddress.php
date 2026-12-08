@@ -26,6 +26,30 @@ final class ClientAddress extends ArchivableModel
         return ['archived_at' => 'datetime'];
     }
 
+    protected function assertClientMutationAllowed(): void
+    {
+        parent::assertClientMutationAllowed();
+        $this->assertParentAllowsArchiveLifecycle();
+    }
+
+    protected function assertArchiveLifecycleAllowed(): void
+    {
+        $this->assertParentAllowsArchiveLifecycle();
+    }
+
+    private function assertParentAllowsArchiveLifecycle(): void
+    {
+        if ($this->client_id !== null) {
+            $this->ensureActiveClientForMutation((int) $this->client_id);
+
+            return;
+        }
+
+        if ($this->client_establishment_id !== null) {
+            $this->ensureActiveEstablishmentForMutation((int) $this->client_establishment_id);
+        }
+    }
+
     protected static function booted(): void
     {
         parent::booted();

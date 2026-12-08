@@ -53,6 +53,11 @@ final class ClientIndividualDetail extends Model
         $client->assertIsActive();
     }
 
+    protected function assertClientMutationAllowed(): void
+    {
+        $this->ensureActiveClientForMutation((int) $this->client_id);
+    }
+
     /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {

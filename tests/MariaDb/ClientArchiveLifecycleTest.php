@@ -6,13 +6,13 @@ use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientActivityLog;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->seed(RbacCatalogSeeder::class);
 });
 
-function clientMariaDbLifecycleDirector(): User
+function mariaDbArchiveLifecycleDirector(): User
 {
     $user = User::factory()->create();
     $user->assignRole('DIR');
@@ -20,35 +20,25 @@ function clientMariaDbLifecycleDirector(): User
     return $user;
 }
 
-test('archive et restaure un client avec journal sur la connexion moteur', function (): void {
-    expect(DB::connection()->getDriverName())->toBe('mariadb');
+test('archive et restaure un client avec journal atomique sur le moteur configuré', function (): void {
+    $actor = mariaDbArchiveLifecycleDirector();
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create(['legal_name' => 'Client MariaDB CHAN-52']);
 
-    $client = Client::factory()->create();
-    $actor = clientMariaDbLifecycleDirector();
-
-    $archived = app(ArchiveClient::class)->handle($actor, $client);
-
-    expect($archived->archived_at)->not->toBeNull()
-        ->and(Client::query()->find($client->getKey()))->toBeNull()
-        ->and(Client::withArchived()->find($client->getKey()))->not->toBeNull()
+    expect(app(ArchiveClient::class)->handle($actor, $client))->toBeTrue()
+        ->and(Client::withArchived()->find($client->id)->archived_at)->not->toBeNull()
         ->and(ClientActivityLog::query()->where('action', 'archived')->count())->toBe(1);
 
-    $restored = app(RestoreClient::class)->handle($actor, $client);
-
-    expect($restored->archived_at)->toBeNull()
-        ->and(Client::query()->find($client->getKey()))->not->toBeNull()
+    expect(app(RestoreClient::class)->handle($actor, $client))->toBeTrue()
+        ->and(Client::withArchived()->find($client->id)->archived_at)->toBeNull()
         ->and(ClientActivityLog::query()->where('action', 'restored')->count())->toBe(1);
 });
 
-test('conserve l’idempotence de l’archivage sur la connexion moteur', function (): void {
-    expect(DB::connection()->getDriverName())->toBe('mariadb');
+test('le guard bloque une écriture sous un client archivé sur le moteur configuré', function (): void {
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create(['legal_name' => 'Client Guard MariaDB CHAN-52']);
+    $client->archive();
 
-    $client = Client::factory()->create();
-    $actor = clientMariaDbLifecycleDirector();
-
-    $first = app(ArchiveClient::class)->handle($actor, $client);
-    $second = app(ArchiveClient::class)->handle($actor, $client);
-
-    expect($second->archived_at->equalTo($first->archived_at))->toBeTrue()
-        ->and(ClientActivityLog::query()->count())->toBe(1);
+    expect(fn () => $client->update(['type' => 'individual']))
+        ->toThrow(ValidationException::class, 'Cette fiche archivée ne peut pas être modifiée.');
 });

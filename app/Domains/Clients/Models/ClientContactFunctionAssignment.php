@@ -75,6 +75,11 @@ final class ClientContactFunctionAssignment extends Pivot
         $contact->assertIsActiveForChildren();
     }
 
+    protected function assertClientMutationAllowed(): void
+    {
+        $this->ensureActiveContactForMutation((int) $this->client_contact_id);
+    }
+
     /** @return BelongsTo<ClientContact, $this> */
     public function contact(): BelongsTo
     {

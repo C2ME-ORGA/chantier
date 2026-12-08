@@ -15,17 +15,15 @@ return new class extends Migration
     {
         Schema::create('client_activity_logs', function (Blueprint $table): void {
             $table->id();
-            $table->string('subject_type', 100);
-            $table->unsignedBigInteger('subject_id');
-            $table->string('action', 50);
-            $table->foreignId('actor_user_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->timestamp('occurred_at');
+            $table->morphs('subject');
+            $table->string('action', 50)->index();
+            $table->foreignId('actor_user_id')
+                ->nullable()
+                ->constrained('users')
+                ->nullOnDelete();
+            $table->timestamp('occurred_at')->index();
             $table->json('context')->nullable();
             $table->timestamps();
-
-            $table->index(['subject_type', 'subject_id']);
-            $table->index('action');
-            $table->index('occurred_at');
         });
     }
 

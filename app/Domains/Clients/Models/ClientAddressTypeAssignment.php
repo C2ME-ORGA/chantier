@@ -75,6 +75,11 @@ final class ClientAddressTypeAssignment extends Pivot
         $address->assertIsActiveForChildren();
     }
 
+    protected function assertClientMutationAllowed(): void
+    {
+        $this->ensureActiveAddressForMutation((int) $this->client_address_id);
+    }
+
     /** @return BelongsTo<ClientAddress, $this> */
     public function address(): BelongsTo
     {

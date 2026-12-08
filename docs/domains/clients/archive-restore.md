@@ -1,101 +1,111 @@
-# Archivage, restauration et protections Clients (CHAN-52)
+# Archivage et restauration des données clients — CHAN-52
 
-Ce document décrit les mécanismes métier d'archivage et de restauration du domaine Clients. Il complète [`tracking-schema.md`](tracking-schema.md), qui décrit le socle de données.
+Ce document décrit l'étape 2 de CHAN-52 : archivage et restauration logiques des clients, établissements, contacts et adresses. Aucun enregistrement client n'est supprimé physiquement.
 
-## 1. Entités concernées
+## Périmètre
 
-Modèles héritant de `App\Domains\Clients\Models\ArchivableModel` :
+Les opérations métier passent uniquement par les Actions dédiées :
 
-- `Client` ;
-- `ClientEstablishment` ;
-- `ClientContact` ;
-- `ClientContactMethod` ;
-- `ClientAddress` ;
-- `ClientAddressType`.
+| Action | Entité | Permission |
+| --- | --- | --- |
+| `ArchiveClient` / `RestoreClient` | client | `clients.clients.archive` / `clients.clients.restore` |
+| `ArchiveClientEstablishment` / `RestoreClientEstablishment` | établissement | `clients.clients.archive` / `clients.clients.restore` |
+| `ArchiveClientContact` / `RestoreClientContact` | contact | `clients.contacts.archive` / `clients.contacts.restore` |
+| `ArchiveClientAddress` / `RestoreClientAddress` | adresse | `clients.clients.archive` / `clients.clients.restore` |
 
-Les Actions d'archivage et de restauration sont fournies pour les clients, établissements, contacts et adresses. `ClientContactMethod` et `ClientAddressType` restent archivable au niveau modèle et sont protégés contre les modifications, mais ne reçoivent pas d'Action indépendante dans cette étape : ils ne font pas partie de la liste d'Actions demandée et aucune permission dédiée ne leur est attribuée.
+Chaque Action reçoit l'utilisateur acteur, vérifie la permission côté serveur, ouvre une transaction, verrouille la hiérarchie concernée, modifie l'état d'archivage puis écrit le journal dans la même transaction. Les Actions ne réalisent jamais de suppression physique.
 
-## 2. Actions
+## Règles d'archivage
 
-| Action | Permission |
-| --- | --- |
-| `ArchiveClient` | `clients.clients.archive` |
-| `RestoreClient` | `clients.clients.restore` |
-| `ArchiveClientEstablishment` | `clients.clients.archive` |
-| `RestoreClientEstablishment` | `clients.clients.restore` |
-| `ArchiveClientContact` | `clients.contacts.archive` |
-| `RestoreClientContact` | `clients.contacts.restore` |
-| `ArchiveClientAddress` | `clients.clients.archive` |
-| `RestoreClientAddress` | `clients.clients.restore` |
+- Aucun archivage en cascade : archiver un client ou un établissement ne modifie pas l'état de ses enfants.
+- Chaque entité conserve son propre `archived_at`.
+- Une entité déjà archivée est laissée inchangée et ne produit aucun nouvel événement.
+- Un enfant ne peut pas être archivé sous un client ou un établissement archivé.
+- Une fiche client fusionnée (`merged_into_client_id` ou `merged_at`) ne peut pas être archivée comme une fiche indépendante.
+- Les identifiants légaux et la référence client restent inchangés.
 
-Les établissements et les adresses utilisent les permissions de la fiche client. Les contacts utilisent leurs permissions dédiées.
+## Règles de restauration
 
-Chaque Action :
-
-- reçoit l'acteur et vérifie `$actor->can(...)` côté serveur ;
-- ouvre une transaction ;
-- verrouille le client puis l'entité concernée ;
-- vérifie les états courants et les parents ;
-- écrit l'événement dans `client_activity_logs` dans la même transaction ;
-- ne réalise aucune suppression physique.
-
-## 3. Comportement d'idempotence
-
-- Archiver une entité déjà archivée ne modifie rien et n'écrit pas de second événement.
-- Restaurer une entité déjà active ne modifie rien et n'écrit pas d'événement.
-- Une fiche client fusionnée ne peut être ni archivée une nouvelle fois ni restaurée.
-
-L'idempotence est volontaire : elle évite les doubles journaux en cas de nouvelle tentative.
-
-## 4. Règles de parenté
-
-- Archiver un client ne modifie pas l'état d'archivage de ses établissements, contacts, adresses ou notes.
-- Archiver un établissement ne modifie pas l'état de ses contacts ou adresses.
+- Restaurer un client ou un établissement ne restaure pas automatiquement ses enfants.
 - Un enfant ne peut pas être restauré si son client ou son établissement parent est archivé.
-- Une adresse ou un contact rattaché directement au client dépend du client.
-- Une adresse ou un contact rattaché à un établissement dépend de l'établissement et, indirectement, du client.
-- Une fiche client fusionnée n'est jamais restaurable comme client indépendant.
+- Une fiche source de fusion ne peut pas être restaurée comme une fiche indépendante.
+- Une entité déjà active est laissée inchangée et ne produit aucun nouvel événement.
+- La restauration est refusée, sans modification automatique d'autres lignes, dans les cas suivants :
+  - le contact restauré est principal et un autre contact principal actif existe déjà dans le périmètre du client ;
+  - l'adresse restaurée possède un type principal et une autre adresse principale active existe déjà pour ce type et ce propriétaire ;
+  - le rattachement de l'entité a changé pendant l'opération ou ne correspond plus à un parent valide.
 
-## 5. Protections des écritures Eloquent
+Les erreurs métier sont retournées sous forme de `ValidationException` avec un message explicite.
 
-Le guard de cycle de vie est exécuté dans `ArchivableModel::save()`. Il s'applique donc aussi à :
+## Journal d'activité
 
-- `save()` ;
-- `saveQuietly()` ;
-- `update()` ;
-- `updateQuietly()` ;
+Les Actions écrivent dans `client_activity_logs` avec les actions `archived` et `restored`.
+
+Le contexte contient uniquement les identifiants utiles :
+
+- client : `client_id` ;
+- établissement : `client_id`, `client_establishment_id` ;
+- contact : `client_id`, et `client_establishment_id` lorsque le contact dépend d'un établissement ;
+- adresse : `client_id`, et `client_establishment_id` lorsque l'adresse dépend d'un établissement.
+
+Le journal reste append-only. Aucune Action de modification ou de suppression du journal n'est exposée. La modification de l'entité et l'insertion du journal sont atomiques : si le journal échoue, la transaction annule la modification.
+
+## Guards de mutation Eloquent
+
+Le trait `GuardsClientMutation` est appliqué par `ArchivableModel` et par les modèles dépendants. Il surcharge `Model::save()` afin de couvrir les écritures Eloquent normales :
+
+- `save()` et `update()` ;
+- `saveQuietly()` et `updateQuietly()` ;
 - `saveMany()` ;
-- aux sauvegardes effectuées sous `withoutEvents()` lorsqu'elles passent par `Model::save()`.
+- `withoutEvents()` lorsque l'écriture passe par `Model::save()`.
 
-Règles appliquées :
+Les protections empêchent la modification :
 
-- une entité archivée ne peut plus être modifiée ;
-- une entité ne peut être archivée ou restaurée qu'en modifiant son seul état `archived_at` ;
-- les modèles enfants non archivables utilisent le trait `GuardsClientMutation` pour contrôler leur parent ;
-- les détails société et particulier, les notes, les moyens de contact et les affectations sont protégés dans les mêmes conditions.
+- d'une entité archivée ;
+- d'un établissement ou d'un enfant dont le client est archivé ou fusionné ;
+- d'un contact, d'une méthode ou d'une affectation dont le contact parent est archivé ;
+- d'une adresse ou d'une affectation de type dont l'adresse parente est archivée.
 
-## 6. Conflits de restauration
+Modèles protégés en plus des entités archivables principales :
 
-La restauration est refusée si elle créerait un état incohérent :
+- `ClientCompanyDetail` et `ClientIndividualDetail` ;
+- `ClientNote` ;
+- `ClientContactMethod` ;
+- `ClientContactFunctionAssignment` ;
+- `ClientAddressTypeAssignment`.
 
-- contact principal alors qu'un autre contact principal actif existe ;
-- adresse principale pour un type et un propriétaire alors qu'une autre adresse principale active existe.
+**Limite importante :** les guards couvrent les écritures passant par `Model::save()`. Les écritures effectuées directement via le Query Builder (`DB::table()->update()`, `Model::query()->update()`) ou en SQL brut ne sont pas interceptées. Elles restent interdites par les règles applicables et ne doivent pas être utilisées pour contourner le cycle de vie.
 
-Aucun autre enregistrement n'est modifié automatiquement. L'utilisateur doit résoudre le conflit explicitement.
+Les méthodes bas niveau `archive()` et `restoreArchived()` de `ArchivableModel` restent des primitives de persistance. Elles vérifient désormais les prérequis de parenté et de fusion avant la transition, mais ne contrôlent ni les permissions, ni les conflits de restauration, ni la journalisation. Les Actions métier restent la voie d'utilisation normale : elles contrôlent les permissions, les parents, les fusions, les conflits et la journalisation dans une transaction.
 
-## 7. Journal
+## Modèles dépendants et référentiels
 
-Les Actions écrivent `archived` ou `restored` dans `client_activity_logs`. Le contexte contient uniquement des identifiants de parent et, pour un établissement, le client concerné. Aucune donnée personnelle du contact ou de l'adresse n'est recopiée.
+### `ClientContactMethod`
 
-Le journal reste append-only : ses entrées ne peuvent être ni modifiées ni supprimées via le modèle.
+Le moyen de contact est une donnée dépendante d'un contact. Il ne dispose pas d'Action d'archivage indépendante dans cette étape. Son écriture est protégée par l'état du contact parent et de la hiérarchie client. Son archivage indépendant n'est pas exposé par une Action métier.
 
-## 8. Limites résiduelles
+Conséquence sur les relations Eloquent : lorsqu'un contact est archivé, ses moyens de contact sortent de la relation `methods()` via le scope `active`. Ils ne sont pas supprimés et restent consultables avec `withArchived()`.
 
-Les guards Eloquent ne protègent pas :
+### `ClientAddressType`
 
-- `DB::table(...)->update()` / `delete()` ;
-- les requêtes SQL directes ;
-- `insert()`, `upsert()` et les opérations de masse du Query Builder ;
-- les écritures effectuées après `Model::flushEventListeners()`.
+Le type d'adresse est un référentiel autonome (code, libellé, système, actif) partagé par les adresses. Il n'appartient pas à un client donné et ne dépend donc pas des guards de parenté client. Il ne dispose pas d'Action dédiée dans les huit Actions CHAN-52. Son cycle de vie indépendant existant via `archive()` reste hors du périmètre exposé ; toute exposition future devra être arbitrée avec une permission et un workflow dédiés.
 
-Ces opérations doivent rester exceptionnelles et passer par une Action du domaine lorsqu'elles concernent des données clients. Les contraintes SQL existantes restent le dernier rempart pour les identifiants uniques.
+Conséquence sur les relations Eloquent : un type archivé n'est plus proposé par les contrôles de saisie existants, mais les associations historiques restent conservées. L'archivage d'un type ne modifie ni l'état des adresses ni celui de leurs associations.
+
+## Tests
+
+Les tests de référence sont :
+
+- `tests/Feature/Domains/Clients/ClientArchiveActionsTest.php` ;
+- `tests/Feature/Domains/Clients/ClientRestoreActionsTest.php` ;
+- `tests/Feature/Domains/Clients/ClientArchivedMutationGuardsTest.php` ;
+- `tests/MariaDb/ClientArchiveLifecycleTest.php`.
+
+Commandes ciblées :
+
+```bash
+php artisan test tests/Feature/Domains/Clients/ClientArchiveActionsTest.php
+php artisan test tests/Feature/Domains/Clients/ClientRestoreActionsTest.php
+php artisan test tests/Feature/Domains/Clients/ClientArchivedMutationGuardsTest.php
+vendor/bin/pest -c phpunit.mariadb.xml tests/MariaDb/ClientArchiveLifecycleTest.php
+```
