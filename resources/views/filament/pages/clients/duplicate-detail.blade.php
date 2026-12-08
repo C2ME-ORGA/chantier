@@ -19,6 +19,17 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
+                @if ($can_merge)
+                    <x-filament::button
+                        tag="a"
+                        href="{{ $merge_url }}"
+                        color="primary"
+                        icon="heroicon-o-arrows-right-left"
+                    >
+                        Fusionner ces fiches
+                    </x-filament::button>
+                @endif
+
                 @if ($can_dismiss)
                     <x-filament::button
                         color="danger"

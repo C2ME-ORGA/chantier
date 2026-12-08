@@ -5,11 +5,16 @@
             'establishments' => 'Établissements',
             'contacts' => 'Contacts',
             'addresses' => 'Adresses',
-            'notes' => 'Notes',
-            'history' => 'Historique',
         ];
+        if ($canViewNotes) {
+            $tabs['notes'] = 'Notes';
+        }
+        $tabs['history'] = 'Historique';
         $activeTab = in_array($activeTab, array_keys($tabs), true) ? $activeTab : 'general';
         if ($activeTab === 'contacts' && ! $canViewContacts) {
+            $activeTab = 'general';
+        }
+        if ($activeTab === 'notes' && ! $canViewNotes) {
             $activeTab = 'general';
         }
         $company = $client->companyDetails;
@@ -80,6 +85,18 @@
                         wire:click="mountAction('restoreClient')"
                     >
                         Restaurer
+                    </x-filament::button>
+                @endif
+
+                @if ($canMergeClient)
+                    <x-filament::button
+                        tag="a"
+                        href="{{ \App\Filament\Pages\ClientMergePage::getUrl(['target' => $client->getKey()]) }}"
+                        color="gray"
+                        outlined
+                        icon="heroicon-o-arrows-right-left"
+                    >
+                        Fusionner cette fiche
                     </x-filament::button>
                 @endif
 
@@ -519,7 +536,7 @@
             </x-filament::section>
         @elseif ($activeTab === 'notes')
             <x-filament::section heading="Notes">
-                @if ($canUpdateClient)
+                @if ($canUpdateClient && $canViewNotes)
                     <div class="mb-4 flex justify-end">
                         <x-filament::button
                             size="sm"
@@ -531,7 +548,7 @@
                     </div>
                 @endif
 
-                @forelse ($client->notes->sortByDesc('noted_at') as $note)
+                @forelse ($notes as $note)
                     <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
                         <div class="flex flex-wrap justify-between gap-2 text-sm text-gray-500">
                             <span>{{ $note->user?->name ?: 'Utilisateur inconnu' }}</span>

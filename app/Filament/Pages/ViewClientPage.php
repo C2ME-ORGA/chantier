@@ -85,7 +85,7 @@ class ViewClientPage extends Page
         $this->addressesState = $this->normalizeArchiveState($this->addressesState);
         $this->assertArchiveStatesAllowed();
 
-        if (! $this->canViewContacts() && $this->activeTab === 'contacts') {
+        if (! $this->canViewContacts() && in_array($this->activeTab, ['contacts', 'notes'], true)) {
             $this->activeTab = 'general';
         }
     }
@@ -122,6 +122,12 @@ class ViewClientPage extends Page
 
         if ($tab === 'contacts' && ! $this->canViewContacts()) {
             $this->activeTab = 'general';
+
+            return;
+        }
+
+        if ($tab === 'notes' && ! $this->canViewNotes()) {
+            $this->activeTab = 'general';
         }
     }
 
@@ -155,12 +161,14 @@ class ViewClientPage extends Page
         return [
             'client' => $this->record,
             'canViewContacts' => $this->canViewContacts(),
+            'canViewNotes' => $this->canViewNotes(),
             'canViewArchives' => $this->canViewArchives(),
             'canUpdateClient' => $this->canUpdateClient(),
             'canCreateContact' => $this->canCreateContact(),
             'canUpdateContact' => $this->canUpdateContact(),
             'canArchiveClient' => $this->canArchiveClient(),
             'canRestoreClient' => $this->canRestoreClient(),
+            'canMergeClient' => $this->canMergeClient(),
             'isArchived' => $this->record->archived_at !== null,
             'archivedAt' => $this->record->archived_at,
             'activeTab' => $activeTab,
@@ -185,6 +193,9 @@ class ViewClientPage extends Page
                     $this->canViewContacts(),
                     $this->canViewArchives(),
                 )
+                : collect(),
+            'notes' => $activeTab === 'notes' && $this->canViewNotes()
+                ? $this->record->notes->sortByDesc('noted_at')->values()
                 : collect(),
         ];
     }
@@ -580,7 +591,7 @@ class ViewClientPage extends Page
         return Action::make('addNote')
             ->label('Ajouter une note')
             ->icon('heroicon-o-plus')
-            ->visible(fn (): bool => $this->canUpdateClient())
+            ->visible(fn (): bool => $this->canCreateNote())
             ->modalHeading('Ajouter une note')
             ->modalSubmitActionLabel('Enregistrer')
             ->schema([
@@ -598,15 +609,30 @@ class ViewClientPage extends Page
                 'noted_at' => now(),
             ])
             ->action(function (array $data): void {
-                try {
-                    app(AddClientNote::class)->handle($this->actor(), $this->record, $data);
-                } catch (ValidationException $exception) {
-                    $this->rethrowActionValidation($exception);
-                }
-
-                $this->refreshClientRecord();
+                $this->createNote($data);
             })
             ->successNotificationTitle('Note ajoutée');
+    }
+
+    /**
+     * Server-side guard of the note creation, also reachable by a direct
+     * Livewire call: the permission is re-checked before any write.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function createNote(array $data): void
+    {
+        $this->authorizeRecordAccess();
+
+        abort_unless($this->canCreateNote(), 403);
+
+        try {
+            app(AddClientNote::class)->handle($this->actor(), $this->record, $data);
+        } catch (ValidationException $exception) {
+            $this->rethrowActionValidation($exception);
+        }
+
+        $this->refreshClientRecord();
     }
 
     protected function archiveClientAction(): Action
@@ -1148,8 +1174,11 @@ class ViewClientPage extends Page
             'individualDetails',
             'establishments.addresses.types',
             'addresses.types',
-            'notes.user',
         ];
+
+        if ($this->canViewNotes()) {
+            $relations[] = 'notes.user';
+        }
 
         if ($this->canViewContacts()) {
             $relations = array_merge($relations, [
@@ -1165,6 +1194,23 @@ class ViewClientPage extends Page
     private function canViewContacts(): bool
     {
         return Auth::user()?->can('clients.contacts.view') ?? false;
+    }
+
+    private function canViewNotes(): bool
+    {
+        return Auth::user()?->can('clients.contacts.view') ?? false;
+    }
+
+    private function canCreateNote(): bool
+    {
+        return $this->canViewNotes() && $this->canUpdateClient();
+    }
+
+    private function canMergeClient(): bool
+    {
+        return $this->record->archived_at === null
+            && ! $this->isMergedClient()
+            && (Auth::user()?->can('clients.clients.merge') ?? false);
     }
 
     private function canUpdateClient(): bool
