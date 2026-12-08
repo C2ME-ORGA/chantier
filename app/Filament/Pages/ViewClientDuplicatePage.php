@@ -150,6 +150,11 @@ class ViewClientDuplicatePage extends Page
             'reasons' => $reasons,
             'can_view_archives' => $canViewArchives,
             'can_view_contacts' => $canViewContacts,
+            'can_merge' => $this->canMerge($comparison, $context['clients'], $context['first_id'], $context['second_id']),
+            'merge_url' => ClientMergePage::getUrl([
+                'target' => $context['first_id'],
+                'source' => $context['second_id'],
+            ]),
             'list_url' => ClientDuplicatesPage::getUrl(),
         ];
     }
@@ -1112,6 +1117,43 @@ class ViewClientDuplicatePage extends Page
 
         return $candidate instanceof ClientDuplicateCandidate
             && $candidate->getRawOriginal('status') === ClientDuplicateCandidateStatus::Open->value;
+    }
+
+    /**
+     * A merge is only offered for an open, comparable pair of active clients.
+     *
+     * @param  Collection<int, Client>  $clients
+     */
+    private function canMerge(
+        ClientDuplicateCandidateComparison $comparison,
+        Collection $clients,
+        int $firstId,
+        int $secondId,
+    ): bool {
+        $actor = Auth::user();
+
+        if (! $actor instanceof User
+            || ! $actor->can('clients.clients.merge')
+            || ! $actor->can('clients.clients.view')) {
+            return false;
+        }
+
+        if ($comparison->status !== ClientDuplicateCandidateStatus::Open
+            || ! $comparison->isComparable()
+            || $firstId === $secondId
+            || $clients->count() !== 2) {
+            return false;
+        }
+
+        foreach ($clients as $client) {
+            if ($client->archived_at !== null
+                || $client->merged_into_client_id !== null
+                || $client->merged_at !== null) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function actor(): User
