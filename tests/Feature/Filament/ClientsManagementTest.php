@@ -174,6 +174,36 @@ it('modifie un établissement depuis la fiche client', function (): void {
     expect($establishment->fresh()->name)->toBe('Nouveau nom');
 });
 
+it('retourne l’erreur SIRET dans la modale de modification d’un établissement', function (): void {
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create([
+        'legal_name' => 'Client Établissement SIRET Invalide',
+        'siren' => '732829320',
+    ]);
+    $establishment = ClientEstablishment::factory()->for($client)->create([
+        'name' => 'Siège conservé',
+        'siret' => '73282932000074',
+        'is_head_office' => false,
+    ]);
+
+    Livewire::actingAs(clientsManagementUser())
+        ->test(ViewClientPage::class, ['client' => $client->id])
+        ->mountAction('editEstablishment', ['establishment' => $establishment->id])
+        ->fillForm([
+            'name' => 'Siège interdit',
+            'siret' => '73282932000075',
+            'is_head_office' => true,
+        ])
+        ->callMountedAction()
+        ->assertHasActionErrors(['siret']);
+
+    $fresh = $establishment->fresh();
+
+    expect($fresh->name)->toBe('Siège conservé')
+        ->and($fresh->siret)->toBe('73282932000074')
+        ->and($fresh->is_head_office)->toBeFalse();
+});
+
 it('ajoute un contact depuis la fiche client', function (): void {
     $client = Client::factory()->create();
 
