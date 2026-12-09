@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Services;
 
+use App\Domains\Clients\Data\ClientCustomFieldScope;
 use App\Domains\Clients\Data\ClientMergeConflict;
 use App\Domains\Clients\Data\ClientMergeConflictType;
 use App\Domains\Clients\Data\ClientMergeDecision;
@@ -15,6 +16,8 @@ use App\Domains\Clients\Models\ClientCompanyDetail;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactFunctionAssignment;
 use App\Domains\Clients\Models\ClientContactMethod;
+use App\Domains\Clients\Models\ClientCustomFieldDefinition;
+use App\Domains\Clients\Models\ClientCustomFieldValue;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Domains\Clients\Models\ClientIndividualDetail;
 use App\Domains\Clients\Models\ClientNote;
@@ -71,6 +74,7 @@ final class ClientMergePreflightService
 
     public function __construct(
         private readonly SirenNormalizer $sirenNormalizer,
+        private readonly ClientCustomFieldValueFormatter $customFieldValues,
     ) {}
 
     /**
@@ -92,6 +96,7 @@ final class ClientMergePreflightService
                 $conflicts,
                 $this->primaryConflicts($targetId, $sourceId),
                 $this->identifierLimitations($target, $source),
+                $this->requiredCustomFieldConflicts($target, $source),
             );
         }
 
@@ -100,7 +105,7 @@ final class ClientMergePreflightService
         return new ClientMergePlan(
             targetId: $targetId,
             sourceId: $sourceId,
-            fingerprint: $this->fingerprint($targetId, $sourceId),
+            fingerprint: $this->fingerprint($targetId, $sourceId, $accepted),
             fields: $fields,
             conflicts: $conflicts,
             decisions: $accepted,
@@ -285,7 +290,119 @@ final class ClientMergePreflightService
             );
         }
 
+        return array_merge($fields, $this->customFields($target, $source));
+    }
+
+    /**
+     * @return list<ClientMergeField>
+     */
+    private function customFields(Client $target, Client $source): array
+    {
+        $definitions = ClientCustomFieldDefinition::query()
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        if ($definitions->isEmpty()) {
+            return [];
+        }
+
+        $values = ClientCustomFieldValue::query()
+            ->whereIn('client_id', [$target->getKey(), $source->getKey()])
+            ->get()
+            ->keyBy(static fn (ClientCustomFieldValue $value): string => $value->client_id.'|'.$value->definition_id);
+
+        $clientType = (string) $target->type;
+        $fields = [];
+
+        foreach ($definitions as $definition) {
+            $targetValue = $values->get($target->getKey().'|'.$definition->getKey());
+            $sourceValue = $values->get($source->getKey().'|'.$definition->getKey());
+
+            $targetValue = $targetValue instanceof ClientCustomFieldValue ? $targetValue : null;
+            $sourceValue = $sourceValue instanceof ClientCustomFieldValue ? $sourceValue : null;
+
+            $applicable = $definition->is_active && $definition->scope->matches($clientType);
+
+            if (! $applicable && ! $targetValue instanceof ClientCustomFieldValue && ! $sourceValue instanceof ClientCustomFieldValue) {
+                continue;
+            }
+
+            $canonicalTarget = $this->customFieldValues->canonical($definition, $targetValue);
+            $canonicalSource = $this->customFieldValues->canonical($definition, $sourceValue);
+            $state = $this->state($canonicalTarget, $canonicalSource);
+
+            $fields[] = new ClientMergeField(
+                key: 'custom_field:'.$definition->getKey(),
+                label: $definition->label,
+                targetValue: $canonicalTarget,
+                sourceValue: $canonicalSource,
+                state: $state,
+                decisionAllowed: true,
+                customFieldDefinitionId: (int) $definition->getKey(),
+                typeLabel: $definition->type->label(),
+                decisionRequired: $state === ClientMergeFieldState::Different,
+                targetDisplayValue: $this->customFieldValues->display($definition, $targetValue),
+                sourceDisplayValue: $this->customFieldValues->display($definition, $sourceValue),
+            );
+        }
+
         return $fields;
+    }
+
+    /**
+     * @return list<ClientMergeConflict>
+     */
+    private function requiredCustomFieldConflicts(Client $target, Client $source): array
+    {
+        if ($target->type !== $source->type) {
+            return [];
+        }
+
+        $definitions = ClientCustomFieldDefinition::query()
+            ->where('is_active', true)
+            ->where('is_required', true)
+            ->whereIn('scope', [ClientCustomFieldScope::All->value, (string) $target->type])
+            ->orderBy('id')
+            ->get();
+
+        if ($definitions->isEmpty()) {
+            return [];
+        }
+
+        $values = ClientCustomFieldValue::query()
+            ->whereIn('client_id', [$target->getKey(), $source->getKey()])
+            ->whereIn('definition_id', $definitions->pluck('id'))
+            ->get()
+            ->keyBy(static fn (ClientCustomFieldValue $value): string => $value->client_id.'|'.$value->definition_id);
+
+        $conflicts = [];
+
+        foreach ($definitions as $definition) {
+            $targetValue = $values->get($target->getKey().'|'.$definition->getKey());
+            $sourceValue = $values->get($source->getKey().'|'.$definition->getKey());
+
+            $targetValue = $targetValue instanceof ClientCustomFieldValue ? $targetValue : null;
+            $sourceValue = $sourceValue instanceof ClientCustomFieldValue ? $sourceValue : null;
+
+            if ($this->customFieldValues->canonical($definition, $targetValue) !== null
+                || $this->customFieldValues->canonical($definition, $sourceValue) !== null) {
+                continue;
+            }
+
+            $conflicts[] = new ClientMergeConflict(
+                type: ClientMergeConflictType::RequiredCustomFieldMissing,
+                message: sprintf(
+                    'Le champ personnalisé obligatoire « %s » doit être renseigné sur la fiche cible avant la fusion.',
+                    $definition->label,
+                ),
+                fieldKey: 'custom_field:'.$definition->getKey(),
+                recordType: 'client_custom_field_definition',
+                recordIds: [(int) $definition->getKey()],
+            );
+        }
+
+        return $conflicts;
     }
 
     /**
@@ -636,7 +753,10 @@ final class ClientMergePreflightService
         );
     }
 
-    private function fingerprint(int $targetId, int $sourceId): string
+    /**
+     * @param  array<string, ClientMergeDecision>  $decisions
+     */
+    private function fingerprint(int $targetId, int $sourceId, array $decisions = []): string
     {
         $clientIds = [$targetId, $sourceId];
 
@@ -704,9 +824,38 @@ final class ClientMergePreflightService
             'notes' => $this->attributeRows(
                 ClientNote::query()->whereIn('client_id', $clientIds)->orderBy('id')->get(),
             ),
+            'custom_field_definitions' => $this->attributeRows(
+                ClientCustomFieldDefinition::query()->orderBy('id')->get(),
+            ),
+            'custom_field_values' => $this->attributeRows(
+                ClientCustomFieldValue::query()->whereIn('client_id', $clientIds)->orderBy('id')->get(),
+            ),
+            'decisions' => $this->decisionSnapshot($decisions),
         ];
 
         return hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param  array<string, ClientMergeDecision>  $decisions
+     * @return list<array{key: string, value: string, expected_target_value: string|null, expected_source_value: string|null}>
+     */
+    private function decisionSnapshot(array $decisions): array
+    {
+        $rows = [];
+
+        foreach ($decisions as $key => $decision) {
+            $rows[] = [
+                'key' => $key,
+                'value' => $decision->value,
+                'expected_target_value' => $decision->expectedTargetValue,
+                'expected_source_value' => $decision->expectedSourceValue,
+            ];
+        }
+
+        usort($rows, static fn (array $left, array $right): int => strcmp($left['key'], $right['key']));
+
+        return $rows;
     }
 
     /**

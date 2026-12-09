@@ -9,6 +9,7 @@ use Database\Factories\ClientCustomFieldDefinitionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 /**
  * @property ClientCustomFieldType $type
@@ -39,6 +40,17 @@ final class ClientCustomFieldDefinition extends Model
         'sort_order',
         'options',
     ];
+
+    protected static function booted(): void
+    {
+        self::updating(function (self $definition): void {
+            if ($definition->isDirty('code')) {
+                throw ValidationException::withMessages([
+                    'code' => 'Le code technique d’un champ personnalisé ne peut pas être modifié.',
+                ]);
+            }
+        });
+    }
 
     protected function casts(): array
     {

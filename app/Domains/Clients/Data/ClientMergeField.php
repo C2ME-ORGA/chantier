@@ -18,12 +18,26 @@ final readonly class ClientMergeField
         public ?string $sourceValue,
         public ClientMergeFieldState $state,
         public bool $decisionAllowed = true,
+        public ?int $customFieldDefinitionId = null,
+        public ?string $typeLabel = null,
+        public ?bool $decisionRequired = null,
+        public ?string $targetDisplayValue = null,
+        public ?string $sourceDisplayValue = null,
     ) {}
+
+    public function isCustomField(): bool
+    {
+        return $this->customFieldDefinitionId !== null;
+    }
 
     public function requiresDecision(): bool
     {
         if (! $this->decisionAllowed) {
             return false;
+        }
+
+        if ($this->decisionRequired !== null) {
+            return $this->decisionRequired;
         }
 
         return $this->state === ClientMergeFieldState::SourceOnly

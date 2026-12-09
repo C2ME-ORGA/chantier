@@ -6,6 +6,7 @@ use App\Domains\Clients\Data\ClientMergeConflict;
 use App\Domains\Clients\Data\ClientMergeConflictType;
 use App\Domains\Clients\Data\ClientMergeDecision;
 use App\Domains\Clients\Data\ClientMergeField;
+use App\Domains\Clients\Data\ClientMergeFieldState;
 use App\Domains\Clients\Data\ClientMergePlan;
 use App\Domains\Clients\Data\ClientMergeResult;
 use App\Domains\Clients\Models\Client;
@@ -14,6 +15,8 @@ use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientAddressTypeAssignment;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactFunctionAssignment;
+use App\Domains\Clients\Models\ClientCustomFieldDefinition;
+use App\Domains\Clients\Models\ClientCustomFieldValue;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Domains\Clients\Models\ClientNote;
 use App\Models\User;
@@ -38,6 +41,7 @@ final class ClientMergeExecutor
 
     public function __construct(
         private readonly ClientMergePreflightService $preflight,
+        private readonly ClientCustomFieldRequirementValidator $customFieldRequirements,
     ) {}
 
     /**
@@ -61,6 +65,7 @@ final class ClientMergeExecutor
 
         return DB::transaction(function () use ($actor, $target, $source, $decisions, $prepared): ClientMergeResult {
             [$lockedTarget, $lockedSource] = $this->lockPair($target, $source);
+            $this->lockCustomFieldData($lockedTarget, $lockedSource);
 
             $plan = $this->preflight->prepare($lockedTarget, $lockedSource, $decisions);
 
@@ -78,7 +83,13 @@ final class ClientMergeExecutor
             $mergedAt = now();
 
             $this->applyPrimaryDecisions($plan);
-            $transferred = $this->transferChildren($lockedTarget, $lockedSource);
+            $transferred = $this->transferChildren($lockedTarget, $lockedSource, $plan);
+
+            // The plan already refuses a merge with a missing required custom
+            // field before any write. Revalidate the persisted final target
+            // state inside the transaction as a second, non-bypassable guard.
+            $this->customFieldRequirements->assertSatisfied($lockedTarget);
+
             $this->applyFieldDecisions($plan, $lockedTarget);
 
             $lockedSource->markMergedInto($lockedTarget, $mergedAt);
@@ -131,6 +142,23 @@ final class ClientMergeExecutor
         }
 
         return [$lockedTarget, $lockedSource];
+    }
+
+    private function lockCustomFieldData(Client $target, Client $source): void
+    {
+        // Definition changes and value writes must not race the plan rebuilt
+        // below. Custom value writes lock the client row first in the domain
+        // actions, so locking both clients and the value rows is sufficient.
+        ClientCustomFieldDefinition::query()
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        ClientCustomFieldValue::query()
+            ->whereIn('client_id', [$target->getKey(), $source->getKey()])
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
     }
 
     private function applyPrimaryDecisions(ClientMergePlan $plan): void
@@ -205,14 +233,22 @@ final class ClientMergeExecutor
     /**
      * @return array<string, int>
      */
-    private function transferChildren(Client $target, Client $source): array
+    private function transferChildren(Client $target, Client $source, ClientMergePlan $plan): array
     {
-        return [
+        $transferred = [
             'establishments' => $this->transferEstablishments($target, $source),
             'contacts' => $this->transferContacts($target, $source),
             'addresses' => $this->transferAddresses($target, $source),
             'notes' => $this->transferNotes($target, $source),
         ];
+
+        $customFields = $this->mergeCustomFieldValues($target, $source, $plan);
+
+        if ($customFields > 0) {
+            $transferred['custom_fields'] = $customFields;
+        }
+
+        return $transferred;
     }
 
     private function transferEstablishments(Client $target, Client $source): int
@@ -271,11 +307,94 @@ final class ClientMergeExecutor
         return $notes->count();
     }
 
+    /**
+     * Moves source custom values to the target.
+     *
+     * A source-only value is transferred automatically. When both sides carry
+     * a value, the plan must contain an explicit decision; the source row is
+     * then either copied onto the target or discarded, and is always removed
+     * from the source aggregate before it is archived.
+     */
+    private function mergeCustomFieldValues(Client $target, Client $source, ClientMergePlan $plan): int
+    {
+        $sourceValues = ClientCustomFieldValue::query()
+            ->where('client_id', $source->getKey())
+            ->orderBy('id')
+            ->get();
+
+        if ($sourceValues->isEmpty()) {
+            return 0;
+        }
+
+        $targetValues = ClientCustomFieldValue::query()
+            ->where('client_id', $target->getKey())
+            ->get()
+            ->keyBy(static fn (ClientCustomFieldValue $value): int => (int) $value->definition_id);
+
+        $handled = 0;
+
+        foreach ($sourceValues as $sourceValue) {
+            $definitionId = (int) $sourceValue->definition_id;
+            $field = $plan->field('custom_field:'.$definitionId);
+
+            if (! $field instanceof ClientMergeField) {
+                throw ValidationException::withMessages([
+                    'merge' => 'Une valeur de champ personnalisé ne correspond à aucune définition du plan.',
+                ]);
+            }
+
+            $targetValue = $targetValues->get($definitionId);
+            $targetValue = $targetValue instanceof ClientCustomFieldValue ? $targetValue : null;
+
+            if (! $targetValue instanceof ClientCustomFieldValue) {
+                $sourceValue->transferOwnershipToClient($target);
+                $targetValues->put($definitionId, $sourceValue);
+                $handled++;
+
+                continue;
+            }
+
+            $decision = $plan->decisions[$field->key] ?? null;
+
+            if ($field->state === ClientMergeFieldState::Different) {
+                if (! $decision instanceof ClientMergeDecision) {
+                    throw ValidationException::withMessages([
+                        'merge' => 'Une décision explicite est requise pour un champ personnalisé divergent.',
+                    ]);
+                }
+
+                if ($decision->value === ClientMergeDecision::CHOICE_SOURCE) {
+                    $this->copyCustomFieldValue($sourceValue, $targetValue);
+                }
+            }
+
+            $sourceValue->delete();
+            $handled++;
+        }
+
+        return $handled;
+    }
+
+    private function copyCustomFieldValue(ClientCustomFieldValue $source, ClientCustomFieldValue $target): void
+    {
+        $target->fill([
+            'value_text' => $source->getAttribute('value_text'),
+            'value_integer' => $source->getAttribute('value_integer'),
+            'value_decimal' => $source->getAttribute('value_decimal'),
+            'value_date' => $source->getAttribute('value_date'),
+            'value_boolean' => $source->getAttribute('value_boolean'),
+        ])->save();
+    }
+
     private function applyFieldDecisions(ClientMergePlan $plan, Client $target): void
     {
         $changes = [];
 
         foreach ($plan->fields as $field) {
+            if ($field->isCustomField()) {
+                continue;
+            }
+
             if (! $field->decisionAllowed) {
                 continue;
             }

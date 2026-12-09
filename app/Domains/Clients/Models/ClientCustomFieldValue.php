@@ -58,6 +58,21 @@ final class ClientCustomFieldValue extends Model
         $this->ensureActiveClientForMutation((int) $this->client_id);
     }
 
+    /**
+     * The standard mutation guard only wraps save(). Deletion of a custom
+     * field value is also a write on the client aggregate and must respect
+     * the archived / merged lifecycle. Business actions verify the client
+     * state before deleting.
+     */
+    public function delete(): ?bool
+    {
+        if (! $this->clientMutationGuardBypassed) {
+            $this->assertClientMutationAllowed();
+        }
+
+        return parent::delete();
+    }
+
     /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {

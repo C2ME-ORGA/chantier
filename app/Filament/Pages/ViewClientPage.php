@@ -23,6 +23,7 @@ use App\Domains\Clients\Models\ClientAddressType;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Domains\Clients\Services\ClientActivityTimeline;
+use App\Domains\Clients\Services\ClientCustomFieldValuesPresenter;
 use App\Filament\Pages\Clients\ClientFormErrors;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -112,7 +113,7 @@ class ViewClientPage extends Page
 
     public function updatedActiveTab(string $tab): void
     {
-        $allowedTabs = ['general', 'establishments', 'contacts', 'addresses', 'notes', 'history'];
+        $allowedTabs = ['general', 'establishments', 'contacts', 'addresses', 'custom_fields', 'notes', 'history'];
 
         if (! in_array($tab, $allowedTabs, true)) {
             $this->activeTab = 'general';
@@ -197,6 +198,9 @@ class ViewClientPage extends Page
             'notes' => $activeTab === 'notes' && $this->canViewNotes()
                 ? $this->record->notes->sortByDesc('noted_at')->values()
                 : collect(),
+            'customFields' => $activeTab === 'custom_fields'
+                ? app(ClientCustomFieldValuesPresenter::class)->forClient($this->record)
+                : [],
         ];
     }
 

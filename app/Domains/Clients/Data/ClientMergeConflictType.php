@@ -25,4 +25,5 @@ enum ClientMergeConflictType: string
     case DataChanged = 'data_changed';
     case IdentifierRetainedOnSource = 'identifier_retained_on_source';
     case IdentifierDivergence = 'identifier_divergence';
+    case RequiredCustomFieldMissing = 'required_custom_field_missing';
 }

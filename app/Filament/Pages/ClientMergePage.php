@@ -16,6 +16,7 @@ use App\Domains\Clients\Models\ClientAddressTypeAssignment;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactFunctionAssignment;
 use App\Domains\Clients\Models\ClientContactMethod;
+use App\Domains\Clients\Models\ClientCustomFieldValue;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Domains\Clients\Models\ClientNote;
 use App\Domains\Clients\Services\ClientMergeExecutor;
@@ -261,6 +262,7 @@ class ClientMergePage extends Page
         ];
 
         $this->invalidateEvaluationCache();
+        $this->refreshPlanFingerprint();
         $this->confirmationChecked = false;
         $this->step = 'preview';
     }
@@ -299,6 +301,7 @@ class ClientMergePage extends Page
         ];
 
         $this->invalidateEvaluationCache();
+        $this->refreshPlanFingerprint();
         $this->confirmationChecked = false;
         $this->step = 'preview';
     }
@@ -687,6 +690,11 @@ class ClientMergePage extends Page
     {
         $this->cachedEvaluation = null;
         $this->cachedEvaluationKey = null;
+    }
+
+    private function refreshPlanFingerprint(): void
+    {
+        $this->planFingerprint = $this->evaluatePlan()['plan']->fingerprint;
     }
 
     private function prepareSelection(int $targetId, ?int $sourceId): void
@@ -1102,12 +1110,15 @@ class ClientMergePage extends Page
             $rows[] = [
                 'key' => $field->key,
                 'label' => $field->label,
-                'target_value' => $field->targetValue,
-                'source_value' => $field->sourceValue,
+                'type_label' => $field->typeLabel,
+                'target_value' => $field->targetDisplayValue ?? $field->targetValue,
+                'source_value' => $field->sourceDisplayValue ?? $field->sourceValue,
                 'state_label' => $state['label'],
                 'state_color' => $state['color'],
                 'decision_allowed' => $field->decisionAllowed,
                 'requires_decision' => $field->requiresDecision(),
+                'automatic_transfer' => $field->isCustomField()
+                    && $field->state === ClientMergeFieldState::SourceOnly,
                 'choice' => is_string($choice) ? $choice : null,
                 'can_choose_target' => $field->decisionAllowed && $field->targetValue !== null,
                 'can_choose_source' => $field->decisionAllowed && $field->sourceValue !== null,
@@ -1223,6 +1234,7 @@ class ClientMergePage extends Page
             'data_changed' => 'Données modifiées',
             'identifier_retained_on_source' => 'Identifiant conservé sur la source',
             'identifier_divergence' => 'Identifiant divergent',
+            'required_custom_field_missing' => 'Champ personnalisé obligatoire manquant',
         ];
     }
 
@@ -1837,6 +1849,9 @@ class ClientMergePage extends Page
             'contacts' => $contactCount,
             'addresses' => $addressCount,
             'notes' => $source->notes()->count(),
+            'custom_fields' => ClientCustomFieldValue::query()
+                ->where('client_id', $source->getKey())
+                ->count(),
             'includes_archived' => $canViewArchives,
             'archived' => $archivedCounts,
             'merged_clients' => Client::withArchived()
@@ -1970,6 +1985,7 @@ class ClientMergePage extends Page
             'contacts' => 'contact(s)',
             'addresses' => 'adresse(s)',
             'notes' => 'note(s)',
+            'custom_fields' => 'champ(s) personnalisé(s) traité(s)',
         ];
 
         $summary = [];

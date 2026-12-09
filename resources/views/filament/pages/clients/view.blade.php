@@ -5,6 +5,7 @@
             'establishments' => 'Établissements',
             'contacts' => 'Contacts',
             'addresses' => 'Adresses',
+            'custom_fields' => 'Champs personnalisés',
         ];
         if ($canViewNotes) {
             $tabs['notes'] = 'Notes';
@@ -532,6 +533,52 @@
                             </div>
                         @endforeach
                     </div>
+                @endif
+            </x-filament::section>
+        @elseif ($activeTab === 'custom_fields')
+            <x-filament::section heading="Champs personnalisés">
+                @if ($customFields === [])
+                    <p class="text-sm text-gray-500">Aucun champ personnalisé défini pour ce client.</p>
+                @else
+                    <dl class="grid gap-4 md:grid-cols-2">
+                        @foreach ($customFields as $field)
+                            <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
+                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                    <div>
+                                        <dt class="font-medium">
+                                            {{ $field['label'] }}
+                                            @if ($field['is_required'])
+                                                <span class="text-danger-600" aria-label="Champ obligatoire">*</span>
+                                            @endif
+                                        </dt>
+                                        @if ($field['description'])
+                                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $field['description'] }}</p>
+                                        @endif
+                                    </div>
+
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <x-filament::badge color="gray">{{ $field['type_label'] }}</x-filament::badge>
+                                        @if ($field['is_historical'])
+                                            <x-filament::badge color="warning">Historique</x-filament::badge>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                <dd class="mt-2 whitespace-pre-line text-sm font-medium">
+                                    @if ($field['url'])
+                                        <a
+                                            class="text-primary-600 underline"
+                                            href="{{ $field['url'] }}"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                        >{{ $field['display_value'] }}</a>
+                                    @else
+                                        {{ $field['display_value'] }}
+                                    @endif
+                                </dd>
+                            </div>
+                        @endforeach
+                    </dl>
                 @endif
             </x-filament::section>
         @elseif ($activeTab === 'notes')
