@@ -19,6 +19,8 @@ test('le schema client est présent sur MariaDB 10.11', function (): void {
         'client_address_types',
         'client_address_type_assignments',
         'client_notes',
+        'client_custom_field_definitions',
+        'client_custom_field_values',
     ] as $table) {
         expect(Schema::hasTable($table))->toBeTrue();
     }
