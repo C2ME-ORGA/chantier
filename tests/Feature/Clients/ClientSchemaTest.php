@@ -15,7 +15,7 @@ function createClientForSchemaTest(string $type = 'company'): int
     ]);
 }
 
-test('le referentiel client expose les douze tables attendues', function (): void {
+test('le referentiel client expose les tables attendues', function (): void {
     $tables = [
         'clients',
         'client_company_details',
@@ -29,6 +29,8 @@ test('le referentiel client expose les douze tables attendues', function (): voi
         'client_address_types',
         'client_address_type_assignments',
         'client_notes',
+        'client_custom_field_definitions',
+        'client_custom_field_values',
     ];
 
     foreach ($tables as $table) {

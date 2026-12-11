@@ -89,6 +89,12 @@ final class Client extends ArchivableModel
         return $this->hasMany('App\\Domains\\Clients\\Models\\ClientNote');
     }
 
+    /** @return HasMany<ClientCustomFieldValue, $this> */
+    public function customFieldValues(): HasMany
+    {
+        return $this->hasMany('App\\Domains\\Clients\\Models\\ClientCustomFieldValue');
+    }
+
     /** @return BelongsTo<Client, $this> */
     public function mergedInto(): BelongsTo
     {

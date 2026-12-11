@@ -10,7 +10,7 @@ namespace App\Domains\Identity\Catalog;
  */
 final class PermissionCatalog
 {
-    public const CATALOG_VERSION = '0.2.0';
+    public const CATALOG_VERSION = '0.3.0';
 
     /**
      * @return array<string, list<string>>
@@ -33,6 +33,11 @@ final class PermissionCatalog
             'clients.clients.archive' => ['DIR'],
             'clients.clients.restore' => ['DIR'],
             'clients.clients.merge' => ['DIR'],
+
+            // CHAN-100: les définitions sont administrées par DIR et SA,
+            // les valeurs des fiches clients par DIR et ADM.
+            'clients.champs_personnalises.manage' => ['DIR', 'SA'],
+            'clients.champs_personnalises.update' => ['DIR', 'ADM'],
 
             'clients.contacts.view' => ['DIR', 'ADM'],
             'clients.contacts.create' => ['DIR', 'ADM'],

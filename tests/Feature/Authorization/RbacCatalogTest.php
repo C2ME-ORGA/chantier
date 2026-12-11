@@ -77,6 +77,36 @@ test('les permissions CHAN-52 sont attribuées sans nouveau droit SA', function 
     }
 });
 
+test('les permissions CHAN-100 séparent la gestion des définitions et la modification des valeurs', function () {
+    $expectedAssignments = [
+        'clients.champs_personnalises.manage' => ['DIR', 'SA'],
+        'clients.champs_personnalises.update' => ['DIR', 'ADM'],
+    ];
+
+    foreach ($expectedAssignments as $permission => $roles) {
+        expect(PermissionCatalog::all())->toHaveKey($permission)
+            ->and(PermissionCatalog::all()[$permission])->toBe($roles);
+
+        foreach (array_keys(RoleCatalog::all()) as $roleName) {
+            $role = Role::findByName($roleName, 'web');
+
+            expect($role->hasPermissionTo($permission))->toBe(in_array($roleName, $roles, true));
+        }
+    }
+
+    expect(PermissionCatalog::all())->toHaveKey('clients.clients.view')
+        ->and(PermissionCatalog::all()['clients.clients.view'])->toBe(['DIR', 'ADM'])
+        ->and(PermissionCatalog::all())->not->toHaveKey('clients.champs_personnalises.view');
+});
+
+test('un utilisateur cumulant plusieurs rôles hérite de l’union des permissions CHAN-100', function () {
+    $user = User::factory()->create();
+    $user->assignRole('ADM', 'SA');
+
+    expect($user->can('clients.champs_personnalises.manage'))->toBeTrue()
+        ->and($user->can('clients.champs_personnalises.update'))->toBeTrue();
+});
+
 test('le seeder est réexécutable sans créer de doublons', function () {
     $expectedRoles = count(RoleCatalog::all());
     $expectedPermissions = count(PermissionCatalog::all());

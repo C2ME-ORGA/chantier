@@ -19,7 +19,7 @@ final class ClientFormSchema
      */
     public static function components(?string $reference = null, bool $liveCompanySearch = false): array
     {
-        return [
+        $components = [
             Section::make('Identification')
                 ->schema([
                     Placeholder::make('reference_display')
@@ -113,6 +113,14 @@ final class ClientFormSchema
                 ])
                 ->columns(2),
         ];
+
+        $customFields = ClientCustomFieldFormSchema::section();
+
+        if ($customFields instanceof Section) {
+            $components[] = $customFields;
+        }
+
+        return $components;
     }
 
     private static function withSuggestionRefresh(Select|TextInput $field, bool $enabled): Select|TextInput

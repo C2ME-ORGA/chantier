@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Domains\Clients\Actions\UpdateClient;
 use App\Domains\Clients\Models\Client;
+use App\Domains\Clients\Services\ClientCustomFieldFormData;
 use App\Filament\Pages\Clients\ClientFormErrors;
 use App\Filament\Pages\Clients\ClientFormSchema;
 use App\Models\User;
@@ -59,6 +60,9 @@ class EditClientPage extends Page
             'title' => $individual?->title,
             'first_name' => $individual?->first_name,
             'last_name' => $individual?->last_name,
+            'custom_fields' => $actor->can('clients.champs_personnalises.update')
+                ? app(ClientCustomFieldFormData::class)->forClient($this->record)
+                : [],
         ]);
     }
 

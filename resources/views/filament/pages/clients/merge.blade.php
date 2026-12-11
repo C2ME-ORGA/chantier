@@ -123,7 +123,14 @@
                         <tbody class="divide-y divide-gray-200 dark:divide-white/10">
                             @foreach ($fields as $field)
                                 <tr wire:key="merge-field-{{ $field['key'] }}">
-                                    <td class="py-3 pr-4 font-medium text-gray-900 dark:text-white">{{ $field['label'] }}</td>
+                                    <td class="py-3 pr-4 font-medium text-gray-900 dark:text-white">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span>{{ $field['label'] }}</span>
+                                            @if ($field['type_label'])
+                                                <x-filament::badge color="gray">{{ $field['type_label'] }}</x-filament::badge>
+                                            @endif
+                                        </div>
+                                    </td>
                                     <td class="py-3 pr-4">{{ $field['target_value'] ?? '—' }}</td>
                                     <td class="py-3 pr-4">{{ $field['source_value'] ?? '—' }}</td>
                                     <td class="py-3 pr-4">
@@ -156,6 +163,8 @@
                                                     Reprendre la source
                                                 </x-filament::button>
                                             </div>
+                                        @elseif ($field['automatic_transfer'])
+                                            <x-filament::badge color="info">Transfert automatique</x-filament::badge>
                                         @elseif ($field['choice'])
                                             <x-filament::badge color="success">Décision enregistrée</x-filament::badge>
                                         @else
@@ -364,6 +373,10 @@
                     <div>
                         <dt class="text-gray-500 dark:text-gray-400">Notes transférées</dt>
                         <dd class="font-medium">{{ $consequences['notes'] }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-gray-500 dark:text-gray-400">Champs personnalisés traités</dt>
+                        <dd class="font-medium">{{ $consequences['custom_fields'] }}</dd>
                     </div>
                 </dl>
 
@@ -575,7 +588,8 @@
                             {{ $result['transferred']['establishments'] ?? 0 }} établissement(s),
                             {{ $result['transferred']['contacts'] ?? 0 }} contact(s),
                             {{ $result['transferred']['addresses'] ?? 0 }} adresse(s),
-                            {{ $result['transferred']['notes'] ?? 0 }} note(s).
+                            {{ $result['transferred']['notes'] ?? 0 }} note(s),
+                            {{ $result['transferred']['custom_fields'] ?? 0 }} champ(s) personnalisé(s) traité(s).
                         </p>
                     </div>
 
