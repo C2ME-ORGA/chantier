@@ -14,20 +14,26 @@ use Illuminate\Support\Collection;
 /**
  * Read-only activity timelines for a client aggregate.
  *
- * The caller remains responsible for enforcing client, contact and archive
- * permissions before exposing any timeline.
+ * The caller remains responsible for enforcing client, contact, archive and
+ * commercial condition permissions before exposing any timeline.
  */
 final class ClientActivityTimeline
 {
     /**
      * @return \Illuminate\Database\Eloquent\Collection<int, ClientActivityLog>
      */
-    public function forClient(Client $client): \Illuminate\Database\Eloquent\Collection
+    public function forClient(Client $client, bool $includeCommercialConditions = false): \Illuminate\Database\Eloquent\Collection
     {
-        return ClientActivityLog::query()
+        $query = ClientActivityLog::query()
             ->with('actor')
             ->where('subject_type', $client->getMorphClass())
-            ->where('subject_id', $client->getKey())
+            ->where('subject_id', $client->getKey());
+
+        if (! $includeCommercialConditions) {
+            $query->whereNotIn('action', $this->commercialConditionActions());
+        }
+
+        return $query
             ->orderByDesc('occurred_at')
             ->orderByDesc('id')
             ->get();
@@ -40,6 +46,7 @@ final class ClientActivityTimeline
         Client $client,
         bool $includeContacts = true,
         bool $includeArchivedChildren = false,
+        bool $includeCommercialConditions = false,
     ): Collection {
         $establishments = ($includeArchivedChildren
             ? ClientEstablishment::withArchived()
@@ -89,6 +96,12 @@ final class ClientActivityTimeline
 
         $logs = $logs->merge($this->logsFor((new ClientAddress)->getMorphClass(), $addresses->keys()->all()));
 
+        if (! $includeCommercialConditions) {
+            $logs = $logs->reject(
+                fn (ClientActivityLog $log): bool => in_array($log->action, $this->commercialConditionActions(), true),
+            );
+        }
+
         return $logs
             ->map(function (ClientActivityLog $log) use ($client, $establishments, $contacts, $addresses): ClientActivityTimelineEntry {
                 $subjectId = (int) $log->subject_id;
@@ -133,6 +146,17 @@ final class ClientActivityTimeline
                 return (int) $right->log->getKey() <=> (int) $left->log->getKey();
             })
             ->values();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function commercialConditionActions(): array
+    {
+        return [
+            ClientCommercialConditionActivityRecorder::ACTION_CREATED,
+            ClientCommercialConditionActivityRecorder::ACTION_UPDATED,
+        ];
     }
 
     /**
