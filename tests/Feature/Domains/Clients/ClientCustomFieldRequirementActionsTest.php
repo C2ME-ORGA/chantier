@@ -203,17 +203,53 @@ it('compte les clients du périmètre sans valeur valide', function (): void {
     expect($validator->missingClientCount($definition->fresh()))->toBe(1);
 });
 
-it('considère zéro et faux comme des valeurs valides lors du comptage', function (): void {
-    $integer = ClientCustomFieldDefinition::factory()->integer()->create();
-    $boolean = ClientCustomFieldDefinition::factory()->boolean()->create();
+it('traite les valeurs textuelles absentes, vides ou blanches comme manquantes dans le comptage et la validation', function (): void {
+    $definition = ClientCustomFieldDefinition::factory()->text()->required()->create();
 
-    $zeroClient = Client::factory()->create(['type' => 'company']);
-    $falseClient = Client::factory()->create(['type' => 'company']);
+    $nullClient = Client::factory()->create(['type' => 'company']);
+    $emptyClient = Client::factory()->create(['type' => 'company']);
+    $blankClient = Client::factory()->create(['type' => 'company']);
+    $textClient = Client::factory()->create(['type' => 'company']);
 
-    ClientCustomFieldValue::factory()->forClient($zeroClient)->forDefinition($integer)->create([
+    ClientCustomFieldValue::factory()->forClient($emptyClient)->forDefinition($definition)->create([
+        'value_text' => '',
+    ]);
+    ClientCustomFieldValue::factory()->forClient($blankClient)->forDefinition($definition)->create([
+        'value_text' => '   ',
+    ]);
+    ClientCustomFieldValue::factory()->forClient($textClient)->forDefinition($definition)->create([
+        'value_text' => '  Valeur présente  ',
+    ]);
+
+    $validator = app(ClientCustomFieldRequirementValidator::class);
+
+    $clientsRejectedByValidation = collect([$nullClient, $emptyClient, $blankClient, $textClient])
+        ->filter(function (Client $client) use ($validator): bool {
+            try {
+                $validator->assertSatisfied($client);
+
+                return false;
+            } catch (ValidationException) {
+                return true;
+            }
+        })
+        ->count();
+
+    expect($validator->missingClientCount($definition))->toBe(3)
+        ->and($clientsRejectedByValidation)->toBe(3);
+});
+
+it('considère zéro et faux comme des valeurs valides dans le comptage et la validation', function (): void {
+    $integer = ClientCustomFieldDefinition::factory()->integer()->required()->create();
+    $boolean = ClientCustomFieldDefinition::factory()->boolean()->required()->create();
+
+    $complete = Client::factory()->create(['type' => 'company']);
+    $missing = Client::factory()->create(['type' => 'company']);
+
+    ClientCustomFieldValue::factory()->forClient($complete)->forDefinition($integer)->create([
         'value_integer' => 0,
     ]);
-    ClientCustomFieldValue::factory()->forClient($falseClient)->forDefinition($boolean)->create([
+    ClientCustomFieldValue::factory()->forClient($complete)->forDefinition($boolean)->create([
         'value_boolean' => false,
     ]);
 
@@ -221,6 +257,11 @@ it('considère zéro et faux comme des valeurs valides lors du comptage', functi
 
     expect($validator->missingClientCount($integer))->toBe(1)
         ->and($validator->missingClientCount($boolean))->toBe(1);
+
+    $validator->assertSatisfied($complete);
+
+    expect(fn () => $validator->assertSatisfied($missing))
+        ->toThrow(ValidationException::class);
 });
 
 it('compte les clients actifs d’une nouvelle définition selon le périmètre', function (): void {

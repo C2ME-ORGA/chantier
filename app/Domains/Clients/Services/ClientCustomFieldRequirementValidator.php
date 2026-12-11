@@ -117,7 +117,10 @@ final class ClientCustomFieldRequirementValidator
                     ->whereNotNull('client_custom_field_values.'.$column);
 
                 if ($column === 'value_text') {
-                    $query->where('client_custom_field_values.value_text', '!=', '');
+                    // Match the business rule in isSatisfied(), which treats
+                    // whitespace-only strings as missing. TRIM() is supported
+                    // identically by SQLite and MariaDB 10.11.
+                    $query->whereRaw('TRIM(client_custom_field_values.value_text) != ?', ['']);
                 }
             })
             ->count();
