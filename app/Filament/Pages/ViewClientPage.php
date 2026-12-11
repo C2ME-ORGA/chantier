@@ -8,6 +8,7 @@ use App\Domains\Clients\Actions\ArchiveClientAddress;
 use App\Domains\Clients\Actions\ArchiveClientContact;
 use App\Domains\Clients\Actions\ArchiveClientEstablishment;
 use App\Domains\Clients\Actions\CreateClientAddress;
+use App\Domains\Clients\Actions\CreateClientCommercialCondition;
 use App\Domains\Clients\Actions\CreateClientContact;
 use App\Domains\Clients\Actions\CreateClientEstablishment;
 use App\Domains\Clients\Actions\RestoreClient;
@@ -15,15 +16,19 @@ use App\Domains\Clients\Actions\RestoreClientAddress;
 use App\Domains\Clients\Actions\RestoreClientContact;
 use App\Domains\Clients\Actions\RestoreClientEstablishment;
 use App\Domains\Clients\Actions\UpdateClientAddress;
+use App\Domains\Clients\Actions\UpdateClientCommercialCondition;
 use App\Domains\Clients\Actions\UpdateClientContact;
 use App\Domains\Clients\Actions\UpdateClientEstablishment;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientAddressType;
+use App\Domains\Clients\Models\ClientCommercialCondition;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Domains\Clients\Services\ClientActivityTimeline;
+use App\Domains\Clients\Services\ClientCommercialConditionPresenter;
 use App\Domains\Clients\Services\ClientCustomFieldValuesPresenter;
+use App\Filament\Pages\Clients\ClientCommercialConditionFormSchema;
 use App\Filament\Pages\Clients\ClientFormErrors;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -89,6 +94,10 @@ class ViewClientPage extends Page
         if (! $this->canViewContacts() && in_array($this->activeTab, ['contacts', 'notes'], true)) {
             $this->activeTab = 'general';
         }
+
+        if (! $this->canViewCommercialConditions() && $this->activeTab === 'commercial_conditions') {
+            $this->activeTab = 'general';
+        }
     }
 
     public function hydrate(): void
@@ -113,7 +122,7 @@ class ViewClientPage extends Page
 
     public function updatedActiveTab(string $tab): void
     {
-        $allowedTabs = ['general', 'establishments', 'contacts', 'addresses', 'custom_fields', 'notes', 'history'];
+        $allowedTabs = ['general', 'establishments', 'contacts', 'addresses', 'custom_fields', 'commercial_conditions', 'notes', 'history'];
 
         if (! in_array($tab, $allowedTabs, true)) {
             $this->activeTab = 'general';
@@ -128,6 +137,12 @@ class ViewClientPage extends Page
         }
 
         if ($tab === 'notes' && ! $this->canViewNotes()) {
+            $this->activeTab = 'general';
+
+            return;
+        }
+
+        if ($tab === 'commercial_conditions' && ! $this->canViewCommercialConditions()) {
             $this->activeTab = 'general';
         }
     }
@@ -164,9 +179,12 @@ class ViewClientPage extends Page
             'canViewContacts' => $this->canViewContacts(),
             'canViewNotes' => $this->canViewNotes(),
             'canViewArchives' => $this->canViewArchives(),
+            'canViewCommercialConditions' => $this->canViewCommercialConditions(),
             'canUpdateClient' => $this->canUpdateClient(),
             'canCreateContact' => $this->canCreateContact(),
             'canUpdateContact' => $this->canUpdateContact(),
+            'canCreateCommercialCondition' => $this->canCreateCommercialCondition(),
+            'canUpdateCommercialCondition' => $this->canUpdateCommercialCondition(),
             'canArchiveClient' => $this->canArchiveClient(),
             'canRestoreClient' => $this->canRestoreClient(),
             'canMergeClient' => $this->canMergeClient(),
@@ -176,6 +194,9 @@ class ViewClientPage extends Page
             'establishmentsState' => $this->establishmentsState,
             'contactsState' => $this->contactsState,
             'addressesState' => $this->addressesState,
+            'commercialConditions' => $activeTab === 'commercial_conditions' && $this->canViewCommercialConditions()
+                ? app(ClientCommercialConditionPresenter::class)->forClient($this->record)
+                : null,
             'establishments' => $activeTab === 'establishments'
                 ? $this->establishmentsForDisplay()
                 : collect(),
@@ -193,6 +214,7 @@ class ViewClientPage extends Page
                     $this->record,
                     $this->canViewContacts(),
                     $this->canViewArchives(),
+                    $this->canViewCommercialConditions(),
                 )
                 : collect(),
             'notes' => $activeTab === 'notes' && $this->canViewNotes()
@@ -632,6 +654,124 @@ class ViewClientPage extends Page
 
         try {
             app(AddClientNote::class)->handle($this->actor(), $this->record, $data);
+        } catch (ValidationException $exception) {
+            $this->rethrowActionValidation($exception);
+        }
+
+        $this->refreshClientRecord();
+    }
+
+    protected function createCommercialConditionAction(): Action
+    {
+        return Action::make('createCommercialCondition')
+            ->label('Définir les conditions commerciales')
+            ->icon('heroicon-o-plus')
+            ->visible(fn (): bool => $this->canCreateCommercialCondition())
+            ->modalHeading('Définir les conditions commerciales')
+            ->modalSubmitActionLabel('Enregistrer')
+            ->schema(ClientCommercialConditionFormSchema::schema(
+                fn (): array => $this->commercialConditionBillingAddressOptions(),
+            ))
+            ->fillForm(fn (): array => ClientCommercialConditionFormSchema::defaults())
+            ->action(function (array $data): void {
+                $this->createCommercialCondition($data);
+            })
+            ->successNotificationTitle('Conditions commerciales créées');
+    }
+
+    protected function updateCommercialConditionAction(): Action
+    {
+        return Action::make('updateCommercialCondition')
+            ->label('Modifier les conditions commerciales')
+            ->icon('heroicon-o-pencil-square')
+            ->visible(fn (): bool => $this->canUpdateCommercialCondition())
+            ->modalHeading('Modifier les conditions commerciales')
+            ->modalSubmitActionLabel('Enregistrer')
+            ->schema(ClientCommercialConditionFormSchema::schema(
+                fn (): array => $this->commercialConditionBillingAddressOptions(),
+            ))
+            ->fillForm(function (): array {
+                $condition = $this->commercialCondition();
+
+                if (! $condition instanceof ClientCommercialCondition) {
+                    return ClientCommercialConditionFormSchema::defaults();
+                }
+
+                $data = ClientCommercialConditionFormSchema::recordData($condition);
+                $billingAddress = $condition->billing_address_id === null
+                    ? null
+                    : ClientAddress::withArchived()->find($condition->billing_address_id);
+                $billingAddressEstablishment = $billingAddress?->client_establishment_id === null
+                    ? null
+                    : ClientEstablishment::withArchived()->find($billingAddress->client_establishment_id);
+                $billingAddressUnavailable = $billingAddress?->archived_at !== null
+                    || $billingAddressEstablishment?->archived_at !== null;
+
+                if ($billingAddressUnavailable && $billingAddress instanceof ClientAddress) {
+                    $data['archived_billing_address_id'] = $billingAddress->getKey();
+                    $data['billing_address_id'] = null;
+                } elseif (! $billingAddress instanceof ClientAddress) {
+                    $data['billing_address_id'] = null;
+                }
+
+                return $data;
+            })
+            ->action(function (array $data): void {
+                $this->updateCommercialCondition($data);
+            })
+            ->successNotificationTitle('Conditions commerciales modifiées');
+    }
+
+    /**
+     * Server-side guard of commercial condition creation, also reachable by a
+     * direct Livewire call.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function createCommercialCondition(array $data): void
+    {
+        $this->authorizeRecordAccess();
+
+        abort_unless($this->canCreateCommercialCondition(), 403);
+        abort_if($this->commercialCondition() !== null, 403);
+
+        try {
+            app(CreateClientCommercialCondition::class)->handle(
+                $this->actor(),
+                $this->record,
+                $this->normalizeCommercialConditionData($data),
+            );
+        } catch (ValidationException $exception) {
+            $this->rethrowActionValidation($exception);
+        }
+
+        $this->refreshClientRecord();
+    }
+
+    /**
+     * Server-side guard of commercial condition updates, also reachable by a
+     * direct Livewire call. The condition is always resolved from the current
+     * client, never from client-provided identifiers.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function updateCommercialCondition(array $data): void
+    {
+        $this->authorizeRecordAccess();
+
+        abort_unless($this->canUpdateCommercialCondition(), 403);
+
+        $condition = $this->commercialCondition();
+
+        abort_unless($condition instanceof ClientCommercialCondition, 404);
+
+        try {
+            app(UpdateClientCommercialCondition::class)->handle(
+                $this->actor(),
+                $this->record,
+                $condition->getKey(),
+                $this->normalizeCommercialConditionUpdateData($data),
+            );
         } catch (ValidationException $exception) {
             $this->rethrowActionValidation($exception);
         }
@@ -1184,6 +1324,10 @@ class ViewClientPage extends Page
             $relations[] = 'notes.user';
         }
 
+        if ($this->canViewCommercialConditions()) {
+            $relations[] = 'commercialConditions';
+        }
+
         if ($this->canViewContacts()) {
             $relations = array_merge($relations, [
                 'allContacts.methods',
@@ -1203,6 +1347,114 @@ class ViewClientPage extends Page
     private function canViewNotes(): bool
     {
         return Auth::user()?->can('clients.contacts.view') ?? false;
+    }
+
+    private function canViewCommercialConditions(): bool
+    {
+        return Auth::user()?->can('clients.conditions_commerciales.view') ?? false;
+    }
+
+    private function canCreateCommercialCondition(): bool
+    {
+        return $this->canViewCommercialConditions()
+            && $this->commercialCondition() === null
+            && ! $this->clientIsReadOnly()
+            && (Auth::user()?->can('clients.conditions_commerciales.create') ?? false);
+    }
+
+    private function canUpdateCommercialCondition(): bool
+    {
+        return $this->canViewCommercialConditions()
+            && $this->commercialCondition() instanceof ClientCommercialCondition
+            && ! $this->clientIsReadOnly()
+            && (Auth::user()?->can('clients.conditions_commerciales.update') ?? false);
+    }
+
+    private function commercialCondition(): ?ClientCommercialCondition
+    {
+        return $this->record->commercialConditions;
+    }
+
+    /**
+     * @return array<int|string, string>
+     */
+    private function commercialConditionBillingAddressOptions(): array
+    {
+        $establishmentIds = ClientEstablishment::query()
+            ->where('client_id', $this->record->getKey())
+            ->select('id');
+
+        return ClientAddress::query()
+            ->where(function (Builder $query) use ($establishmentIds): void {
+                $query->where('client_id', $this->record->getKey())
+                    ->orWhereIn('client_establishment_id', $establishmentIds);
+            })
+            ->orderBy('label')
+            ->orderBy('line_1')
+            ->orderBy('id')
+            ->get()
+            ->mapWithKeys(fn (ClientAddress $address): array => [
+                $address->getKey() => $this->commercialConditionAddressLabel($address),
+            ])
+            ->all();
+    }
+
+    private function commercialConditionAddressLabel(ClientAddress $address): string
+    {
+        $title = trim((string) ($address->label ?: $address->line_1));
+        $location = trim((string) $address->postal_code.' '.(string) $address->city);
+        $parts = array_values(array_filter(
+            [$title, $location],
+            static fn (string $part): bool => $part !== '',
+        ));
+
+        return $parts === [] ? 'Adresse #'.$address->getKey() : implode(' — ', $parts);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeCommercialConditionData(array $data): array
+    {
+        unset($data['archived_billing_address_id'], $data['clear_archived_billing_address']);
+
+        return $this->normalizeCommercialConditionDiscountPair($data);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeCommercialConditionUpdateData(array $data): array
+    {
+        $archivedBillingAddressId = (int) ($data['archived_billing_address_id'] ?? 0);
+        $clearArchivedBillingAddress = (bool) ($data['clear_archived_billing_address'] ?? false);
+
+        unset($data['archived_billing_address_id'], $data['clear_archived_billing_address']);
+
+        if ($archivedBillingAddressId > 0
+            && ! $clearArchivedBillingAddress
+            && array_key_exists('billing_address_id', $data)
+            && $data['billing_address_id'] === null) {
+            unset($data['billing_address_id']);
+        }
+
+        return $this->normalizeCommercialConditionDiscountPair($data);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeCommercialConditionDiscountPair(array $data): array
+    {
+        if (array_key_exists('discount_type', $data) || array_key_exists('discount_value', $data)) {
+            $data['discount_type'] = $data['discount_type'] ?? null;
+            $data['discount_value'] = $data['discount_value'] ?? null;
+        }
+
+        return $data;
     }
 
     private function canCreateNote(): bool

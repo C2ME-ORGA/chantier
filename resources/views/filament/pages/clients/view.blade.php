@@ -10,12 +10,18 @@
         if ($canViewNotes) {
             $tabs['notes'] = 'Notes';
         }
+        if ($canViewCommercialConditions) {
+            $tabs['commercial_conditions'] = 'Conditions commerciales';
+        }
         $tabs['history'] = 'Historique';
         $activeTab = in_array($activeTab, array_keys($tabs), true) ? $activeTab : 'general';
         if ($activeTab === 'contacts' && ! $canViewContacts) {
             $activeTab = 'general';
         }
         if ($activeTab === 'notes' && ! $canViewNotes) {
+            $activeTab = 'general';
+        }
+        if ($activeTab === 'commercial_conditions' && ! $canViewCommercialConditions) {
             $activeTab = 'general';
         }
         $company = $client->companyDetails;
@@ -581,6 +587,163 @@
                     </dl>
                 @endif
             </x-filament::section>
+        @elseif ($activeTab === 'commercial_conditions' && $canViewCommercialConditions)
+            <x-filament::section heading="Conditions commerciales">
+                @if ($commercialConditions === null)
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">
+                                Aucune condition commerciale n’a encore été définie pour ce client.
+                            </p>
+                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                                Les conditions de règlement, de facturation et les remises pourront être définies ici.
+                            </p>
+                        </div>
+
+                        @if ($canCreateCommercialCondition)
+                            <x-filament::button
+                                size="sm"
+                                icon="heroicon-o-plus"
+                                wire:click="mountAction('createCommercialCondition')"
+                            >
+                                Définir les conditions commerciales
+                            </x-filament::button>
+                        @endif
+                    </div>
+                @else
+                    @php
+                        $billingAddress = $commercialConditions['billing_address'];
+                    @endphp
+
+                    @if ($canUpdateCommercialCondition)
+                        <div class="mb-4 flex justify-end">
+                            <x-filament::button
+                                size="sm"
+                                color="gray"
+                                outlined
+                                icon="heroicon-o-pencil-square"
+                                wire:click="mountAction('updateCommercialCondition')"
+                            >
+                                Modifier les conditions
+                            </x-filament::button>
+                        </div>
+                    @endif
+
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
+                            <h3 class="font-medium">Règlement</h3>
+                            <dl class="mt-3 space-y-3 text-sm">
+                                <div>
+                                    <dt class="text-gray-500">Délai de paiement</dt>
+                                    <dd class="font-medium">{{ $commercialConditions['payment_term_days'] }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-gray-500">Mode de calcul de l’échéance</dt>
+                                    <dd class="font-medium">{{ $commercialConditions['payment_due_rule'] }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-gray-500">Mode de paiement</dt>
+                                    <dd class="font-medium">{{ $commercialConditions['payment_method'] }}</dd>
+                                </div>
+                            </dl>
+                        </div>
+
+                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
+                            <h3 class="font-medium">Adresse de facturation</h3>
+                            <div class="mt-3 text-sm">
+                                @if ($billingAddress)
+                                    <div class="font-medium">
+                                        {{ $billingAddress->label ?: 'Adresse de facturation' }}
+                                        @if ($commercialConditions['billing_address_archived'])
+                                            <x-filament::badge color="warning">Archivée</x-filament::badge>
+                                        @elseif ($commercialConditions['billing_address_establishment_archived'])
+                                            <x-filament::badge color="warning">Établissement archivé</x-filament::badge>
+                                        @endif
+                                    </div>
+                                    <div>{{ $billingAddress->line_1 }}</div>
+                                    @if ($billingAddress->line_2)
+                                        <div>{{ $billingAddress->line_2 }}</div>
+                                    @endif
+                                    @if ($billingAddress->line_3)
+                                        <div>{{ $billingAddress->line_3 }}</div>
+                                    @endif
+                                    <div>{{ trim((string) $billingAddress->postal_code.' '.(string) $billingAddress->city) }}</div>
+                                    @if ($billingAddress->country)
+                                        <div>{{ $billingAddress->country }}</div>
+                                    @endif
+                                @elseif ($commercialConditions['billing_address_missing'])
+                                    <p class="text-gray-500">
+                                        Adresse de facturation indisponible (identifiant #{{ $commercialConditions['billing_address_id'] }}).
+                                    </p>
+                                @else
+                                    <p class="text-gray-500">Non renseignée.</p>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
+                            <h3 class="font-medium">Pénalités et indemnités</h3>
+                            <dl class="mt-3 space-y-3 text-sm">
+                                <div>
+                                    <dt class="text-gray-500">Taux des pénalités de retard</dt>
+                                    <dd class="font-medium">{{ $commercialConditions['late_payment_penalty_rate'] }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-gray-500">Indemnité forfaitaire de recouvrement</dt>
+                                    <dd class="font-medium">{{ $commercialConditions['recovery_fee_amount'] }}</dd>
+                                </div>
+                            </dl>
+                        </div>
+
+                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
+                            <h3 class="font-medium">Remises et conditions tarifaires</h3>
+                            <dl class="mt-3 space-y-3 text-sm">
+                                <div>
+                                    <dt class="text-gray-500">Type de remise</dt>
+                                    <dd class="font-medium">{{ $commercialConditions['discount_type'] }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-gray-500">Valeur de la remise</dt>
+                                    <dd class="font-medium">{{ $commercialConditions['discount_value'] ?? 'Non renseignée' }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-gray-500">Catégorie tarifaire</dt>
+                                    <dd class="font-medium">{{ $commercialConditions['pricing_category'] }}</dd>
+                                </div>
+                            </dl>
+                        </div>
+
+                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
+                            <h3 class="font-medium">Devise</h3>
+                            <div class="mt-3 text-sm">
+                                <span class="font-medium">{{ $commercialConditions['currency'] }}</span>
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
+                            <h3 class="font-medium">Notes de facturation</h3>
+                            <div class="mt-3 text-sm">
+                                @if (filled($commercialConditions['billing_notes']))
+                                    <p class="whitespace-pre-line">{{ $commercialConditions['billing_notes'] }}</p>
+                                @else
+                                    <p class="text-gray-500">Non renseignées.</p>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10 md:col-span-2">
+                            <h3 class="font-medium">Notes commerciales</h3>
+                            <div class="mt-3 text-sm">
+                                @if (filled($commercialConditions['commercial_notes']))
+                                    <p class="whitespace-pre-line">{{ $commercialConditions['commercial_notes'] }}</p>
+                                @else
+                                    <p class="text-gray-500">Non renseignées.</p>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                @endif
+            </x-filament::section>
         @elseif ($activeTab === 'notes')
             <x-filament::section heading="Notes">
                 @if ($canUpdateClient && $canViewNotes)
@@ -615,6 +778,8 @@
                         $actionLabel = match ($log->action) {
                             'archived' => 'Archivage',
                             'restored' => 'Restauration',
+                            'client_commercial_condition.created' => 'Création des conditions commerciales',
+                            'client_commercial_condition.updated' => 'Modification des conditions commerciales',
                             default => $log->action,
                         };
                     @endphp

@@ -31,6 +31,7 @@ test('le referentiel client expose les tables attendues', function (): void {
         'client_notes',
         'client_custom_field_definitions',
         'client_custom_field_values',
+        'client_commercial_conditions',
     ];
 
     foreach ($tables as $table) {
