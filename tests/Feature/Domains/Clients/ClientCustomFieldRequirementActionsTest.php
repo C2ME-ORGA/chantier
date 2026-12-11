@@ -203,6 +203,38 @@ it('compte les clients du périmètre sans valeur valide', function (): void {
     expect($validator->missingClientCount($definition->fresh()))->toBe(1);
 });
 
+it('considère zéro et faux comme des valeurs valides lors du comptage', function (): void {
+    $integer = ClientCustomFieldDefinition::factory()->integer()->create();
+    $boolean = ClientCustomFieldDefinition::factory()->boolean()->create();
+
+    $zeroClient = Client::factory()->create(['type' => 'company']);
+    $falseClient = Client::factory()->create(['type' => 'company']);
+
+    ClientCustomFieldValue::factory()->forClient($zeroClient)->forDefinition($integer)->create([
+        'value_integer' => 0,
+    ]);
+    ClientCustomFieldValue::factory()->forClient($falseClient)->forDefinition($boolean)->create([
+        'value_boolean' => false,
+    ]);
+
+    $validator = app(ClientCustomFieldRequirementValidator::class);
+
+    expect($validator->missingClientCount($integer))->toBe(1)
+        ->and($validator->missingClientCount($boolean))->toBe(1);
+});
+
+it('compte les clients actifs d’une nouvelle définition selon le périmètre', function (): void {
+    Client::factory()->count(2)->create(['type' => 'company']);
+    Client::factory()->count(3)->create(['type' => 'individual']);
+    Client::factory()->create(['type' => 'company'])->archive();
+
+    $validator = app(ClientCustomFieldRequirementValidator::class);
+
+    expect($validator->missingClientCountForNewDefinition(ClientCustomFieldScope::All))->toBe(5)
+        ->and($validator->missingClientCountForNewDefinition(ClientCustomFieldScope::Company))->toBe(2)
+        ->and($validator->missingClientCountForNewDefinition(ClientCustomFieldScope::Individual))->toBe(3);
+});
+
 it('explique la régularisation requise à un utilisateur sans permission des champs personnalisés', function (): void {
     ClientCustomFieldDefinition::factory()->text()->required()->create([
         'label' => 'Champ confidentiel obligatoire',

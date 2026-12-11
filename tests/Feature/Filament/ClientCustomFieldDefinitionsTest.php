@@ -107,6 +107,64 @@ it('affiche un avertissement avant de rendre un champ existant obligatoire', fun
         ->assertMountedActionModalSee('modification ou leur fusion');
 });
 
+it('n’affiche pas d’avertissement lors de la création d’un champ facultatif', function (): void {
+    Client::factory()->create(['type' => 'company']);
+    Client::factory()->create(['type' => 'individual']);
+
+    Livewire::actingAs(customFieldAdminUser())
+        ->test(ClientCustomFieldDefinitionsPage::class)
+        ->mountAction('createDefinition')
+        ->assertActionDataSet(['is_required' => false])
+        ->assertMountedActionModalDontSee('Activation du caractère obligatoire');
+});
+
+it('affiche un avertissement lors de la création d’un champ obligatoire', function (): void {
+    Client::factory()->count(2)->create(['type' => 'company']);
+    Client::factory()->create(['type' => 'individual']);
+
+    Livewire::actingAs(customFieldAdminUser())
+        ->test(ClientCustomFieldDefinitionsPage::class)
+        ->mountAction('createDefinition')
+        ->assertMountedActionModalDontSee('3 clients de ce périmètre')
+        ->fillForm(['is_required' => true])
+        ->assertMountedActionModalSee('3 clients de ce périmètre')
+        ->assertMountedActionModalSee('n’ont pas de valeur valide pour ce champ')
+        ->assertMountedActionModalSee('leur modification ou leur fusion');
+});
+
+it('recalcule le nombre de clients concernés quand le périmètre change à la création', function (): void {
+    Client::factory()->count(2)->create(['type' => 'company']);
+    Client::factory()->count(3)->create(['type' => 'individual']);
+
+    Livewire::actingAs(customFieldAdminUser())
+        ->test(ClientCustomFieldDefinitionsPage::class)
+        ->mountAction('createDefinition')
+        ->fillForm(['is_required' => true])
+        ->assertMountedActionModalSee('5 clients de ce périmètre')
+        ->fillForm(['scope' => 'company'])
+        ->assertMountedActionModalSee('2 clients de ce périmètre')
+        ->assertMountedActionModalDontSee('5 clients de ce périmètre')
+        ->fillForm(['scope' => 'individual'])
+        ->assertMountedActionModalSee('3 clients de ce périmètre');
+});
+
+it('recalcule le nombre de clients concernés quand le périmètre change à la modification', function (): void {
+    $definition = ClientCustomFieldDefinition::factory()->text()->create([
+        'is_required' => false,
+    ]);
+
+    Client::factory()->count(2)->create(['type' => 'company']);
+    Client::factory()->count(3)->create(['type' => 'individual']);
+
+    Livewire::actingAs(customFieldAdminUser())
+        ->test(ClientCustomFieldDefinitionsPage::class)
+        ->mountAction(TestAction::make('editDefinition')->table($definition))
+        ->fillForm(['is_required' => true])
+        ->assertMountedActionModalSee('5 clients de ce périmètre')
+        ->fillForm(['scope' => 'company'])
+        ->assertMountedActionModalSee('2 clients de ce périmètre');
+});
+
 it('modifie une définition sans changer son code technique', function (): void {
     $definition = ClientCustomFieldDefinition::factory()->create([
         'code' => 'numero_de_contrat',

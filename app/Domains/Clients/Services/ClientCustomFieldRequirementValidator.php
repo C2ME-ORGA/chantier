@@ -75,13 +75,40 @@ final class ClientCustomFieldRequirementValidator
      * Used by the administration form to warn before a definition becomes
      * required: those clients will no longer be editable or mergeable until
      * a user with the value-update permission regularizes them.
+     *
+     * The scope may be overridden to reflect an unsaved scope change in the
+     * administration form.
      */
-    public function missingClientCount(ClientCustomFieldDefinition $definition): int
+    public function missingClientCount(
+        ClientCustomFieldDefinition $definition,
+        ?ClientCustomFieldScope $scope = null,
+    ): int {
+        return $this->missingClientCountForScope($definition, $scope ?? $definition->scope);
+    }
+
+    /**
+     * Counts active clients that would lack a value for a definition that does
+     * not exist yet, and therefore has no stored value at all.
+     */
+    public function missingClientCountForNewDefinition(ClientCustomFieldScope $scope): int
     {
+        return $this->missingClientCountForScope(null, $scope);
+    }
+
+    private function missingClientCountForScope(
+        ?ClientCustomFieldDefinition $definition,
+        ClientCustomFieldScope $scope,
+    ): int {
+        $query = Client::query()
+            ->whereIn('type', $this->clientTypesForScope($scope));
+
+        if (! $definition instanceof ClientCustomFieldDefinition) {
+            return $query->count();
+        }
+
         $column = $definition->type->valueColumn();
 
-        return Client::query()
-            ->whereIn('type', $this->clientTypesForScope($definition->scope))
+        return $query
             ->whereNotExists(function (Builder $query) use ($definition, $column): void {
                 $query->select(DB::raw(1))
                     ->from('client_custom_field_values')

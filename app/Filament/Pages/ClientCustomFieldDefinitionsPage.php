@@ -8,7 +8,6 @@ use App\Domains\Clients\Actions\UpdateClientCustomFieldDefinition;
 use App\Domains\Clients\Data\ClientCustomFieldScope;
 use App\Domains\Clients\Data\ClientCustomFieldType;
 use App\Domains\Clients\Models\ClientCustomFieldDefinition;
-use App\Domains\Clients\Services\ClientCustomFieldRequirementValidator;
 use App\Filament\Pages\Clients\ClientCustomFieldDefinitionForm;
 use App\Filament\Pages\Clients\ClientFormErrors;
 use App\Models\User;
@@ -155,14 +154,9 @@ class ClientCustomFieldDefinitionsPage extends Page implements HasTable
                     ->modalHeading('Modifier le champ personnalisé')
                     ->modalSubmitActionLabel('Enregistrer')
                     ->schema(function (ClientCustomFieldDefinition $record): array {
-                        $missingClients = $record->is_required
-                            ? 0
-                            : app(ClientCustomFieldRequirementValidator::class)->missingClientCount($record);
-
                         return ClientCustomFieldDefinitionForm::schema(
                             typeLocked: $record->values()->exists(),
                             definition: $record,
-                            missingClients: $missingClients,
                         );
                     })
                     ->fillForm(fn (ClientCustomFieldDefinition $record): array => ClientCustomFieldDefinitionForm::recordData($record))

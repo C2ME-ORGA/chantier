@@ -6,6 +6,7 @@ use App\Domains\Clients\Data\ClientCustomFieldOption;
 use App\Domains\Clients\Data\ClientCustomFieldScope;
 use App\Domains\Clients\Data\ClientCustomFieldType;
 use App\Domains\Clients\Models\ClientCustomFieldDefinition;
+use App\Domains\Clients\Services\ClientCustomFieldRequirementValidator;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -26,7 +27,6 @@ final class ClientCustomFieldDefinitionForm
     public static function schema(
         bool $typeLocked = false,
         ?ClientCustomFieldDefinition $definition = null,
-        int $missingClients = 0,
     ): array {
         return [
             TextInput::make('label')
@@ -47,15 +47,18 @@ final class ClientCustomFieldDefinitionForm
                 ->label('Périmètre')
                 ->options(self::scopeOptions())
                 ->required()
+                ->live()
                 ->native(false),
             Toggle::make('is_required')
-                ->label('Champ obligatoire'),
+                ->label('Champ obligatoire')
+                ->live(),
             Callout::make('Activation du caractère obligatoire')
                 ->warning()
-                ->description(self::requiredWarning($missingClients))
-                ->visible(fn (Get $get): bool => $definition instanceof ClientCustomFieldDefinition
-                    && ! $definition->is_required
-                    && (bool) $get('is_required'))
+                ->description(fn (Get $get): string => self::requiredWarning(
+                    self::missingClients($get, $definition),
+                ))
+                ->visible(fn (Get $get): bool => (bool) $get('is_required')
+                    && ! ($definition instanceof ClientCustomFieldDefinition && $definition->is_required))
                 ->columnSpanFull(),
             Toggle::make('is_active')
                 ->label('Actif')
@@ -162,6 +165,32 @@ final class ClientCustomFieldDefinitionForm
         }
 
         return $options;
+    }
+
+    /**
+     * Counts the active clients of the selected scope whose value is missing.
+     *
+     * A definition that already is required never needs the warning, and the
+     * count is only computed when the field is currently being made required.
+     */
+    private static function missingClients(Get $get, ?ClientCustomFieldDefinition $definition): int
+    {
+        if (! (bool) $get('is_required')
+            || ($definition instanceof ClientCustomFieldDefinition && $definition->is_required)) {
+            return 0;
+        }
+
+        $scope = ClientCustomFieldScope::tryFrom((string) $get('scope'));
+
+        if (! $scope instanceof ClientCustomFieldScope) {
+            return 0;
+        }
+
+        $validator = app(ClientCustomFieldRequirementValidator::class);
+
+        return $definition instanceof ClientCustomFieldDefinition
+            ? $validator->missingClientCount($definition, $scope)
+            : $validator->missingClientCountForNewDefinition($scope);
     }
 
     private static function requiredWarning(int $missingClients): string
