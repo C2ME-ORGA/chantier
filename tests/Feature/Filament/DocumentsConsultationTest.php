@@ -1,10 +1,13 @@
 <?php
 
 use App\Domains\Clients\Models\Client;
+use App\Domains\Documents\Services\DocumentVersionHistoryReader;
 use App\Filament\Pages\DocumentsPage;
 use App\Filament\Pages\ViewDocumentPage;
+use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Number;
 use Livewire\Livewire;
@@ -329,6 +332,20 @@ it('ne sollicite pas le lecteur d historique sans permission de versions', funct
         'original_name' => 'version-recente.pdf',
     ]);
 
+    $reader = new class
+    {
+        public bool $called = false;
+
+        public function read(User $actor, int $documentId, int $perPage = 25): ?LengthAwarePaginator
+        {
+            $this->called = true;
+
+            throw new RuntimeException('Le Reader d’historique ne doit pas être appelé sans permission.');
+        }
+    };
+
+    app()->instance(DocumentVersionHistoryReader::class, $reader);
+
     DB::flushQueryLog();
     DB::enableQueryLog();
 
@@ -347,8 +364,64 @@ it('ne sollicite pas le lecteur d historique sans permission de versions', funct
         $sql = (string) $query['query'];
 
         return str_starts_with($sql, 'select count(*) as aggregate from "document_versions"')
-            || (str_starts_with($sql, 'select * from "document_versions"') && str_contains($sql, 'limit 25'));
+            || (str_starts_with($sql, 'select * from "document_versions"') && ! str_contains($sql, 'limit 1'));
     });
 
-    expect($historyQueries)->toBeEmpty();
+    expect($reader->called)->toBeFalse()
+        ->and($historyQueries)->toBeEmpty();
+});
+
+it('ne charge pas l historique lors d une mise a jour Livewire sans permission de versions', function (): void {
+    $user = DocumentsFilamentFixture::user('documents.documents.view');
+    $client = Client::factory()->create();
+    $document = DocumentsFilamentFixture::document($client);
+    $oldVersion = DocumentsFilamentFixture::version($document, 1, [
+        'original_name' => 'version-ancienne.pdf',
+    ]);
+    $latest = DocumentsFilamentFixture::version($document, 2, [
+        'original_name' => 'version-recente.pdf',
+    ]);
+
+    $reader = new class
+    {
+        public bool $called = false;
+
+        public function read(User $actor, int $documentId, int $perPage = 25): ?LengthAwarePaginator
+        {
+            $this->called = true;
+
+            throw new RuntimeException('Le Reader d’historique ne doit pas être appelé sans permission.');
+        }
+    };
+
+    app()->instance(DocumentVersionHistoryReader::class, $reader);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    try {
+        Livewire::actingAs($user)
+            ->test(ViewDocumentPage::class, ['document' => $document->id])
+            ->set('tableRecordsPerPage', '10')
+            ->call('setPage', 2)
+            ->call('sortTable', 'version_number')
+            ->assertSet('tableRecordsPerPage', '10')
+            ->assertSet('tableSort', 'version_number:asc')
+            ->assertSee($latest->original_name)
+            ->assertDontSee('Historique des versions')
+            ->assertDontSee($oldVersion->original_name);
+    } finally {
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+    }
+
+    $historyQueries = collect($queries)->filter(function (array $query): bool {
+        $sql = (string) $query['query'];
+
+        return str_starts_with($sql, 'select count(*) as aggregate from "document_versions"')
+            || (str_starts_with($sql, 'select * from "document_versions"') && ! str_contains($sql, 'limit 1'));
+    });
+
+    expect($reader->called)->toBeFalse()
+        ->and($historyQueries)->toBeEmpty();
 });
