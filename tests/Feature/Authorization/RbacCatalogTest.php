@@ -107,6 +107,65 @@ test('un utilisateur cumulant plusieurs rôles hérite de l’union des permissi
         ->and($user->can('clients.champs_personnalises.update'))->toBeTrue();
 });
 
+test('les permissions CHAN-102 Documents sont attribuées exclusivement à DIR', function () {
+    $expectedAssignments = [
+        'documents.documents.create' => ['DIR'],
+        'documents.versions.create' => ['DIR'],
+    ];
+
+    foreach ($expectedAssignments as $permission => $assignedRoles) {
+        expect(PermissionCatalog::all())->toHaveKey($permission)
+            ->and(PermissionCatalog::all()[$permission])->toBe($assignedRoles)
+            ->and(Permission::query()
+                ->where('name', $permission)
+                ->where('guard_name', 'web')
+                ->exists())->toBeTrue();
+
+        foreach (array_keys(RoleCatalog::all()) as $roleName) {
+            $role = Role::findByName($roleName, 'web');
+
+            expect($role->hasPermissionTo($permission))->toBe(in_array($roleName, $assignedRoles, true));
+        }
+    }
+});
+
+test('les permissions CHAN-102 L1-06.1 Documents sont attribuées exclusivement à DIR', function () {
+    $expectedAssignments = [
+        'documents.documents.view' => ['DIR'],
+        'documents.versions.view' => ['DIR'],
+        'documents.versions.download' => ['DIR'],
+    ];
+
+    foreach ($expectedAssignments as $permission => $assignedRoles) {
+        expect(PermissionCatalog::all())->toHaveKey($permission)
+            ->and(PermissionCatalog::all()[$permission])->toBe($assignedRoles)
+            ->and(Permission::query()
+                ->where('name', $permission)
+                ->where('guard_name', 'web')
+                ->exists())->toBeTrue();
+
+        foreach (array_keys(RoleCatalog::all()) as $roleName) {
+            $role = Role::findByName($roleName, 'web');
+
+            expect($role->hasPermissionTo($permission))->toBe(in_array($roleName, $assignedRoles, true));
+        }
+    }
+
+    $documentsPermissions = collect(PermissionCatalog::all())
+        ->keys()
+        ->filter(fn (string $permission): bool => str_starts_with($permission, 'documents.'))
+        ->values()
+        ->all();
+
+    expect($documentsPermissions)->toBe([
+        'documents.documents.create',
+        'documents.versions.create',
+        'documents.documents.view',
+        'documents.versions.view',
+        'documents.versions.download',
+    ]);
+});
+
 test('le seeder est réexécutable sans créer de doublons', function () {
     $expectedRoles = count(RoleCatalog::all());
     $expectedPermissions = count(PermissionCatalog::all());

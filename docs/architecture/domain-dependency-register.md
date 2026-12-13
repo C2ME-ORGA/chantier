@@ -333,6 +333,24 @@ Ces points sont des axes de revue, pas des décisions supplémentaires. Aucune q
 | **Hors matrice inter-domaines** | INT-001, INT-075 | Service transverse Identity et interface externe de paie. |
 | **À scinder** | Aucune | Les deux scissions réelles du Lot B sont réalisées : INT-016 et INT-023. INT-072 a été corrigé en INT-072a et n'est pas compté comme une scission à deux lignes. |
 
+### 6.4 Dépendance de disponibilité D16 Documents → D02 Clients (L1-05.1)
+
+La vérification qu'un client peut recevoir un document introduit une lecture D16 Documents → D02 Clients qui ne figurait pas comme interaction métier distincte au Lot B. Elle ne crée pas une nouvelle interaction métier : elle précise le cas des documents rattachés à un client, déjà mentionné comme entrée « Documents reçus du client » dans les responsabilités de D16 et couvert par la décomposition d'INT-114.
+
+| Élément | Qualification |
+| --- | --- |
+| Consommateur | D16 Documents |
+| Fournisseur | D02 Clients |
+| Capacité consommée | Disponibilité d'un client : existence, non-archivage et non-fusion, en lecture seule |
+| Contrat public | `App\Domains\Clients\Contracts\ClientAvailability` |
+| Statut | Qualifiée, limitée à cette capacité minimale |
+| Écriture | Aucune : Documents ne crée ni ne modifie jamais un client |
+| Transaction | Aucune transaction partagée entre D16 et D02 |
+| Modèle Eloquent | Le modèle `Client` reste interne à D02 et ne traverse pas la frontière |
+| Risque résiduel | La vérification n'est pas verrouillée : un archivage concurrent peut survenir après le contrôle |
+
+Cette qualification ne crée ni événement, ni accès direct à la table `clients`, ni droit d'écriture sur D02. Elle ne modifie pas les 130 lignes actives du registre métier.
+
 ## 7. Livrables du Lot B et suite Lot C
 
 Le Lot B a produit :

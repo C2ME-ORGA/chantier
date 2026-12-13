@@ -20,6 +20,22 @@ it('caste les attributs numériques et la date d émission d une version', funct
         ->and($version->issued_at)->toBeInstanceOf(CarbonInterface::class);
 });
 
+it('conserve un nom original distinct pour chaque version d un document', function (): void {
+    $document = Document::factory()->create(['original_name' => 'contrat.pdf']);
+
+    $initial = DocumentVersion::factory()
+        ->forDocument($document)
+        ->create(['original_name' => 'contrat.pdf']);
+    $next = DocumentVersion::factory()
+        ->forDocument($document)
+        ->next()
+        ->create(['original_name' => 'contrat-modifie.pdf']);
+
+    expect($initial->fresh()->original_name)->toBe('contrat.pdf')
+        ->and($next->fresh()->original_name)->toBe('contrat-modifie.pdf')
+        ->and($document->fresh()->original_name)->toBe('contrat.pdf');
+});
+
 it('ne déclare aucune relation client sur les modèles Documents', function (): void {
     expect(method_exists(Document::class, 'client'))->toBeFalse()
         ->and(method_exists(DocumentVersion::class, 'client'))->toBeFalse();

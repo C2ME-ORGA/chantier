@@ -29,7 +29,7 @@ it('permet de rattacher un document à un client et à un créateur', function (
     $client = Client::factory()->create();
     $user = User::factory()->create();
 
-    $document = Document::factory()->forClient($client)->createdBy($user)->create();
+    $document = Document::factory()->forClient($client->id)->createdBy($user)->create();
 
     expect($document->client_id)->toBe($client->id)
         ->and($document->created_by_user_id)->toBe($user->id);
@@ -40,6 +40,8 @@ it('génère une version cohérente avec ses contraintes de stockage', function 
     $document = $version->document;
 
     expect($version->version_number)->toBe(1)
+        ->and($version->original_name)->not->toBeEmpty()
+        ->and($version->original_name)->toEndWith('.pdf')
         ->and($version->size_bytes)->toBeGreaterThan(0)
         ->and($version->checksum_sha256)->toMatch('/^[a-f0-9]{64}$/')
         ->and(Str::isUuid($version->storage_operation_id))->toBeTrue()

@@ -1,8 +1,10 @@
 # Inventaire canonique des permissions — CHAN-40
 
-> **Statut :** inventaire des 18 domaines documenté — lots 1 à 5 ; catalogue technique initial v0.1.0 implémenté (8 rôles, 61 permissions) et vérifié localement ; catalogue global non gelé.
+> **Statut :** inventaire des 18 domaines documenté — lots 1 à 5 ; catalogue technique en évolution, porté à la version **0.5.0** (8 rôles, 79 permissions) par CHAN-52, CHAN-45, CHAN-100 et CHAN-102 ; catalogue global non gelé.
 > **Référentiel :** `docs/development/authorization-matrix.md`, relu le 24/11/2026.
-> **Gel :** non effectué. Le catalogue PHP et ses seeders initiaux existent ; les permissions non justifiées et les domaines/actions encore à décomposer restent exclus. La version 0.1.0 ne constitue pas le gel global du référentiel.
+> **Gel :** non effectué. Le catalogue PHP et ses seeders initiaux existent ; les permissions non justifiées et les domaines/actions encore à décomposer restent exclus. Les versions successives du catalogue ne constituent pas le gel global du référentiel.
+
+**Évolutions du catalogue :** la version 0.1.0 contenait 61 permissions. Le catalogue est passé à 63 permissions avec CHAN-45 (sécurité Identity, sans incrément de version), à 72 avec CHAN-52 (version 0.2.0), à 74 avec CHAN-100 (version 0.3.0), à 76 avec CHAN-102 (version 0.4.0, création documentaire réservée à DIR), puis à 79 avec CHAN-102 L1-06.1 (version 0.5.0, consultation et téléchargement réservés à DIR). L'historique détaillé de la version 0.1.0 reste consigné en section 23.
 
 ## 1. Méthode
 
@@ -281,6 +283,21 @@ Les actions ci-dessous sont des candidats issus des actions explicitement citée
 | `diffusions` | À décomposer selon préparation, envoi, suivi et accusé de réception | ADM, CT, CC, RA, SAL conservent leurs droits | Retenu ; destinataires, dates, versions diffusées et accusés conservés |
 | `download` / `sign` | Actions transverses à rattacher à la ressource documentaire selon le modèle technique, pas de ressource autonome présumée | SAL : téléchargement/signature own | À modéliser ; signature selon délégation, identité et preuve |
 | `exports` | `export` candidat, avec génération/téléchargement selon le workflow | ADM, GAF conservent leurs droits | Retenu ; mêmes restrictions de confidentialité et d'accès que les documents sources |
+
+**Création documentaire retenue — CHAN-102 (catalogue 0.4.0) :** deux permissions `create` sont intégrées et attribuées exclusivement à DIR :
+
+- `documents.documents.create` : création d'un document avec sa version initiale ;
+- `documents.versions.create` : ajout d'une version à un document existant.
+
+Les autres actions documentaires (`update`, `sign`, `archive`, etc.) et les autres ressources du §8.4 restent à décomposer ; aucune attribution à SA, ADM, CT, CC, RA, SAL ou GAF n'est déduite de cette évolution. Le contrôle de périmètre client relève de CHAN-42.
+
+**Consultation et téléchargement retenus — CHAN-102 (catalogue 0.5.0, L1-06.1) :** trois permissions de lecture sont intégrées et attribuées exclusivement à DIR :
+
+- `documents.documents.view` : consultation de la liste et du détail d'un document ;
+- `documents.versions.view` : consultation de l'historique des versions ;
+- `documents.versions.download` : téléchargement contrôlé d'une version.
+
+Aucune attribution à SA, ADM, CT, CC, RA, SAL ou GAF n'est créée. Le scope client (CHAN-42), le contrôleur HTTP, l'interface Filament, l'audit du téléchargement et l'antivirus restent hors de ce lot.
 
 **Restriction M-17 :** qualifier les catégories et champs documentaires sensibles avant de définir les permissions finales. L'accès DIR global ne lève ni secret médical, ni confidentialité légale, ni obligation de conservation.
 

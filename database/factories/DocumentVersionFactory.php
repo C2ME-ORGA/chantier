@@ -19,6 +19,7 @@ class DocumentVersionFactory extends Factory
 
         return [
             'document_id' => Document::factory(),
+            'original_name' => fake()->word().'.pdf',
             'version_number' => 1,
             'storage_name' => fn (array $attributes): string => (string) $attributes['version_number'].'-'.$token.'.pdf',
             'storage_path' => fn (array $attributes): string => (string) $attributes['document_id'].'/'.(string) $attributes['storage_name'],
@@ -36,6 +37,12 @@ class DocumentVersionFactory extends Factory
         return $this->state(fn (): array => ['version_number' => 1]);
     }
 
+    /**
+     * Définit explicitement le numéro de version fourni par l'appelant.
+     *
+     * Cette factory ne calcule pas la prochaine version disponible en base :
+     * la logique métier de numérotation sera portée par les Actions dédiées.
+     */
     public function next(int $versionNumber = 2): static
     {
         return $this->state(fn (): array => ['version_number' => $versionNumber]);

@@ -33,17 +33,33 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
 
+        // Les documents restent sous app/private afin d'être couverts par la
+        // sauvegarde CHAN-98. Aucun disque local ne les sert : serve=false
+        // supprime la route de service qui pouvait exposer un sous-chemin.
+        // Les répertoires parents doivent appartenir au groupe partagé avec
+        // le bit setgid pour que le compte de sauvegarde puisse lire sans
+        // pouvoir modifier les fichiers.
         'documents' => [
             'driver' => 'local',
             'root' => storage_path('app/private/documents'),
             'visibility' => 'private',
             'serve' => false,
             'throw' => true,
+            'permissions' => [
+                'file' => [
+                    'public' => 0644,
+                    'private' => 0640,
+                ],
+                'dir' => [
+                    'public' => 0755,
+                    'private' => 0750,
+                ],
+            ],
         ],
 
         'public' => [

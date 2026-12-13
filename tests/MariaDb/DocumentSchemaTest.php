@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 function chan102DocumentMariaDbColumns(string $table): array
 {
     $columns = DB::select(
-        'SELECT COLUMN_NAME, COLUMN_TYPE, DATA_TYPE, IS_NULLABLE, CHARACTER_MAXIMUM_LENGTH '
+        'SELECT COLUMN_NAME, COLUMN_TYPE, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT, CHARACTER_MAXIMUM_LENGTH '
         .'FROM information_schema.COLUMNS '
         .'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
         [$table],
@@ -56,6 +56,7 @@ function chan102DocumentMariaDbVersion(int $documentId, int $versionNumber = 1, 
 {
     return DB::table('document_versions')->insertGetId(array_merge([
         'document_id' => $documentId,
+        'original_name' => 'plan.pdf',
         'version_number' => $versionNumber,
         'storage_name' => '1-'.str_repeat('a', 16).'.pdf',
         'storage_path' => $documentId.'/1-'.str_repeat('a', 16).'.pdf',
@@ -101,6 +102,7 @@ test('le schéma documentaire expose les types attendus sur MariaDB', function (
     expect(array_keys($versions))->toContain(
         'id',
         'document_id',
+        'original_name',
         'version_number',
         'storage_name',
         'storage_path',
@@ -114,17 +116,41 @@ test('le schéma documentaire expose les types attendus sur MariaDB', function (
         'updated_at',
     )
         ->and($versions['document_id']->COLUMN_TYPE)->toContain('bigint')->toContain('unsigned')
+        ->and($versions['original_name']->COLUMN_TYPE)->toBe('varchar(255)')
+        ->and($versions['original_name']->IS_NULLABLE)->toBe('NO')
+        ->and($versions['original_name']->COLUMN_DEFAULT)->toBeNull()
         ->and($versions['version_number']->COLUMN_TYPE)->toContain('int')->toContain('unsigned')
         ->and($versions['storage_name']->COLUMN_TYPE)->toBe('varchar(255)')
         ->and($versions['storage_path']->COLUMN_TYPE)->toBe('varchar(500)')
         ->and($versions['mime_type']->COLUMN_TYPE)->toBe('varchar(150)')
         ->and($versions['size_bytes']->COLUMN_TYPE)->toContain('bigint')->toContain('unsigned')
         ->and($versions['checksum_sha256']->COLUMN_TYPE)->toBe('char(64)')
-        ->and($versions['storage_operation_id']->COLUMN_TYPE)->toBe('char(36)')
+        // MariaDB 10.7+ utilise le type natif UUID ; MySQL et les versions antérieures utilisent char(36).
+        ->and($versions['storage_operation_id']->COLUMN_TYPE)->toBeIn(['char(36)', 'uuid'])
         ->and($versions['uploaded_by_user_id']->COLUMN_TYPE)->toContain('bigint')->toContain('unsigned')
         ->and($versions['uploaded_by_user_id']->IS_NULLABLE)->toBe('YES')
         ->and($versions['issued_at']->DATA_TYPE)->toBe('timestamp')
         ->and($versions['issued_at']->IS_NULLABLE)->toBe('YES');
+});
+
+test('refuse une version sans nom original sur MariaDB', function (): void {
+    $clientId = chan102DocumentMariaDbClient();
+    $documentId = chan102DocumentMariaDbDocument($clientId);
+
+    expect(fn () => DB::table('document_versions')->insert([
+        'document_id' => $documentId,
+        'version_number' => 1,
+        'storage_name' => '1-'.str_repeat('a', 16).'.pdf',
+        'storage_path' => $documentId.'/1-'.str_repeat('a', 16).'.pdf',
+        'mime_type' => 'application/pdf',
+        'size_bytes' => 1024,
+        'checksum_sha256' => hash('sha256', 'contenu du document'),
+        'storage_operation_id' => (string) Str::uuid(),
+        'uploaded_by_user_id' => null,
+        'issued_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]))->toThrow(QueryException::class);
 });
 
 test('les clés étrangères documentaires appliquent les règles de suppression attendues', function (): void {

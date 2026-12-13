@@ -107,7 +107,7 @@ Le contrôle valide la convention de chemin et de namespace, pas la configuratio
 
 ### Règle vérifiée
 
-Le graphe orienté des dépendances statiques entre les classes déclarées sous `app/Core` et `app/Domains` ne doit contenir aucun cycle. Chaque cycle détecté est restitué sous la forme d’un chemin explicite `A -> B -> A`.
+Le graphe orienté des dépendances statiques entre les classes déclarées sous `app/Core` et `app/Domains` ne doit contenir aucun cycle franchissant une frontière de domaine ou impliquant le Core. Un cycle entièrement contenu dans un même domaine reste présent dans le graphe et n’est accepté que si ce domaine est explicitement documenté dans `DomainCyclePolicy`. Chaque cycle détecté est restitué sous la forme d’un chemin explicite `A -> B -> A`.
 
 ### Mécanisme
 
@@ -124,13 +124,21 @@ Le graphe orienté des dépendances statiques entre les classes déclarées sous
 
 Seules les références vers une classe déclarée dans les racines analysées sont conservées. Les arêtes et les classes sont triées. L’énumération des cycles simples utilise l’algorithme de Johnson : chaque circuit élémentaire est produit une seule fois, puis normalisé par rotation et dédupliqué. Une erreur de parsing est exposée dans la liste `errors` et fait échouer le contrôle applicatif.
 
+Les cycles restent tous présents dans le graphe. `DomainCyclePolicy` les classe ensuite sans supprimer d’arête :
+
+- un cycle qui traverse plusieurs domaines, ou qui implique `App\Core`, est toujours une violation ;
+- un cycle interne à un seul domaine est accepté uniquement lorsque ce domaine figure dans `DomainCyclePolicy::DOCUMENTED_INTRA_DOMAIN_CYCLES` avec sa justification ;
+- un cycle interne à un domaine non documenté reste une violation.
+
+Cette politique n’est pas une liste blanche générale de dépendances : elle ne concerne que les cycles et ne modifie pas les règles d’import inter-domaines de CHAN-28.
+
 Complexité : `O((V + E) × (C + 1))` pour un graphe de `V` classes, `E` arêtes et `C` cycles simples. Le nombre de cycles peut être exponentiel, donc le résultat lui-même peut croître fortement sur un graphe pathologique.
 
 ### Cas couverts
 
 `PhpReferenceCollectorTest.php` vérifie la conversion en FQCN des références non qualifiées du même namespace, des références qualifiées relatives, des alias, des imports groupés et des références pleinement qualifiées. Il vérifie aussi que les appels de fonctions et les constantes ne sont pas collectés comme dépendances de classes.
 
-`ImportCycleTest.php` couvre l’absence de cycle dans les racines réelles, un cycle à deux classes, un cycle à trois classes, plusieurs cycles distincts, des cycles qui se chevauchent (`A → B → C → A` et `A → C → A`), un graphe acyclique, des références non qualifiées du même namespace, un alias d’import, un import groupé, des références pleinement qualifiées sans `use`, des répertoires vides, une erreur de parsing et le déterminisme des résultats.
+`ImportCycleTest.php` couvre l’absence de violation dans les racines réelles, la conservation des dépendances réelles `Document` / `DocumentVersion`, le rejet d’un cycle entre deux domaines, l’acceptation d’un cycle interne à un domaine documenté, le rejet d’un cycle interne à un domaine non documenté, un cycle à deux classes, un cycle à trois classes, plusieurs cycles distincts, des cycles qui se chevauchent (`A → B → C → A` et `A → C → A`), un graphe acyclique, des références non qualifiées du même namespace, un alias d’import, un import groupé, des références pleinement qualifiées sans `use`, des répertoires vides, une erreur de parsing et le déterminisme des résultats.
 
 ### Limites
 

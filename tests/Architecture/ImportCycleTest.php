@@ -1,9 +1,10 @@
 <?php
 
 use Tests\Architecture\Support\ArchitectureFixture;
+use Tests\Architecture\Support\DomainCyclePolicy;
 use Tests\Architecture\Support\PhpArchitectureAnalyzer;
 
-it('ne détecte aucun cycle dans les sources Core et Domains', function (): void {
+it('ne détecte aucun cycle inter-domaines ou intra-domaine non documenté dans les sources', function (): void {
     $applicationRoot = dirname(__DIR__, 2);
     $analyzer = new PhpArchitectureAnalyzer;
 
@@ -12,8 +13,165 @@ it('ne détecte aucun cycle dans les sources Core et Domains', function (): void
         $applicationRoot.'/app/Domains' => 'App\\Domains',
     ]);
 
+    $cycles = $analyzer->cycles($result['graph']);
+    $policy = new DomainCyclePolicy;
+
     expect($result['errors'])->toBe([])
-        ->and($analyzer->cycles($result['graph']))->toBe([]);
+        ->and($policy->violations($cycles))->toBe([]);
+});
+
+it('conserve les dépendances réelles entre Document et DocumentVersion', function (): void {
+    $applicationRoot = dirname(__DIR__, 2);
+    $analyzer = new PhpArchitectureAnalyzer;
+
+    $result = $analyzer->dependencyGraph([
+        $applicationRoot.'/app/Core' => 'App\\Core',
+        $applicationRoot.'/app/Domains' => 'App\\Domains',
+    ]);
+
+    $document = 'App\\Domains\\Documents\\Models\\Document';
+    $version = 'App\\Domains\\Documents\\Models\\DocumentVersion';
+    $cycles = $analyzer->cycles($result['graph']);
+    $policy = new DomainCyclePolicy;
+
+    expect($result['errors'])->toBe([])
+        ->and($result['graph'][$document])->toContain($version)
+        ->and($result['graph'][$version])->toContain($document)
+        ->and($cycles)->toContain($document.' -> '.$version.' -> '.$document)
+        ->and($policy->violations($cycles))->toBe([]);
+});
+
+it('rejette un cycle entre deux domaines différents', function (): void {
+    $fixture = ArchitectureFixture::create([
+        'Domains/Documents/Models/Document.php' => <<<'PHP'
+<?php
+
+namespace __FIXTURE_NAMESPACE__\Domains\Documents\Models;
+
+use __FIXTURE_NAMESPACE__\Domains\Projects\Models\Project;
+
+final class Document
+{
+    public function __construct(private readonly Project $project) {}
+}
+PHP,
+        'Domains/Projects/Models/Project.php' => <<<'PHP'
+<?php
+
+namespace __FIXTURE_NAMESPACE__\Domains\Projects\Models;
+
+use __FIXTURE_NAMESPACE__\Domains\Documents\Models\Document;
+
+final class Project
+{
+    public function __construct(private readonly Document $document) {}
+}
+PHP,
+    ]);
+
+    try {
+        $analyzer = new PhpArchitectureAnalyzer;
+        $result = $analyzer->dependencyGraph([
+            $fixture->root.'/Domains' => $fixture->namespace.'\\Domains',
+        ]);
+
+        $document = $fixture->namespace.'\\Domains\\Documents\\Models\\Document';
+        $project = $fixture->namespace.'\\Domains\\Projects\\Models\\Project';
+        $cycles = $analyzer->cycles($result['graph']);
+        $policy = new DomainCyclePolicy($fixture->namespace.'\\Domains');
+
+        expect($result['errors'])->toBe([])
+            ->and($cycles)->toBe([$document.' -> '.$project.' -> '.$document])
+            ->and($policy->violations($cycles))->toBe($cycles);
+    } finally {
+        $fixture->close();
+    }
+});
+
+it('accepte un cycle interne à un domaine documenté', function (): void {
+    $fixture = ArchitectureFixture::create([
+        'Domains/Documents/Models/Document.php' => <<<'PHP'
+<?php
+
+namespace __FIXTURE_NAMESPACE__\Domains\Documents\Models;
+
+final class Document
+{
+    public function __construct(private readonly DocumentVersion $version) {}
+}
+PHP,
+        'Domains/Documents/Models/DocumentVersion.php' => <<<'PHP'
+<?php
+
+namespace __FIXTURE_NAMESPACE__\Domains\Documents\Models;
+
+final class DocumentVersion
+{
+    public function __construct(private readonly Document $document) {}
+}
+PHP,
+    ]);
+
+    try {
+        $analyzer = new PhpArchitectureAnalyzer;
+        $result = $analyzer->dependencyGraph([
+            $fixture->root.'/Domains' => $fixture->namespace.'\\Domains',
+        ]);
+
+        $document = $fixture->namespace.'\\Domains\\Documents\\Models\\Document';
+        $version = $fixture->namespace.'\\Domains\\Documents\\Models\\DocumentVersion';
+        $cycles = $analyzer->cycles($result['graph']);
+        $policy = new DomainCyclePolicy($fixture->namespace.'\\Domains');
+
+        expect($result['errors'])->toBe([])
+            ->and($cycles)->toBe([$document.' -> '.$version.' -> '.$document])
+            ->and($policy->violations($cycles))->toBe([]);
+    } finally {
+        $fixture->close();
+    }
+});
+
+it('rejette un cycle interne à un domaine non documenté', function (): void {
+    $fixture = ArchitectureFixture::create([
+        'Domains/Projects/Models/Project.php' => <<<'PHP'
+<?php
+
+namespace __FIXTURE_NAMESPACE__\Domains\Projects\Models;
+
+final class Project
+{
+    public function __construct(private readonly ProjectTask $task) {}
+}
+PHP,
+        'Domains/Projects/Models/ProjectTask.php' => <<<'PHP'
+<?php
+
+namespace __FIXTURE_NAMESPACE__\Domains\Projects\Models;
+
+final class ProjectTask
+{
+    public function __construct(private readonly Project $project) {}
+}
+PHP,
+    ]);
+
+    try {
+        $analyzer = new PhpArchitectureAnalyzer;
+        $result = $analyzer->dependencyGraph([
+            $fixture->root.'/Domains' => $fixture->namespace.'\\Domains',
+        ]);
+
+        $project = $fixture->namespace.'\\Domains\\Projects\\Models\\Project';
+        $task = $fixture->namespace.'\\Domains\\Projects\\Models\\ProjectTask';
+        $cycles = $analyzer->cycles($result['graph']);
+        $policy = new DomainCyclePolicy($fixture->namespace.'\\Domains');
+
+        expect($result['errors'])->toBe([])
+            ->and($cycles)->toBe([$project.' -> '.$task.' -> '.$project])
+            ->and($policy->violations($cycles))->toBe($cycles);
+    } finally {
+        $fixture->close();
+    }
 });
 
 it('détecte un cycle simple et restitue son chemin', function (): void {

@@ -42,6 +42,7 @@ function chan102DocumentSchemaVersion(int $documentId, int $versionNumber = 1, ?
 {
     return DB::table('document_versions')->insertGetId(array_merge([
         'document_id' => $documentId,
+        'original_name' => 'plan.pdf',
         'version_number' => $versionNumber,
         'storage_name' => '1-'.str_repeat('a', 16).'.pdf',
         'storage_path' => $documentId.'/1-'.str_repeat('a', 16).'.pdf',
@@ -75,6 +76,7 @@ test('les tables documentaires exposent les colonnes attendues', function (): vo
         ->and(Schema::hasColumns('document_versions', [
             'id',
             'document_id',
+            'original_name',
             'version_number',
             'storage_name',
             'storage_path',
@@ -87,6 +89,34 @@ test('les tables documentaires exposent les colonnes attendues', function (): vo
             'created_at',
             'updated_at',
         ]))->toBeTrue();
+});
+
+test('la colonne original_name des versions est obligatoire', function (): void {
+    $columns = collect(Schema::getColumns('document_versions'))->keyBy('name');
+
+    expect($columns['original_name']['type_name'])->toBe('varchar')
+        ->and($columns['original_name']['nullable'])->toBeFalse()
+        ->and($columns['original_name']['default'])->toBeNull();
+});
+
+test('refuse une version sans nom original', function (): void {
+    $clientId = chan102DocumentSchemaClient();
+    $documentId = chan102DocumentSchemaDocument($clientId);
+
+    expect(fn () => DB::table('document_versions')->insert([
+        'document_id' => $documentId,
+        'version_number' => 1,
+        'storage_name' => '1-'.str_repeat('a', 16).'.pdf',
+        'storage_path' => $documentId.'/1-'.str_repeat('a', 16).'.pdf',
+        'mime_type' => 'application/pdf',
+        'size_bytes' => 1024,
+        'checksum_sha256' => hash('sha256', 'contenu du document'),
+        'storage_operation_id' => (string) Str::uuid(),
+        'uploaded_by_user_id' => null,
+        'issued_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]))->toThrow(QueryException::class);
 });
 
 test('aucune colonne de version courante n est matérialisée', function (): void {

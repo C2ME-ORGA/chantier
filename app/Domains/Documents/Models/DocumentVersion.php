@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
+ * @property string $original_name
  * @property int $version_number
  * @property int $size_bytes
  * @property Carbon|null $issued_at
@@ -25,6 +26,7 @@ final class DocumentVersion extends Model
 
     protected $fillable = [
         'document_id',
+        'original_name',
         'version_number',
         'storage_name',
         'storage_path',
