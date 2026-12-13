@@ -21,6 +21,51 @@ it('retrouve une version par son identifiant d opération', function (): void {
         ->toBeTrue();
 });
 
+it('retrouve une version dans une base SQLite fichier avec une transaction active', function (): void {
+    $databasePath = tempnam(sys_get_temp_dir(), 'c2me-presence-');
+
+    if ($databasePath === false) {
+        test()->fail('Impossible de créer la base SQLite temporaire.');
+    }
+
+    $connectionName = 'presence_sqlite_file';
+
+    config([
+        "database.connections.{$connectionName}" => [
+            'driver' => 'sqlite',
+            'database' => $databasePath,
+            'prefix' => '',
+            'foreign_key_constraints' => true,
+        ],
+    ]);
+
+    DB::purge($connectionName);
+    $connection = DB::connection($connectionName);
+
+    try {
+        $connection->statement('create table document_versions (storage_operation_id varchar not null)');
+        $connection->beginTransaction();
+        $connection->table('document_versions')->insert([
+            'storage_operation_id' => 'operation-file',
+        ]);
+
+        $pdo = $connection->getPdo();
+        $presence = new DatabaseDocumentVersionPresence($connectionName);
+
+        expect($presence->check('operation-file'))->toBeTrue()
+            ->and($connection->transactionLevel())->toBe(1)
+            ->and($connection->getPdo())->toBe($pdo);
+    } finally {
+        if ($connection->transactionLevel() > 0) {
+            $connection->rollBack();
+        }
+
+        $connection->disconnect();
+        DB::purge($connectionName);
+        @unlink($databasePath);
+    }
+});
+
 it('confirme l absence d une version inconnue', function (): void {
     expect(app(DocumentVersionPresence::class)->check((string) Str::uuid()))
         ->toBeFalse();

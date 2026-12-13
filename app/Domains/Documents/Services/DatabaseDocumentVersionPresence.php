@@ -23,9 +23,11 @@ use Throwable;
  * The query explicitly uses the write PDO. This prevents a future read/write
  * split from checking a replica that has not yet received an ambiguous commit.
  *
- * SQLite :memory: databases cannot be purged without destroying their schema,
- * so tests keep the current connection. SQLite has no network-level commit
- * ambiguity. On MySQL/MariaDB, the purge/reconnect path is always used.
+ * SQLite databases, whether in-memory or file-backed, keep the current
+ * connection. Purging a file-backed SQLite connection during a test would
+ * discard the active transaction and make its uncommitted data invisible.
+ * SQLite has no network-level commit ambiguity. On MySQL/MariaDB, the
+ * purge/reconnect path is always used.
  *
  * Any failure to obtain an independent connection or to run the query returns
  * null: the caller must keep the file and report an orphan candidate.
@@ -42,8 +44,7 @@ final class DatabaseDocumentVersionPresence implements DocumentVersionPresence
             $connectionName = $this->connectionName ?? DB::getDefaultConnection();
             $connection = DB::connection($connectionName);
 
-            if ($connection->getDriverName() === 'sqlite'
-                && $connection->getDatabaseName() === ':memory:') {
+            if ($connection->getDriverName() === 'sqlite') {
                 return $this->query($connection, $storageOperationId);
             }
 
