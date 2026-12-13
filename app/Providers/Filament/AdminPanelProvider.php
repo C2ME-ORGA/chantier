@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Auth\TrackedLogin;
+use App\Http\Controllers\Documents\DownloadDocumentVersionController;
 use App\Http\Middleware\TrackAuthenticatedDevice;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
@@ -20,6 +21,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -67,6 +69,15 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+            ])
+            ->authenticatedRoutes(function (): void {
+                Route::get(
+                    'documents/{document}/versions/{version}/download',
+                    DownloadDocumentVersionController::class,
+                )
+                    ->whereNumber(['document', 'version'])
+                    ->middleware(TrackAuthenticatedDevice::class)
+                    ->name('documents.versions.download');
+            });
     }
 }

@@ -125,6 +125,29 @@ function job_run_scripts(array $job): array
 }
 
 /**
+ * Retourne les extensions installées par l'étape setup-php d'un job.
+ *
+ * @param  array<string, mixed>  $job
+ * @return list<string>
+ */
+function job_php_extensions(array $job): array
+{
+    $steps = is_array($job['steps'] ?? null) ? $job['steps'] : [];
+
+    foreach ($steps as $step) {
+        if (is_array($step) && str_starts_with((string) ($step['uses'] ?? ''), 'shivammathur/setup-php@')) {
+            $with = is_array($step['with'] ?? null) ? $step['with'] : [];
+
+            return is_string($with['extensions'] ?? null)
+                ? (preg_split('/[\s,]+/', trim($with['extensions']), -1, PREG_SPLIT_NO_EMPTY) ?: [])
+                : [];
+        }
+    }
+
+    return [];
+}
+
+/**
  * Vérifie qu'une commande est exécutée sur une ligne exacte d'un script `run`.
  *
  * Une ligne commentée ou une simple mention dans un autre texte ne compte pas.
@@ -428,8 +451,14 @@ if ($tests !== []) {
 
     $ciJob = is_array($jobs['ci'] ?? null) ? $jobs['ci'] : [];
     $ciScripts = job_run_scripts($ciJob);
+    $ciExtensions = job_php_extensions($ciJob);
 
     check($ciJob !== [], 'tests.yml doit définir le job ci.');
+    check(in_array('dom', $ciExtensions, true), 'Le job ci doit installer l\'extension dom.');
+    check(in_array('fileinfo', $ciExtensions, true), 'Le job ci doit installer l\'extension fileinfo.');
+    check(in_array('gd', $ciExtensions, true), 'Le job ci doit installer l\'extension gd.');
+    check(in_array('zip', $ciExtensions, true), 'Le job ci doit installer l\'extension zip.');
+    check(in_array('zlib', $ciExtensions, true), 'Le job ci doit installer l\'extension zlib.');
     check(runs_exact_command($ciScripts, 'composer ci:check'), 'Le job ci doit exécuter composer ci:check dans une étape run.');
     check(runs_exact_command($ciScripts, 'npm ci'), 'Le job ci doit installer les dépendances Node avec npm ci dans une étape run.');
     check(runs_exact_command($ciScripts, 'npm run build'), 'Le job ci doit exécuter npm run build dans une étape run.');
@@ -452,6 +481,7 @@ if ($tests !== []) {
     $composerData = is_array($composerJson) ? $composerJson : [];
     $composerScripts = is_array($composerData['scripts'] ?? null) ? $composerData['scripts'] : [];
     $ciCommands = c2me_composer_script_commands($composerScripts, 'ci:check');
+    $require = is_array($composerData['require'] ?? null) ? $composerData['require'] : [];
     $requireDev = is_array($composerData['require-dev'] ?? null) ? $composerData['require-dev'] : [];
 
     check($composerData !== [], 'composer.json doit être un document JSON valide.');
@@ -471,6 +501,11 @@ if ($tests !== []) {
         ) !== [],
         'composer ci:check doit exécuter Pest via php artisan test.'
     );
+    check(isset($require['ext-dom']), 'composer.json doit déclarer ext-dom.');
+    check(isset($require['ext-fileinfo']), 'composer.json doit déclarer ext-fileinfo.');
+    check(isset($require['ext-gd']), 'composer.json doit déclarer ext-gd.');
+    check(isset($require['ext-zip']), 'composer.json doit déclarer ext-zip.');
+    check(isset($require['ext-zlib']), 'composer.json doit déclarer ext-zlib.');
     check(isset($requireDev['laravel/pint']), 'composer.json doit déclarer Laravel Pint.');
     check(isset($requireDev['larastan/larastan']), 'composer.json doit déclarer Larastan.');
     check(isset($requireDev['pestphp/pest']), 'composer.json doit déclarer Pest.');
@@ -508,6 +543,11 @@ if ($tests !== []) {
 
     check((string) ($sqlitePhpWith['php-version'] ?? '') === '8.4', 'Le job sqlite doit utiliser PHP 8.4.');
     check(in_array('pdo_sqlite', $sqliteExtensions, true), 'Le job sqlite doit installer l\'extension pdo_sqlite.');
+    check(in_array('dom', $sqliteExtensions, true), 'Le job sqlite doit installer l\'extension dom.');
+    check(in_array('fileinfo', $sqliteExtensions, true), 'Le job sqlite doit installer l\'extension fileinfo.');
+    check(in_array('gd', $sqliteExtensions, true), 'Le job sqlite doit installer l\'extension gd.');
+    check(in_array('zip', $sqliteExtensions, true), 'Le job sqlite doit installer l\'extension zip.');
+    check(in_array('zlib', $sqliteExtensions, true), 'Le job sqlite doit installer l\'extension zlib.');
 
     $sqliteScripts = job_run_scripts($sqliteJob);
 
@@ -634,6 +674,11 @@ if ($tests !== []) {
 
     check((string) ($phpWith['php-version'] ?? '') === '8.4', 'Le job mariadb doit utiliser PHP 8.4.');
     check(in_array('pdo_mysql', $extensions, true), 'Le job mariadb doit installer l\'extension pdo_mysql.');
+    check(in_array('dom', $extensions, true), 'Le job mariadb doit installer l\'extension dom.');
+    check(in_array('fileinfo', $extensions, true), 'Le job mariadb doit installer l\'extension fileinfo.');
+    check(in_array('gd', $extensions, true), 'Le job mariadb doit installer l\'extension gd.');
+    check(in_array('zip', $extensions, true), 'Le job mariadb doit installer l\'extension zip.');
+    check(in_array('zlib', $extensions, true), 'Le job mariadb doit installer l\'extension zlib.');
 
     $mariadbScripts = job_run_scripts($mariadbJob);
 

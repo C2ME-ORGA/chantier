@@ -10,7 +10,7 @@ namespace App\Domains\Identity\Catalog;
  */
 final class PermissionCatalog
 {
-    public const CATALOG_VERSION = '0.3.0';
+    public const CATALOG_VERSION = '0.5.0';
 
     /**
      * @return array<string, list<string>>
@@ -115,6 +115,15 @@ final class PermissionCatalog
             'projects.rapports_operationnels.view' => ['DIR', 'CT', 'CC'],
             'projects.rapports_operationnels.create' => ['DIR', 'CT', 'CC'],
             'projects.rapports_operationnels.update' => ['DIR', 'CT', 'CC'],
+
+            // CHAN-102: la création documentaire est réservée à DIR.
+            'documents.documents.create' => ['DIR'],
+            'documents.versions.create' => ['DIR'],
+
+            // CHAN-102 (L1-06.1): consultation et téléchargement réservés à DIR.
+            'documents.documents.view' => ['DIR'],
+            'documents.versions.view' => ['DIR'],
+            'documents.versions.download' => ['DIR'],
         ];
     }
 }
