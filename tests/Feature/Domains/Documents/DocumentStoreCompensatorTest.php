@@ -4,6 +4,7 @@ use App\Domains\Documents\Data\StoredDocumentFile;
 use App\Domains\Documents\Services\DocumentFileStorage;
 use App\Domains\Documents\Services\DocumentStoreCompensator;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Domains\Documents\Support\StoreDocumentFakePresence;
 use Tests\Feature\Domains\Documents\Support\StoreDocumentFixture;
@@ -65,7 +66,7 @@ it('supprime le fichier quand son absence est confirmée', function (): void {
         ->and(Storage::disk('documents')->exists($file->storagePath))->toBeFalse();
 });
 
-it('ne propage pas un échec de suppression physique', function (): void {
+it('ne propage pas un échec de suppression physique et le journalise sans chemin', function (): void {
     $file = storeDocumentCompensationFile();
     $disk = Mockery::mock(FilesystemAdapter::class);
     $disk->shouldReceive('delete')->once()->andThrow(new RuntimeException('échec suppression'));
@@ -74,7 +75,22 @@ it('ne propage pas un échec de suppression physique', function (): void {
     $presence = new StoreDocumentFakePresence(false);
     $compensator = new DocumentStoreCompensator(app(DocumentFileStorage::class), $presence);
 
+    Log::spy();
+
     $compensator->compensate($file, false);
 
     expect($presence->calls)->toBe(0);
+
+    Log::shouldHaveReceived('error')
+        ->once()
+        ->withArgs(function (string $message, array $context) use ($file): bool {
+            expect($message)->toBe('documents.store.compensation_failed')
+                ->and($context['storage_operation_id'])->toBe($file->storageOperationId)
+                ->and($context['exception'])->toBe(RuntimeException::class)
+                ->and((string) json_encode($context))
+                ->not->toContain($file->storagePath)
+                ->not->toContain($file->storageName);
+
+            return true;
+        });
 });

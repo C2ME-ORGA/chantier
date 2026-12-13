@@ -206,6 +206,39 @@ it('refuse un client fusionné sans stocker de fichier', function (): void {
         ->and(Document::query()->count())->toBe(0);
 });
 
+it('revalide le client sous verrou après le stockage et compense le fichier', function (): void {
+    $actor = storeDocumentAuthorizedActor();
+    $client = Client::factory()->create();
+    $content = StoreDocumentFixture::pdfBytes();
+
+    $disk = Mockery::mock(FilesystemAdapter::class);
+    $disk->shouldReceive('putFileAs')->once()->andReturnUsing(
+        function (string $directory, UploadedFile $file, string $name) use ($client): string {
+            $client->archive();
+
+            return $directory.'/'.$name;
+        },
+    );
+    $disk->shouldReceive('exists')->once()->andReturnTrue();
+    $disk->shouldReceive('size')->once()->andReturn(strlen($content));
+    $disk->shouldReceive('checksum')->once()->andReturn(hash('sha256', $content));
+    $disk->shouldReceive('delete')->once()->andReturnTrue();
+    Storage::set('documents', $disk);
+
+    expectStoreDocumentValidationError(
+        fn () => storeDocumentAtRoot(
+            $actor,
+            $client->id,
+            StoreDocumentFixture::pdfUpload(),
+            storeDocumentData(),
+        ),
+        'client_id',
+    );
+
+    expect(Document::query()->count())->toBe(0)
+        ->and($client->fresh()->archived_at)->not->toBeNull();
+});
+
 it('refuse un titre absent sans le remplacer par le nom du fichier', function (): void {
     $data = storeDocumentData();
     unset($data['title']);

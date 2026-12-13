@@ -30,6 +30,10 @@ use Throwable;
  * The Action owns the root SQL transaction. It refuses to run inside an
  * enclosing transaction: the inner commit would only release a savepoint, and
  * a later rollback of the caller would orphan the stored file.
+ *
+ * Client availability is checked once before file storage and again under a
+ * row lock inside the transaction. The second check serializes document
+ * creation against client archiving.
  */
 final class StoreDocument
 {
@@ -95,6 +99,12 @@ final class StoreDocument
             $connection = DB::connection();
             $connection->beginTransaction();
             $transactionStarted = true;
+
+            if (! $this->clientAvailability->lockAvailable($clientId)) {
+                throw ValidationException::withMessages([
+                    'client_id' => 'Le client est introuvable, archivé ou indisponible.',
+                ]);
+            }
 
             $document = Document::create([
                 'client_id' => $clientId,

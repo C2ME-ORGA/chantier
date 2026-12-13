@@ -45,6 +45,8 @@ final class DocumentFileStorage
 
     private const MAX_CONTENT_TYPES_BYTES = 1_048_576;
 
+    private const MAX_RELATIONSHIPS_BYTES = 1_048_576;
+
     private const MAX_MAIN_PART_BYTES = 10_485_760;
 
     private const MAX_PNG_DIMENSION = 20_000;
@@ -438,6 +440,52 @@ final class DocumentFileStorage
     }
 
     /**
+     * Extracts the first balanced dictionary following a classic xref table.
+     *
+     * An incremental PDF contains the previous xref/trailer data later in the
+     * file. Reading to the end of the file would pick up the next revision's
+     * /Prev and create a false cycle.
+     */
+    private function pdfTrailerDictionary(string $text): string
+    {
+        $start = strpos($text, '<<');
+
+        if ($start === false) {
+            $this->fail('Le fichier PDF contient une table xref invalide.');
+        }
+
+        $length = strlen($text);
+        $depth = 0;
+        $index = $start;
+
+        while ($index < $length - 1) {
+            $pair = substr($text, $index, 2);
+
+            if ($pair === '<<') {
+                $depth++;
+                $index += 2;
+
+                continue;
+            }
+
+            if ($pair === '>>') {
+                $depth--;
+                $index += 2;
+
+                if ($depth === 0) {
+                    return substr($text, $start, $index - $start);
+                }
+
+                continue;
+            }
+
+            $index++;
+        }
+
+        $this->fail('Le fichier PDF contient une table xref invalide.');
+    }
+
+    /**
      * @return array{entries: array<int, array{type: int, offset?: int, generation?: int}>, trailer: array<string, mixed>}
      */
     private function parsePdfClassicXref(string $pathname, int $fileSize, int $offset): array
@@ -490,6 +538,7 @@ final class DocumentFileStorage
         }
 
         $trailerText = substr($block, $trailerPosition + 7);
+        $trailerText = $this->pdfTrailerDictionary($trailerText);
         $trailer = [
             'root' => $this->pdfReference($trailerText, 'Root'),
             'size' => $this->pdfInteger($trailerText, 'Size'),
@@ -2039,10 +2088,7 @@ final class DocumentFileStorage
                 }
 
                 $entries[$name] = $stat;
-
-                if (str_contains(strtolower($name), 'vbaproject.bin')) {
-                    $this->fail('Le fichier OOXML contient une macro interdite.');
-                }
+                $this->assertAllowedOoxmlEntryName($name);
 
                 $uncompressed = (int) $stat['size'];
                 $compressed = (int) $stat['comp_size'];
@@ -2096,11 +2142,182 @@ final class DocumentFileStorage
             }
 
             $this->assertValidMainPart($mainPartXml, $format);
+            $this->assertValidOoxmlRelationships($zip, $entries);
         } finally {
             @$zip->close();
         }
 
         $this->assertZipConsistency($pathname);
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $entries
+     */
+    private function assertValidOoxmlRelationships(ZipArchive $zip, array $entries): void
+    {
+        foreach ($entries as $name => $stat) {
+            if (! str_ends_with(strtolower($name), '.rels')) {
+                continue;
+            }
+
+            $size = (int) ($stat['size'] ?? 0);
+
+            if ($size < 1 || $size > self::MAX_RELATIONSHIPS_BYTES) {
+                $this->fail('Le fichier OOXML contient une relation malformée.');
+            }
+
+            $xml = @$zip->getFromName($name);
+
+            if (! is_string($xml) || strlen($xml) > self::MAX_RELATIONSHIPS_BYTES) {
+                $this->fail('Le fichier OOXML contient une relation malformée.');
+            }
+
+            $this->assertValidOoxmlRelationshipsPart($xml);
+        }
+    }
+
+    private function assertValidOoxmlRelationshipsPart(string $xml): void
+    {
+        $dom = $this->loadSafeXml($xml);
+        $root = $dom->documentElement;
+        $namespace = 'http://schemas.openxmlformats.org/package/2006/relationships';
+
+        if (! $root instanceof DOMElement
+            || $root->localName !== 'Relationships'
+            || $root->namespaceURI !== $namespace) {
+            $this->fail('Le fichier OOXML contient une relation malformée.');
+        }
+
+        $ids = [];
+
+        foreach ($root->childNodes as $node) {
+            if (! $node instanceof DOMElement) {
+                continue;
+            }
+
+            if ($node->localName !== 'Relationship' || $node->namespaceURI !== $namespace) {
+                $this->fail('Le fichier OOXML contient une relation malformée.');
+            }
+
+            $id = $node->getAttribute('Id');
+            $type = $node->getAttribute('Type');
+            $target = $node->getAttribute('Target');
+            $targetMode = $node->getAttribute('TargetMode');
+
+            if ($id === '' || $type === '' || $target === '' || isset($ids[$id])) {
+                $this->fail('Le fichier OOXML contient une relation malformée.');
+            }
+
+            $ids[$id] = true;
+
+            if ($this->isForbiddenOoxmlRelationshipType($type)) {
+                $this->fail('Le fichier OOXML contient un objet incorporé ou un composant actif interdit.');
+            }
+
+            if ($targetMode !== '' && $targetMode !== 'Internal' && $targetMode !== 'External') {
+                $this->fail('Le fichier OOXML contient une relation malformée.');
+            }
+
+            if ($targetMode === 'External') {
+                if (! $this->isAllowedExternalOoxmlRelationship($type, $target)) {
+                    $this->fail('Le fichier OOXML contient une relation externe interdite.');
+                }
+
+                continue;
+            }
+
+            if (! $this->isAllowedInternalOoxmlTarget($target)) {
+                $this->fail('Le fichier OOXML contient une relation interne invalide.');
+            }
+        }
+    }
+
+    private function assertAllowedOoxmlEntryName(string $name): void
+    {
+        $lowerName = strtolower($name);
+
+        if (str_contains($lowerName, 'vbaproject.bin')
+            || str_contains($lowerName, '/embeddings/')
+            || str_starts_with($lowerName, 'embeddings/')
+            || str_contains($lowerName, '/activex/')
+            || str_starts_with($lowerName, 'activex/')
+            || str_contains($lowerName, 'oleobject')) {
+            $this->fail('Le fichier OOXML contient un objet incorporé ou un composant actif interdit.');
+        }
+    }
+
+    private function isForbiddenOoxmlRelationshipType(string $type): bool
+    {
+        $type = strtolower($type);
+
+        foreach ([
+            '/oleobject',
+            '/package',
+            '/control',
+            '/activex',
+            '/activexcontrol',
+            '/vbaproject',
+            '/externallink',
+            '/afchunk',
+        ] as $suffix) {
+            if (str_ends_with($type, $suffix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isAllowedExternalOoxmlRelationship(string $type, string $target): bool
+    {
+        if (! str_ends_with(strtolower($type), '/hyperlink')
+            || preg_match('/[\x00-\x1F\x7F]/', $target) === 1
+            || str_contains($target, '\\')) {
+            return false;
+        }
+
+        $scheme = parse_url($target, PHP_URL_SCHEME);
+
+        return is_string($scheme)
+            && in_array(strtolower($scheme), ['http', 'https', 'mailto'], true);
+    }
+
+    private function isAllowedInternalOoxmlTarget(string $target): bool
+    {
+        if (preg_match('/[\x00-\x1F\x7F]/', $target) === 1 || str_contains($target, '\\')) {
+            return false;
+        }
+
+        // Only decode percent-encoded separators and the percent sign itself.
+        // This is a bounded detection pass, not a general URI normalization.
+        $probe = $target;
+
+        for ($pass = 0; $pass < 4; $pass++) {
+            $decoded = preg_replace_callback(
+                '/%(2f|5c|25)/i',
+                static fn (array $matches): string => match (strtolower($matches[1])) {
+                    '2f' => '/',
+                    '5c' => '\\',
+                    default => '%',
+                },
+                $probe,
+            );
+
+            if (! is_string($decoded) || $decoded === $probe) {
+                break;
+            }
+
+            $probe = $decoded;
+        }
+
+        $parts = preg_split('/[?#]/', $probe, 2);
+        $path = is_array($parts) ? ($parts[0] ?? $probe) : $probe;
+
+        if (str_contains($path, '\\') || str_contains($path, '//')) {
+            return false;
+        }
+
+        return parse_url($target, PHP_URL_SCHEME) === null;
     }
 
     private function assertZipConsistency(string $pathname): void

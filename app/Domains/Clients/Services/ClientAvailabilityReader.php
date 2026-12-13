@@ -25,4 +25,24 @@ final class ClientAvailabilityReader
             ->whereNull('merged_at')
             ->exists();
     }
+
+    /**
+     * Locks the client row and re-checks its availability in the current transaction.
+     */
+    public function lockAvailable(int $clientId): bool
+    {
+        if ($clientId <= 0) {
+            return false;
+        }
+
+        $client = Client::withArchived()
+            ->whereKey($clientId)
+            ->lockForUpdate()
+            ->first();
+
+        return $client instanceof Client
+            && $client->archived_at === null
+            && $client->merged_into_client_id === null
+            && $client->merged_at === null;
+    }
 }

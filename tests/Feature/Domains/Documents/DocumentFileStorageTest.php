@@ -128,6 +128,60 @@ function c2meDocumentObjectStreamPdfBytes(): string
     return $pdf;
 }
 
+function c2meDocumentIncrementalPdfBytes(): string
+{
+    $pdf = c2meDocumentMinimalPdfBytes();
+
+    if (preg_match('/startxref\s+(\d+)/', $pdf, $matches) !== 1) {
+        throw new RuntimeException('Fixture PDF sans startxref.');
+    }
+
+    $previousXref = (int) $matches[1];
+    $pdf .= "\n";
+    $objectOffset = strlen($pdf);
+    $pdf .= "4 0 obj\n<< /Type /Metadata /Subtype /XML >>\nendobj\n";
+    $xrefOffset = strlen($pdf);
+    $pdf .= "xref\n0 1\n0000000000 65535 f \n4 1\n"
+        .sprintf("%010d 00000 n \n", $objectOffset);
+    $pdf .= "trailer\n<< /Size 5 /Prev ".$previousXref." >>\nstartxref\n".$xrefOffset."\n%%EOF\n";
+
+    return $pdf;
+}
+
+function c2meDocumentPdfWithUnsupportedFilter(): string
+{
+    $objects = [
+        1 => '<< /Type /Catalog /Pages 2 0 R >>',
+        2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        3 => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>',
+    ];
+
+    $pdf = "%PDF-1.5\n%\xE2\xE3\xCF\xD3\n";
+    $offsets = [];
+
+    foreach ($objects as $number => $body) {
+        $offsets[$number] = strlen($pdf);
+        $pdf .= $number." 0 obj\n".$body."\nendobj\n";
+    }
+
+    $xrefOffset = strlen($pdf);
+    $entries = chr(0).pack('N', 0).pack('n', 65535);
+
+    foreach ([1, 2, 3] as $number) {
+        $entries .= chr(1).pack('N', $offsets[$number]).pack('n', 0);
+    }
+
+    $entries .= chr(1).pack('N', $xrefOffset).pack('n', 0);
+    $encoded = strtoupper(bin2hex($entries)).'>';
+    $dictionary = '<< /Type /XRef /Size 5 /W [1 4 2] /Root 1 0 R'
+        .' /Length '.strlen($encoded).' /Filter /ASCIIHexDecode >>';
+
+    $pdf .= "4 0 obj\n".$dictionary."\nstream\n".$encoded."\nendstream\nendobj\n";
+    $pdf .= "startxref\n".$xrefOffset."\n%%EOF\n";
+
+    return $pdf;
+}
+
 function c2meDocumentPdfWithoutCatalog(): string
 {
     return c2meDocumentBuildPdf([
@@ -581,6 +635,25 @@ function c2meDocumentRepresentativeXlsxEntries(): array
     ];
 }
 
+/**
+ * @param  array<string, string>  $extraEntries
+ */
+function c2meDocumentDocxWithRelationships(string $relationships, array $extraEntries = []): string
+{
+    $entries = c2meDocumentRepresentativeDocxEntries();
+    $entries['word/_rels/document.xml.rels'] = $relationships;
+
+    return c2meDocumentZipBytes(array_merge($entries, $extraEntries));
+}
+
+function c2meDocumentRelationships(string $relationships): string
+{
+    return '<?xml version="1.0" encoding="UTF-8"?>'
+        .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        .$relationships
+        .'</Relationships>';
+}
+
 function c2meDocumentUpload(string $name, string $content): UploadedFile
 {
     return UploadedFile::fake()->createWithContent($name, $content);
@@ -646,6 +719,106 @@ it('stocke un fichier OOXML valide et retourne le type MIME canonique', function
         ->and($stored->checksumSha256)->toBe(hash('sha256', $content))
         ->and(Storage::disk('documents')->exists($stored->storagePath))->toBeTrue();
 })->with('valid ooxml documents');
+
+it('accepte une relation externe hypertexte HTTP ou HTTPS dans un DOCX', function (string $target): void {
+    $content = c2meDocumentDocxWithRelationships(c2meDocumentRelationships(
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        .'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="'.$target.'" TargetMode="External"/>',
+    ));
+
+    $stored = c2meDocumentStorage()->store(c2meDocumentUpload('document.docx', $content));
+
+    expect($stored->mimeType)->toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+})->with([
+    'http' => ['http://example.test/document'],
+    'https' => ['https://example.test/document'],
+]);
+
+it('accepte une cible interne OOXML valide', function (string $target): void {
+    $extraEntries = match ($target) {
+        '../media/image1.png' => ['media/image1.png' => c2meDocumentPngBytes()],
+        'media/image1.png' => ['word/media/image1.png' => c2meDocumentPngBytes()],
+        default => [],
+    };
+
+    $content = c2meDocumentDocxWithRelationships(
+        c2meDocumentRelationships(
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="'.$target.'"/>',
+        ),
+        $extraEntries,
+    );
+
+    $stored = c2meDocumentStorage()->store(c2meDocumentUpload('document.docx', $content));
+
+    expect($stored->mimeType)->toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+})->with([
+    'parent relative' => ['../media/image1.png'],
+    'simple relative' => ['media/image1.png'],
+    'absolute package' => ['/word/document.xml'],
+    'fragment' => ['#ancre'],
+]);
+
+it('refuse une cible interne OOXML de type chemin réseau', function (string $target): void {
+    $content = c2meDocumentDocxWithRelationships(c2meDocumentRelationships(
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="'.$target.'"/>',
+    ));
+
+    expect(fn () => c2meDocumentStorage()->store(
+        c2meDocumentUpload('document.docx', $content),
+    ))->toThrow(ValidationException::class);
+})->with([
+    'UNC slash' => ['//serveur/partage/image.png'],
+    'UNC backslash' => ['\\\\serveur\\partage\\image.png'],
+    'encoded slash' => ['%2f%2fserveur/partage/image.png'],
+    'encoded backslash' => ['%5c%5cserveur%5cpartage%5cimage.png'],
+    'double encoded slash' => ['%252f%252fserveur/partage/image.png'],
+]);
+
+it('refuse une relation externe vers un fichier local', function (string $target): void {
+    $content = c2meDocumentDocxWithRelationships(c2meDocumentRelationships(
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="'.$target.'" TargetMode="External"/>',
+    ));
+
+    expect(fn () => c2meDocumentStorage()->store(
+        c2meDocumentUpload('document.docx', $content),
+    ))->toThrow(ValidationException::class);
+})->with([
+    'URI file' => ['file:///etc/passwd'],
+    'chemin Windows' => ['C:\\secret.txt'],
+]);
+
+it('refuse une relation OLE OOXML sans entrée incorporée', function (): void {
+    $content = c2meDocumentDocxWithRelationships(c2meDocumentRelationships(
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject" Target="embeddings/oleObject1.bin"/>',
+    ));
+
+    expect(fn () => c2meDocumentStorage()->store(
+        c2meDocumentUpload('document.docx', $content),
+    ))->toThrow(ValidationException::class);
+});
+
+it('refuse une entrée OOXML embeddings sans relation OLE', function (): void {
+    $entries = c2meDocumentRepresentativeDocxEntries();
+    $entries['word/embeddings/oleObject1.bin'] = 'objet incorporé';
+
+    expect(fn () => c2meDocumentStorage()->store(
+        c2meDocumentUpload('document.docx', c2meDocumentZipBytes($entries)),
+    ))->toThrow(ValidationException::class);
+});
+
+it('refuse une relation OOXML malformée ou interdite', function (string $relationships): void {
+    $content = c2meDocumentDocxWithRelationships(c2meDocumentRelationships($relationships));
+
+    expect(fn () => c2meDocumentStorage()->store(
+        c2meDocumentUpload('document.docx', $content),
+    ))->toThrow(ValidationException::class);
+})->with([
+    'cible absente' => ['<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"/>'],
+    'type absent' => ['<Relationship Id="rId1" Target="styles.xml"/>'],
+    'XML invalide' => ['<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml">'],
+    'mode inconnu' => ['<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.test" TargetMode="Remote"/>'],
+    'externe non hypertexte' => ['<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="https://example.test" TargetMode="External"/>'],
+]);
 
 it('génère des noms, chemins et identifiants différents à chaque stockage', function (): void {
     $service = c2meDocumentStorage();
@@ -787,6 +960,21 @@ it('stocke un PDF utilisant des objets compressés dans un object stream', funct
 
     expect($stored->sizeBytes)->toBe(strlen($content))
         ->and(Storage::disk('documents')->get($stored->storagePath))->toBe($content);
+});
+
+it('stocke un PDF avec une révision incrémentale', function (): void {
+    $content = c2meDocumentIncrementalPdfBytes();
+
+    $stored = c2meDocumentStorage()->store(c2meDocumentUpload('document.pdf', $content));
+
+    expect($stored->sizeBytes)->toBe(strlen($content))
+        ->and(Storage::disk('documents')->get($stored->storagePath))->toBe($content);
+});
+
+it('refuse un PDF structurellement valide mais utilisant un filtre non pris en charge', function (): void {
+    expect(fn () => c2meDocumentStorage()->store(
+        c2meDocumentUpload('document.pdf', c2meDocumentPdfWithUnsupportedFilter()),
+    ))->toThrow(ValidationException::class);
 });
 
 it('refuse un PDF malformé', function (string $content): void {
