@@ -12,6 +12,7 @@ use App\Models\User;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -78,6 +79,15 @@ class CreateClientPage extends Page
     public function getTitle(): string
     {
         return 'Nouveau client';
+    }
+
+    public function getHeader(): ?View
+    {
+        return view('filament.pages.clients.partials.form-header', [
+            'reference' => 'Référentiel clients',
+            'title' => $this->getTitle(),
+            'subtitle' => 'Créez une nouvelle fiche client en renseignant son identification et ses informations. Les champs obligatoires sont signalés dans le formulaire.',
+        ]);
     }
 
     public function create(): ?RedirectResponse

@@ -1,0 +1,298 @@
+@layer components {
+    /* Base du panneau */
+    .fi-body {
+        @apply bg-c2me-surface-muted text-c2me-text antialiased;
+    }
+
+    .fi-main {
+        @apply px-4 md:px-6 lg:px-8;
+    }
+
+    .fi-page-header-main-ctn {
+        @apply gap-y-6 py-6 sm:py-8;
+    }
+
+    .fi-header-heading {
+        @apply text-2xl font-semibold tracking-tight text-c2me-text sm:text-3xl;
+    }
+
+    .fi-header-subheading {
+        @apply mt-2 max-w-2xl text-base leading-7 text-c2me-text-muted;
+    }
+
+    /* Barre supérieure */
+    .fi-topbar {
+        @apply border-b border-c2me-border bg-c2me-surface shadow-none ring-0;
+    }
+
+    .fi-topbar-start {
+        @apply me-4;
+    }
+
+    .fi-topbar-start a:focus-visible,
+    .fi-topbar-mobile-brand:focus-visible,
+    .fi-sidebar-header-logo-ctn a:focus-visible {
+        @apply rounded-c2me-md focus-visible:ring-2 focus-visible:ring-c2me-focus focus-visible:ring-offset-2 focus-visible:ring-offset-c2me-surface focus-visible:outline-none;
+    }
+
+    .fi-user-menu-trigger,
+    .fi-topbar-item-btn {
+        @apply rounded-c2me-md focus-visible:ring-2 focus-visible:ring-c2me-focus focus-visible:ring-offset-2 focus-visible:ring-offset-c2me-surface focus-visible:outline-none;
+    }
+
+    /* Navigation latérale */
+    .fi-sidebar {
+        @apply border-e border-c2me-border bg-c2me-surface;
+    }
+
+    .fi-sidebar-nav {
+        @apply gap-y-6 px-4 py-6;
+    }
+
+    .fi-sidebar-nav-groups {
+        @apply gap-y-6;
+    }
+
+    .fi-sidebar-group-btn {
+        @apply px-2 py-1.5;
+    }
+
+    .fi-sidebar-group-label {
+        @apply text-[0.6875rem] font-semibold tracking-[0.12em] text-c2me-text-subtle uppercase;
+    }
+
+    .fi-sidebar-group-dropdown-trigger-btn {
+        @apply rounded-c2me-md focus-visible:ring-2 focus-visible:ring-c2me-focus;
+    }
+
+    .fi-sidebar-item-btn {
+        @apply rounded-c2me-md px-3 py-2 focus-visible:ring-2 focus-visible:ring-c2me-focus focus-visible:outline-none;
+    }
+
+    .fi-sidebar-item-btn > .fi-icon {
+        @apply text-c2me-text-subtle;
+    }
+
+    .fi-sidebar-item-label {
+        @apply text-c2me-text;
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+        @apply relative bg-c2me-50 text-c2me-800 ring-1 ring-c2me-200 dark:bg-c2me-900 dark:text-c2me-100 dark:ring-c2me-700;
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before {
+        content: '';
+        @apply absolute inset-y-1.5 start-0 w-1 rounded-full bg-c2me-600 dark:bg-c2me-400;
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label {
+        @apply font-semibold text-c2me-800 dark:text-c2me-100;
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon {
+        @apply text-c2me-700 dark:text-c2me-300;
+    }
+
+    /* Cartes et sections */
+    .fi-section:not(.fi-section-not-contained):not(.fi-aside),
+    .fi-section:not(.fi-section-not-contained).fi-aside
+        > .fi-section-content-ctn {
+        @apply rounded-c2me-lg bg-c2me-surface shadow-c2me-xs ring-1 ring-c2me-border dark:shadow-none;
+    }
+
+    .fi-section:not(.fi-section-not-contained).fi-section-has-header:not(
+            .fi-collapsed
+        )
+        > .fi-section-content-ctn,
+    .fi-section > .fi-section-content-ctn > .fi-section-footer {
+        @apply border-c2me-border;
+    }
+
+    .fi-section.fi-divided > .fi-section-content-ctn > .fi-section-content {
+        @apply divide-c2me-border;
+    }
+
+    .fi-section-header-heading {
+        @apply text-c2me-text;
+    }
+
+    .fi-section-header-description {
+        @apply text-c2me-text-muted;
+    }
+
+    /* Boutons */
+    .fi-btn {
+        @apply rounded-c2me-md focus-visible:ring-2 focus-visible:ring-c2me-focus focus-visible:ring-offset-2 focus-visible:ring-offset-c2me-surface focus-visible:outline-none;
+    }
+
+    /* Champs de formulaire */
+    .fi-input-wrp {
+        @apply rounded-c2me-md bg-c2me-surface shadow-none ring-1 ring-c2me-border-strong dark:bg-c2me-surface-subtle dark:ring-c2me-border-strong;
+    }
+
+    .fi-input-wrp:not(.fi-disabled):not(
+            :has(.fi-input-wrp-actions :focus)
+        ):focus-within {
+        @apply ring-2 ring-c2me-focus dark:ring-c2me-focus;
+    }
+
+    .fi-input-wrp.fi-invalid,
+    .fi-input-wrp:not(.fi-disabled):not(
+            :has(.fi-input-wrp-actions :focus)
+        ):focus-within.fi-invalid {
+        @apply ring-rose-600 dark:ring-rose-400;
+    }
+
+    input.fi-input,
+    textarea.fi-input {
+        @apply text-c2me-text placeholder:text-c2me-text-subtle;
+    }
+
+    /* Tableaux */
+    .fi-ta-ctn {
+        @apply rounded-c2me-lg bg-c2me-surface shadow-c2me-xs ring-1 ring-c2me-border dark:shadow-none;
+    }
+
+    .fi-ta-table {
+        @apply divide-c2me-border dark:divide-white/10;
+    }
+
+    .fi-ta-header-cell {
+        @apply text-sm font-semibold text-c2me-text-muted dark:text-c2me-text-muted;
+    }
+
+    .fi-ta-row.fi-clickable:hover {
+        @apply bg-c2me-50 dark:bg-white/5;
+    }
+
+    /* Module Documents */
+    .c2me-documents-list .fi-ta-ctn {
+        @apply overflow-hidden;
+    }
+
+    .c2me-documents-list .fi-ta-cell-type,
+    .c2me-documents-list .fi-ta-cell-status {
+        min-width: 7rem;
+    }
+
+    .c2me-documents-list .fi-ta-cell-type .fi-badge,
+    .c2me-documents-list .fi-ta-cell-status .fi-badge,
+    .c2me-document-versions .fi-ta-cell-is-current .fi-badge {
+        overflow: visible;
+        text-overflow: clip;
+        max-width: none;
+    }
+
+    .c2me-document-versions .fi-ta-ctn {
+        @apply rounded-none shadow-none ring-0 dark:shadow-none;
+    }
+
+    .c2me-document-versions .fi-ta-content-ctn {
+        @apply rounded-none;
+    }
+
+    /* Module Clients */
+    .c2me-clients-list .fi-ta-ctn {
+        @apply overflow-hidden;
+    }
+
+    .c2me-clients-list .fi-ta-cell-type .fi-badge,
+    .c2me-clients-list .fi-ta-cell-archive-state .fi-badge {
+        overflow: visible;
+        text-overflow: clip;
+        max-width: none;
+    }
+
+    /* Menus, modales et pages simples */
+    .fi-dropdown-panel {
+        @apply rounded-c2me-md border border-c2me-border bg-c2me-surface shadow-c2me-md ring-0 dark:bg-c2me-surface;
+    }
+
+    .fi-modal:not(.fi-modal-slide-over):not(.fi-width-screen)
+        > .fi-modal-window-ctn
+        > .fi-modal-window {
+        @apply rounded-c2me-xl bg-c2me-surface shadow-c2me-md ring-1 ring-c2me-border dark:bg-c2me-surface;
+    }
+
+    .fi-simple-layout {
+        @apply bg-c2me-surface-muted;
+        background-image: radial-gradient(
+            ellipse at top,
+            color-mix(in oklab, var(--color-c2me-100) 70%, transparent),
+            transparent 60%
+        );
+    }
+
+    :root.dark .fi-simple-layout {
+        background-image: radial-gradient(
+            ellipse at top,
+            color-mix(in oklab, var(--color-c2me-800) 45%, transparent),
+            transparent 60%
+        );
+    }
+
+    .fi-simple-main {
+        @apply border border-c2me-border bg-c2me-surface shadow-c2me-md ring-0 sm:rounded-c2me-xl;
+    }
+
+    .fi-simple-header-heading {
+        @apply text-c2me-text;
+    }
+
+    .fi-simple-header-subheading {
+        @apply text-c2me-text-muted;
+    }
+
+    .fi-account-widget-heading {
+        @apply text-c2me-text;
+    }
+
+    .fi-account-widget-user-name {
+        @apply text-c2me-text-muted;
+    }
+}
+
+/* Référentiel Clients */
+.c2me-client-detail .c2me-page-tabs ul {
+    gap: 0.75rem;
+}
+
+@media (max-width: 79.999rem) {
+    .c2me-client-detail-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+
+@media (max-width: 80rem) {
+    .c2me-client-detail .c2me-page-tabs ul li svg {
+        display: none;
+    }
+}
+
+@media (min-width: 40rem) and (max-width: 63.999rem) {
+    .c2me-documents-list .fi-ta-cell-type,
+    .c2me-documents-list .fi-ta-cell-versions-count,
+    .c2me-documents-list .fi-ta-cell-updated-at,
+    .c2me-documents-list .fi-ta-header-cell-type,
+    .c2me-documents-list .fi-ta-header-cell-versions-count,
+    .c2me-documents-list .fi-ta-header-cell-updated-at,
+    .c2me-document-versions .fi-ta-cell-size-bytes,
+    .c2me-document-versions .fi-ta-cell-created-at,
+    .c2me-document-versions .fi-ta-header-cell-size-bytes,
+    .c2me-document-versions .fi-ta-header-cell-created-at {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+}

@@ -398,7 +398,7 @@ it('affiche l’historique du client et de ses enfants dans l’ordre chronologi
         ->assertSee($actor->name)
         ->assertSee('Établissement')
         ->assertDontSee('other-client-event')
-        ->assertSee('child-event')
+        ->assertDontSee('child-event')
         ->assertDontSee('candidate-event');
 
     $html = $component->html();

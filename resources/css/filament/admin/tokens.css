@@ -1,0 +1,78 @@
+/*
+ * Socle graphique C2ME — tokens du thème Filament.
+ * Identité industrielle : bleu acier, neutres Slate, échelle d'espacement 4 px.
+ */
+@theme {
+    --color-c2me-50: #f1f7fa;
+    --color-c2me-100: #dcebf2;
+    --color-c2me-200: #b9d7e5;
+    --color-c2me-300: #8cbbd1;
+    --color-c2me-400: #5a97b4;
+    --color-c2me-500: #3a7a97;
+    --color-c2me-600: #2c617b;
+    --color-c2me-700: #244e63;
+    --color-c2me-800: #1e4051;
+    --color-c2me-900: #1a3543;
+    --color-c2me-950: #0f222c;
+
+    --radius-c2me-sm: 0.375rem;
+    --radius-c2me-md: 0.5rem;
+    --radius-c2me-lg: 0.75rem;
+    --radius-c2me-xl: 1rem;
+
+    --shadow-c2me-xs: 0 1px 2px 0 rgb(15 34 44 / 0.05);
+    --shadow-c2me-sm:
+        0 1px 3px 0 rgb(15 34 44 / 0.08), 0 1px 2px -1px rgb(15 34 44 / 0.05);
+    --shadow-c2me-md:
+        0 12px 32px -16px rgb(15 34 44 / 0.35),
+        0 2px 6px -2px rgb(15 34 44 / 0.08);
+}
+
+:root {
+    /* Échelle d'espacement : 4, 8, 12, 16, 24, 32 et 48 px. */
+    --c2me-space-1: 0.25rem;
+    --c2me-space-2: 0.5rem;
+    --c2me-space-3: 0.75rem;
+    --c2me-space-4: 1rem;
+    --c2me-space-6: 1.5rem;
+    --c2me-space-8: 2rem;
+    --c2me-space-12: 3rem;
+
+    /* Surfaces et textes — mode clair. */
+    --c2me-surface: #ffffff;
+    --c2me-surface-muted: #f5f8fa;
+    --c2me-surface-subtle: #eaf1f5;
+    --c2me-border: #dbe4ea;
+    --c2me-border-strong: #b9c8d3;
+    --c2me-text: #0f172a;
+    --c2me-text-muted: #475569;
+    --c2me-text-subtle: #5d6c7d;
+    --c2me-focus: #2c617b;
+    --c2me-sidebar-accent: #2c617b;
+}
+
+:root.dark {
+    /* Surfaces et textes — mode sombre. */
+    --c2me-surface: #0f222c;
+    --c2me-surface-muted: #0a1921;
+    --c2me-surface-subtle: #16303d;
+    --c2me-border: #274352;
+    --c2me-border-strong: #3b5f73;
+    --c2me-text: #f1f7fa;
+    --c2me-text-muted: #c7dce6;
+    --c2me-text-subtle: #9dbbcb;
+    --c2me-focus: #8cbbd1;
+    --c2me-sidebar-accent: #5a97b4;
+}
+
+@theme inline {
+    --color-c2me-surface: var(--c2me-surface);
+    --color-c2me-surface-muted: var(--c2me-surface-muted);
+    --color-c2me-surface-subtle: var(--c2me-surface-subtle);
+    --color-c2me-border: var(--c2me-border);
+    --color-c2me-border-strong: var(--c2me-border-strong);
+    --color-c2me-text: var(--c2me-text);
+    --color-c2me-text-muted: var(--c2me-text-muted);
+    --color-c2me-text-subtle: var(--c2me-text-subtle);
+    --color-c2me-focus: var(--c2me-focus);
+}

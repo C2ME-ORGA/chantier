@@ -21,6 +21,8 @@ final class ClientFormSchema
     {
         $components = [
             Section::make('Identification')
+                ->description('Référence et nature de la fiche client.')
+                ->icon('heroicon-o-identification')
                 ->schema([
                     Placeholder::make('reference_display')
                         ->label('Référence client')
@@ -40,6 +42,8 @@ final class ClientFormSchema
                 ])
                 ->columns(2),
             Section::make('Informations entreprise')
+                ->description('Identité légale et informations administratives de l’entreprise.')
+                ->icon('heroicon-o-building-office-2')
                 ->visible(fn (Get $get): bool => $get('type') === 'company')
                 ->schema([
                     self::withSuggestionRefresh(
@@ -92,6 +96,8 @@ final class ClientFormSchema
                 ])
                 ->columns(2),
             Section::make('Informations particulier')
+                ->description('Identité de la personne physique.')
+                ->icon('heroicon-o-user')
                 ->visible(fn (Get $get): bool => $get('type') === 'individual')
                 ->schema([
                     Select::make('title')

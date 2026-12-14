@@ -7,6 +7,7 @@ use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Normalizers\PhoneNormalizer;
 use App\Domains\Clients\Normalizers\SirenNormalizer;
 use App\Domains\Clients\Normalizers\SiretNormalizer;
+use App\Filament\Pages\Clients\ClientDossierPresenter;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -14,9 +15,11 @@ use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -41,6 +44,11 @@ class ClientsPage extends Page implements HasTable
     public static function canAccess(): bool
     {
         return Auth::user()?->can('clients.clients.view') ?? false;
+    }
+
+    public function getHeader(): ?View
+    {
+        return view('filament.pages.clients.partials.list-header');
     }
 
     /**
@@ -78,26 +86,26 @@ class ClientsPage extends Page implements HasTable
                 ->searchable()
                 ->sortable()
                 ->weight('bold')
+                ->color('primary')
                 ->url(fn (Client $record): string => ViewClientPage::getUrl(['client' => $record->getKey()])),
             TextColumn::make('type')
                 ->label('Type')
                 ->badge()
-                ->formatStateUsing(fn (?string $state): string => match ($state) {
-                    'company' => 'Entreprise',
-                    'individual' => 'Particulier',
-                    default => 'Non défini',
-                })
+                ->grow(false)
+                ->formatStateUsing(fn (?string $state): string => ClientDossierPresenter::typeLabel($state))
+                ->color(fn (?string $state): string => ClientDossierPresenter::typeColor($state))
                 ->sortable(),
             TextColumn::make('archive_state')
                 ->label('État')
                 ->badge()
-                ->state(fn (Client $record): string => $record->archived_at === null ? 'Actif' : 'Archivé')
-                ->color(fn (string $state): string => $state === 'Archivé' ? 'warning' : 'success'),
+                ->grow(false)
+                ->state(fn (Client $record): string => ClientDossierPresenter::statusLabel($record))
+                ->color(fn (Client $record): string => ClientDossierPresenter::statusColor($record)),
             TextColumn::make('display_name')
                 ->label('Client')
-                ->state(fn (Client $record): string => $record->type === 'company'
-                    ? ($record->companyDetails?->legal_name ?: $record->companyDetails?->trade_name ?: 'Entreprise sans nom')
-                    : trim(($record->individualDetails->first_name ?? '').' '.($record->individualDetails->last_name ?? '')))
+                ->state(fn (Client $record): string => ClientDossierPresenter::listDisplayName($record))
+                ->weight('medium')
+                ->wrap()
                 ->searchable(query: function (Builder $query, string $search): Builder {
                     return $query->where(function (Builder $query) use ($search): void {
                         $query->whereHas('companyDetails', fn (Builder $q): Builder => $q
@@ -110,6 +118,7 @@ class ClientsPage extends Page implements HasTable
                 }),
             TextColumn::make('companyDetails.siren')
                 ->label('SIREN')
+                ->visibleFrom('lg')
                 ->searchable(query: function (Builder $query, string $search): Builder {
                     try {
                         $normalizedSearch = (new SirenNormalizer)->normalize($search);
@@ -128,9 +137,11 @@ class ClientsPage extends Page implements HasTable
                     });
                 })
                 ->placeholder('—')
-                ->toggleable(),
+                ->toggleable()
+                ->visibleFrom('lg'),
             TextColumn::make('establishment_siret')
                 ->label('SIRET')
+                ->visibleFrom('xl')
                 ->state(fn (Client $record): ?string => data_get($record->establishments->firstWhere('is_head_office', true), 'siret')
                     ?? $record->establishments->first()?->siret)
                 ->searchable(query: function (Builder $query, string $search): Builder {
@@ -159,7 +170,9 @@ class ClientsPage extends Page implements HasTable
                     'city',
                 ) ?? data_get($record->allAddresses->first(), 'city'))
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('allAddresses', fn (Builder $q): Builder => $q->where('city', 'like', "%{$search}%")))
-                ->placeholder('—'),
+                ->placeholder('—')
+                ->visibleFrom('md')
+                ->wrap(),
         ];
 
         if ($canViewContacts) {
@@ -188,7 +201,8 @@ class ClientsPage extends Page implements HasTable
                     });
                 })
                 ->placeholder('—')
-                ->toggleable();
+                ->toggleable()
+                ->visibleFrom('lg');
 
             $columns[] = TextColumn::make('primary_email')
                 ->label('E-mail')
@@ -201,7 +215,9 @@ class ClientsPage extends Page implements HasTable
                 ))
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('allContacts.methods', fn (Builder $q): Builder => $q->where('channel', 'email')->where('value', 'like', "%{$search}%")))
                 ->placeholder('—')
-                ->toggleable();
+                ->toggleable()
+                ->visibleFrom('lg')
+                ->wrap();
         }
 
         $canViewArchives = self::canViewArchives();
@@ -245,7 +261,17 @@ class ClientsPage extends Page implements HasTable
                         'company' => 'Entreprise',
                         'individual' => 'Particulier',
                     ]),
+            ], FiltersLayout::AboveContentCollapsible)
+            ->filtersFormColumns([
+                'default' => 1,
+                'sm' => 2,
             ])
+            ->filtersTriggerAction(fn (Action $action): Action => $action
+                ->button()
+                ->label('Filtres')
+                ->icon('heroicon-o-funnel'))
+            ->searchPlaceholder('Rechercher un client…')
+            ->stackedOnMobile()
             ->recordActions([
                 Action::make('view')
                     ->label('Consulter')
@@ -281,9 +307,13 @@ class ClientsPage extends Page implements HasTable
                         $this->flushCachedTableRecords();
                     }),
             ])
+            ->recordActionsColumnLabel('Actions')
             ->defaultSort('reference')
             ->paginated([10, 25, 50, 100])
-            ->defaultPaginationPageOption(25);
+            ->defaultPaginationPageOption(25)
+            ->emptyStateHeading('Aucun client')
+            ->emptyStateDescription('Aucun client ne correspond à votre recherche ou à vos filtres.')
+            ->emptyStateIcon('heroicon-o-building-office-2');
     }
 
     private static function canViewArchives(): bool

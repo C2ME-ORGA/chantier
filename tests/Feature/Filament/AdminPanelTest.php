@@ -22,10 +22,23 @@ test('affiche la page de connexion du panel', function () {
         ->assertOk();
 });
 
-test('charge les assets Filament sur la page de connexion', function () {
+test('charge le thème C2ME et les assets Filament sur la page de connexion', function () {
+    $manifestPath = public_path('build/manifest.json');
+
+    if (! is_file($manifestPath)) {
+        $this->markTestSkipped('Manifest Vite absent : exécutez `npm run build` avant le test.');
+    }
+
+    if (is_file(public_path('hot'))) {
+        $this->markTestSkipped('Serveur Vite actif (public/hot) : test du build ignoré.');
+    }
+
+    $manifest = json_decode((string) file_get_contents($manifestPath), true);
+
     $this->get('/admin/login')
         ->assertOk()
-        ->assertSee('/css/filament/filament/app.css', false)
+        ->assertSee('build/'.$manifest['resources/css/filament/admin/theme.css']['file'], false)
+        ->assertDontSee('/css/filament/filament/app.css', false)
         ->assertSee('/js/filament/filament/app.js', false)
         ->assertSee('/fonts/filament/', false);
 

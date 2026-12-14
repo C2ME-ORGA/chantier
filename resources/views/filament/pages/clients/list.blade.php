@@ -1,9 +1,5 @@
 <x-filament-panels::page>
-    <div class="space-y-4">
-        <p class="text-sm text-gray-500 dark:text-gray-400">
-            Consultez le référentiel des clients. Les clients actifs sont affichés par défaut.
-        </p>
-
+    <div id="clients-list" class="c2me-clients-list scroll-mt-24">
         {{ $this->table }}
     </div>
 </x-filament-panels::page>
