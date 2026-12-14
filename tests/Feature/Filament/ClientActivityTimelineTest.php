@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Clients\Actions\AddClientNote;
 use App\Domains\Clients\Actions\CreateClient;
 use App\Domains\Clients\Actions\CreateClientAddress;
 use App\Domains\Clients\Actions\CreateClientContact;
@@ -172,4 +173,83 @@ it('masque les événements et le contexte des contacts sans clients.contacts.vi
         ->set('activeTab', 'contacts')
         ->assertSet('activeTab', 'general')
         ->assertDontSee('Confidentiel');
+});
+
+it('affiche les notes dans l’historique avec clients.contacts.view', function (): void {
+    $actor = clientActivityTimelineActor();
+    $client = app(CreateClient::class)->handle($actor, [
+        'type' => 'company',
+        'legal_name' => 'Société Notes Timeline',
+    ]);
+    app(AddClientNote::class)->handle($actor, $client, [
+        'content' => 'Note visible dans l’historique.',
+        'noted_at' => '2026-02-01 10:00:00',
+    ]);
+
+    $viewer = clientActivityTimelineViewer(
+        'clients.clients.view',
+        'clients.contacts.view',
+    );
+
+    Livewire::actingAs($viewer)
+        ->test(ViewClientPage::class, ['client' => $client->id])
+        ->set('activeTab', 'history')
+        ->assertSee('Note')
+        ->assertSee('Note ajoutée')
+        ->assertSee('Note visible dans l’historique.')
+        ->assertSee($actor->name)
+        ->assertSee('01/02/2026 10:00')
+        ->assertSee('Création du client');
+});
+
+it('masque les notes de l’historique sans clients.contacts.view', function (): void {
+    $actor = clientActivityTimelineActor();
+    $client = app(CreateClient::class)->handle($actor, [
+        'type' => 'company',
+        'legal_name' => 'Société Timeline Masquée',
+    ]);
+    app(AddClientNote::class)->handle($actor, $client, [
+        'content' => 'Contenu confidentiel.',
+    ]);
+
+    $viewer = clientActivityTimelineViewer('clients.clients.view');
+
+    $component = Livewire::actingAs($viewer)
+        ->test(ViewClientPage::class, ['client' => $client->id]);
+
+    $component
+        ->set('activeTab', 'history')
+        ->assertSee('Création du client')
+        ->assertDontSee('Contenu confidentiel.')
+        ->assertDontSee('Note ajoutée');
+
+    $component
+        ->set('activeTab', 'notes')
+        ->assertSet('activeTab', 'general')
+        ->assertDontSee('Contenu confidentiel.');
+});
+
+it('affiche les notes d’un client archivé avec les permissions existantes', function (): void {
+    $actor = clientActivityTimelineActor();
+    $client = app(CreateClient::class)->handle($actor, [
+        'type' => 'company',
+        'legal_name' => 'Société Archivée Notes',
+    ]);
+    app(AddClientNote::class)->handle($actor, $client, [
+        'content' => 'Note avant archivage.',
+        'noted_at' => '2026-02-01 10:00:00',
+    ]);
+    $client->archive();
+
+    $viewer = clientActivityTimelineViewer(
+        'clients.clients.view',
+        'clients.contacts.view',
+        'clients.archives.view',
+    );
+
+    Livewire::actingAs($viewer)
+        ->test(ViewClientPage::class, ['client' => $client->id])
+        ->set('activeTab', 'history')
+        ->assertSee('Note avant archivage.')
+        ->assertSee('Note ajoutée');
 });

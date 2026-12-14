@@ -8,14 +8,17 @@ use App\Domains\Clients\Models\ClientActivityLog;
 use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientEstablishment;
+use App\Domains\Clients\Models\ClientNote;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
  * Read-only activity timelines for a client aggregate.
  *
- * The caller remains responsible for enforcing client, contact, archive and
- * commercial condition permissions before exposing any timeline.
+ * Notes are merged into the entries built by forClientWithChildren() when the
+ * caller explicitly opts in. The caller remains responsible for enforcing
+ * client, contact, note, archive and commercial condition permissions before
+ * exposing any timeline.
  */
 final class ClientActivityTimeline
 {
@@ -47,6 +50,7 @@ final class ClientActivityTimeline
         bool $includeContacts = true,
         bool $includeArchivedChildren = false,
         bool $includeCommercialConditions = false,
+        bool $includeNotes = false,
     ): Collection {
         $establishments = ($includeArchivedChildren
             ? ClientEstablishment::withArchived()
@@ -102,7 +106,7 @@ final class ClientActivityTimeline
             );
         }
 
-        return $logs
+        $entries = $logs
             ->map(function (ClientActivityLog $log) use ($client, $establishments, $contacts, $addresses): ClientActivityTimelineEntry {
                 $subjectId = (int) $log->subject_id;
 
@@ -134,16 +138,39 @@ final class ClientActivityTimeline
                         subjectLabel: (string) $log->subject_id,
                     ),
                 };
-            })
+            });
+
+        if ($includeNotes) {
+            $entries = $entries->merge(
+                ClientNote::query()
+                    ->with('user')
+                    ->where('client_id', $client->getKey())
+                    ->get()
+                    ->map(static fn (ClientNote $note): ClientActivityTimelineEntry => new ClientActivityTimelineEntry(
+                        log: null,
+                        category: 'Note',
+                        subjectLabel: $client->reference,
+                        note: $note,
+                    )),
+            );
+        }
+
+        return $entries
             ->sort(function (ClientActivityTimelineEntry $left, ClientActivityTimelineEntry $right): int {
-                $leftTime = $left->log->occurred_at->getTimestamp();
-                $rightTime = $right->log->occurred_at->getTimestamp();
+                $leftTime = $left->occurredAt()->getTimestamp();
+                $rightTime = $right->occurredAt()->getTimestamp();
 
                 if ($leftTime !== $rightTime) {
                     return $rightTime <=> $leftTime;
                 }
 
-                return (int) $right->log->getKey() <=> (int) $left->log->getKey();
+                $rank = $left->sortRank() <=> $right->sortRank();
+
+                if ($rank !== 0) {
+                    return $rank;
+                }
+
+                return $right->identifier() <=> $left->identifier();
             })
             ->values();
     }

@@ -773,48 +773,75 @@
         @elseif ($activeTab === 'history')
             <x-filament::section heading="Historique">
                 @forelse ($history as $entry)
-                    @php
-                        $log = $entry->log;
-                        $actionLabel = match ($log->action) {
-                            'archived' => 'Archivage',
-                            'restored' => 'Restauration',
-                            'client.created' => 'Création du client',
-                            'client.updated' => 'Modification du client',
-                            'client_establishment.created' => 'Création d’un établissement',
-                            'client_establishment.updated' => 'Modification d’un établissement',
-                            'client_contact.created' => 'Création d’un contact',
-                            'client_contact.updated' => 'Modification d’un contact',
-                            'client_address.created' => 'Création d’une adresse',
-                            'client_address.updated' => 'Modification d’une adresse',
-                            'client_commercial_condition.created' => 'Création des conditions commerciales',
-                            'client_commercial_condition.updated' => 'Modification des conditions commerciales',
-                            default => $log->action,
-                        };
-                    @endphp
-                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <x-filament::badge color="gray">{{ $entry->category }}</x-filament::badge>
-                                <span class="font-medium">{{ $actionLabel }}</span>
-                                <span class="text-sm text-gray-500 dark:text-gray-400">{{ $entry->subjectLabel }}</span>
+                    @if ($entry->note)
+                        <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <x-filament::badge color="gray">{{ $entry->category }}</x-filament::badge>
+                                    <span class="font-medium">Note ajoutée</span>
+                                    <span class="text-sm text-gray-500 dark:text-gray-400">{{ $entry->subjectLabel }}</span>
+                                </div>
+                                <div class="text-sm text-gray-500 dark:text-gray-400">
+                                    {{ $entry->note->noted_at?->format('d/m/Y H:i') }}
+                                </div>
                             </div>
-                            <div class="text-sm text-gray-500 dark:text-gray-400">
-                                {{ $log->occurred_at?->format('d/m/Y H:i') }}
-                            </div>
-                        </div>
 
-                        <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                            {{ $log->actor?->name ?: 'Utilisateur inconnu' }}
-                        </div>
-
-                        @if (filled($log->context))
-                            <div class="mt-1 flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
-                                @foreach ($log->context as $key => $value)
-                                    <span>{{ $key }} : {{ is_scalar($value) || $value === null ? ($value ?? '—') : json_encode($value) }}</span>
-                                @endforeach
+                            <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                                {{ $entry->note->user?->name ?: 'Utilisateur inconnu' }}
                             </div>
-                        @endif
-                    </div>
+
+                            <p class="mt-2 whitespace-pre-line">{{ $entry->note->content }}</p>
+
+                            @if ($entry->note->created_at && $entry->note->noted_at && ! $entry->note->created_at->equalTo($entry->note->noted_at))
+                                <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                    Créée le {{ $entry->note->created_at->format('d/m/Y H:i') }}
+                                </div>
+                            @endif
+                        </div>
+                    @else
+                        @php
+                            $log = $entry->log;
+                            $actionLabel = match ($log->action) {
+                                'archived' => 'Archivage',
+                                'restored' => 'Restauration',
+                                'client.created' => 'Création du client',
+                                'client.updated' => 'Modification du client',
+                                'client_establishment.created' => 'Création d’un établissement',
+                                'client_establishment.updated' => 'Modification d’un établissement',
+                                'client_contact.created' => 'Création d’un contact',
+                                'client_contact.updated' => 'Modification d’un contact',
+                                'client_address.created' => 'Création d’une adresse',
+                                'client_address.updated' => 'Modification d’une adresse',
+                                'client_commercial_condition.created' => 'Création des conditions commerciales',
+                                'client_commercial_condition.updated' => 'Modification des conditions commerciales',
+                                default => $log->action,
+                            };
+                        @endphp
+                        <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <x-filament::badge color="gray">{{ $entry->category }}</x-filament::badge>
+                                    <span class="font-medium">{{ $actionLabel }}</span>
+                                    <span class="text-sm text-gray-500 dark:text-gray-400">{{ $entry->subjectLabel }}</span>
+                                </div>
+                                <div class="text-sm text-gray-500 dark:text-gray-400">
+                                    {{ $log->occurred_at?->format('d/m/Y H:i') }}
+                                </div>
+                            </div>
+
+                            <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                                {{ $log->actor?->name ?: 'Utilisateur inconnu' }}
+                            </div>
+
+                            @if (filled($log->context))
+                                <div class="mt-1 flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
+                                    @foreach ($log->context as $key => $value)
+                                        <span>{{ $key }} : {{ is_scalar($value) || $value === null ? ($value ?? '—') : json_encode($value) }}</span>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endif
                 @empty
                     <p class="text-sm text-gray-500">Aucun événement enregistré.</p>
                 @endforelse
