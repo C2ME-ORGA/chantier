@@ -17,6 +17,7 @@ use App\Domains\Clients\Models\ClientCompanyDetail;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientContactMethod;
 use App\Domains\Clients\Models\ClientEstablishment;
+use App\Domains\Clients\Models\ClientIndividualDetail;
 use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
@@ -277,6 +278,182 @@ it('journalise une modification de client avec les valeurs précédentes et nouv
         ->and($log->context['legal_name'])->toBe('Nouvelle raison sociale')
         ->and($log->context['previous_trade_name'])->toBeNull()
         ->and($log->context['trade_name'])->toBe('Nouveau nom commercial');
+});
+
+it('journalise la conversion d’un client entreprise en particulier', function (): void {
+    $actor = clientActivityActor();
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create([
+        'legal_name' => 'Entreprise Initiale',
+        'trade_name' => 'Nom Commercial',
+        'siren' => '123456782',
+        'vat_number' => 'FR 11 123456782',
+        'legal_form' => 'SARL',
+        'share_capital' => '15000.50',
+        'ape_code' => '4120A',
+        'incorporation_date' => '2020-01-15',
+        'website' => 'https://example.test',
+    ]);
+
+    $updated = app(UpdateClient::class)->handle($actor, $client, [
+        'type' => 'individual',
+        'title' => 'Mme',
+        'first_name' => 'Camille',
+        'last_name' => 'Martin',
+    ]);
+
+    $changedFields = [
+        'type',
+        'legal_name',
+        'trade_name',
+        'siren',
+        'vat_number',
+        'legal_form',
+        'share_capital',
+        'ape_code',
+        'incorporation_date',
+        'website',
+        'title',
+        'first_name',
+        'last_name',
+    ];
+
+    $log = ClientActivityLog::query()->sole();
+
+    expect($updated->type)->toBe('individual')
+        ->and($updated->companyDetails)->toBeNull()
+        ->and($updated->individualDetails->title)->toBe('Mme')
+        ->and($updated->individualDetails->first_name)->toBe('Camille')
+        ->and($updated->individualDetails->last_name)->toBe('Martin')
+        ->and(ClientCompanyDetail::query()->where('client_id', $client->getKey())->exists())->toBeFalse()
+        ->and($log->action)->toBe(ClientActivityRecorder::ACTION_CLIENT_UPDATED)
+        ->and($log->subject_type)->toBe($client->getMorphClass())
+        ->and((int) $log->subject_id)->toBe($client->getKey())
+        ->and($log->context['changed_fields'])->toEqualCanonicalizing($changedFields)
+        ->and(array_keys($log->context))->toEqualCanonicalizing([
+            'client_id',
+            'changed_fields',
+            ...array_map(static fn (string $field): string => 'previous_'.$field, $changedFields),
+            ...$changedFields,
+        ])
+        ->and($log->context['previous_type'])->toBe('company')
+        ->and($log->context['type'])->toBe('individual')
+        ->and($log->context['previous_legal_name'])->toBe('Entreprise Initiale')
+        ->and($log->context['legal_name'])->toBeNull()
+        ->and($log->context['previous_trade_name'])->toBe('Nom Commercial')
+        ->and($log->context['trade_name'])->toBeNull()
+        ->and($log->context['previous_siren'])->toBe('123456782')
+        ->and($log->context['siren'])->toBeNull()
+        ->and($log->context['previous_vat_number'])->toBe('FR11123456782')
+        ->and($log->context['vat_number'])->toBeNull()
+        ->and($log->context['previous_legal_form'])->toBe('SARL')
+        ->and($log->context['legal_form'])->toBeNull()
+        ->and($log->context['previous_share_capital'])->toBe('15000.50')
+        ->and($log->context['share_capital'])->toBeNull()
+        ->and($log->context['previous_ape_code'])->toBe('4120A')
+        ->and($log->context['ape_code'])->toBeNull()
+        ->and($log->context['previous_incorporation_date'])->toBe('2020-01-15')
+        ->and($log->context['incorporation_date'])->toBeNull()
+        ->and($log->context['previous_website'])->toBe('https://example.test')
+        ->and($log->context['website'])->toBeNull()
+        ->and($log->context['previous_title'])->toBeNull()
+        ->and($log->context['title'])->toBe('Mme')
+        ->and($log->context['previous_first_name'])->toBeNull()
+        ->and($log->context['first_name'])->toBe('Camille')
+        ->and($log->context['previous_last_name'])->toBeNull()
+        ->and($log->context['last_name'])->toBe('Martin')
+        ->and(ClientActivityLog::query()->count())->toBe(1);
+});
+
+it('journalise la conversion d’un client particulier en entreprise', function (): void {
+    $actor = clientActivityActor();
+    $client = Client::factory()->create(['type' => 'individual']);
+    $client->individualDetails()->create([
+        'title' => 'M.',
+        'first_name' => 'Jean',
+        'last_name' => 'Dupont',
+    ]);
+
+    $updated = app(UpdateClient::class)->handle($actor, $client, [
+        'type' => 'company',
+        'legal_name' => 'Entreprise Convertie',
+        'trade_name' => 'Nouveau Nom',
+        'siren' => '123456782',
+        'vat_number' => 'FR 11 123456782',
+        'legal_form' => 'SAS',
+        'share_capital' => '15000.50',
+        'ape_code' => '6201Z',
+        'incorporation_date' => '2020-01-15',
+        'website' => 'https://example.test',
+    ]);
+
+    $changedFields = [
+        'type',
+        'title',
+        'first_name',
+        'last_name',
+        'legal_name',
+        'trade_name',
+        'siren',
+        'vat_number',
+        'legal_form',
+        'share_capital',
+        'ape_code',
+        'incorporation_date',
+        'website',
+    ];
+
+    $log = ClientActivityLog::query()->sole();
+
+    expect($updated->type)->toBe('company')
+        ->and($updated->individualDetails)->toBeNull()
+        ->and($updated->companyDetails->legal_name)->toBe('Entreprise Convertie')
+        ->and($updated->companyDetails->trade_name)->toBe('Nouveau Nom')
+        ->and($updated->companyDetails->siren)->toBe('123456782')
+        ->and($updated->companyDetails->vat_number)->toBe('FR11123456782')
+        ->and($updated->companyDetails->legal_form)->toBe('SAS')
+        ->and($updated->companyDetails->share_capital)->toBe('15000.50')
+        ->and($updated->companyDetails->ape_code)->toBe('6201Z')
+        ->and($updated->companyDetails->incorporation_date->format('Y-m-d'))->toBe('2020-01-15')
+        ->and($updated->companyDetails->website)->toBe('https://example.test')
+        ->and(ClientIndividualDetail::query()->where('client_id', $client->getKey())->exists())->toBeFalse()
+        ->and($log->action)->toBe(ClientActivityRecorder::ACTION_CLIENT_UPDATED)
+        ->and($log->subject_type)->toBe($client->getMorphClass())
+        ->and((int) $log->subject_id)->toBe($client->getKey())
+        ->and($log->context['changed_fields'])->toEqualCanonicalizing($changedFields)
+        ->and(array_keys($log->context))->toEqualCanonicalizing([
+            'client_id',
+            'changed_fields',
+            ...array_map(static fn (string $field): string => 'previous_'.$field, $changedFields),
+            ...$changedFields,
+        ])
+        ->and($log->context['previous_type'])->toBe('individual')
+        ->and($log->context['type'])->toBe('company')
+        ->and($log->context['previous_title'])->toBe('M.')
+        ->and($log->context['title'])->toBeNull()
+        ->and($log->context['previous_first_name'])->toBe('Jean')
+        ->and($log->context['first_name'])->toBeNull()
+        ->and($log->context['previous_last_name'])->toBe('Dupont')
+        ->and($log->context['last_name'])->toBeNull()
+        ->and($log->context['previous_legal_name'])->toBeNull()
+        ->and($log->context['legal_name'])->toBe('Entreprise Convertie')
+        ->and($log->context['previous_trade_name'])->toBeNull()
+        ->and($log->context['trade_name'])->toBe('Nouveau Nom')
+        ->and($log->context['previous_siren'])->toBeNull()
+        ->and($log->context['siren'])->toBe('123456782')
+        ->and($log->context['previous_vat_number'])->toBeNull()
+        ->and($log->context['vat_number'])->toBe('FR11123456782')
+        ->and($log->context['previous_legal_form'])->toBeNull()
+        ->and($log->context['legal_form'])->toBe('SAS')
+        ->and($log->context['previous_share_capital'])->toBeNull()
+        ->and($log->context['share_capital'])->toBe('15000.50')
+        ->and($log->context['previous_ape_code'])->toBeNull()
+        ->and($log->context['ape_code'])->toBe('6201Z')
+        ->and($log->context['previous_incorporation_date'])->toBeNull()
+        ->and($log->context['incorporation_date'])->toBe('2020-01-15')
+        ->and($log->context['previous_website'])->toBeNull()
+        ->and($log->context['website'])->toBe('https://example.test')
+        ->and(ClientActivityLog::query()->count())->toBe(1);
 });
 
 it('ne journalise aucune modification de client sans changement autorisé', function (): void {
