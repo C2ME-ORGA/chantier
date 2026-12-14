@@ -1,7 +1,9 @@
 <?php
 
+use App\Console\Commands\DemoSeed;
 use App\Domains\Identity\Console\Commands\AuditLegacySessions;
 use App\Domains\Identity\Console\Commands\AuditLegacyTokens;
+use App\Domains\Identity\Console\Commands\CreateAdminTest;
 use App\Domains\Identity\Console\Commands\PurgeSecurityEvents;
 use App\Http\Middleware\EnsureAccessTokenDeviceIsActive;
 use Illuminate\Foundation\Application;
@@ -17,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withCommands([
+        DemoSeed::class,
+        CreateAdminTest::class,
         PurgeSecurityEvents::class,
         AuditLegacyTokens::class,
         AuditLegacySessions::class,
