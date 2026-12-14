@@ -4,6 +4,7 @@ namespace App\Domains\Clients\Actions;
 
 use App\Domains\Clients\Actions\Concerns\BuildsClientDetails;
 use App\Domains\Clients\Models\Client;
+use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Domains\Clients\Services\ClientCustomFieldRequirementValidator;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,7 @@ final class CreateClient
     public function __construct(
         private readonly UpdateClientCustomFieldValues $customFieldValues,
         private readonly ClientCustomFieldRequirementValidator $customFieldRequirements,
+        private readonly ClientActivityRecorder $activityRecorder,
     ) {}
 
     /**
@@ -41,7 +43,17 @@ final class CreateClient
 
             $this->applyCustomFieldValues($actor, $client, $data);
 
-            return $client->refresh();
+            $client = $client->refresh();
+
+            $this->activityRecorder->recordCreated(
+                $actor,
+                $client,
+                ClientActivityRecorder::ACTION_CLIENT_CREATED,
+                $this->activityRecorder->snapshotClient($client),
+                ['client_id' => (int) $client->getKey()],
+            );
+
+            return $client;
         });
     }
 

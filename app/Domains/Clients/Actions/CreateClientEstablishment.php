@@ -5,12 +5,18 @@ namespace App\Domains\Clients\Actions;
 use App\Domains\Clients\Actions\Concerns\InteractsWithClientRelations;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientEstablishment;
+use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class CreateClientEstablishment
 {
     use InteractsWithClientRelations;
+
+    public function __construct(
+        private readonly ClientActivityRecorder $activityRecorder,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -27,13 +33,28 @@ final class CreateClientEstablishment
             ]);
         }
 
-        $establishment = new ClientEstablishment;
-        $establishment->client_id = $client->getKey();
-        $establishment->name = $this->stringOrNull($data['name'] ?? null);
-        $establishment->siret = $this->stringOrNull($data['siret'] ?? null);
-        $establishment->is_head_office = $this->boolValue($data['is_head_office'] ?? false);
-        $establishment->save();
+        return DB::transaction(function () use ($actor, $client, $data): ClientEstablishment {
+            $establishment = new ClientEstablishment;
+            $establishment->client_id = $client->getKey();
+            $establishment->name = $this->stringOrNull($data['name'] ?? null);
+            $establishment->siret = $this->stringOrNull($data['siret'] ?? null);
+            $establishment->is_head_office = $this->boolValue($data['is_head_office'] ?? false);
+            $establishment->save();
 
-        return $establishment->refresh();
+            $establishment = $establishment->refresh();
+
+            $this->activityRecorder->recordCreated(
+                $actor,
+                $establishment,
+                ClientActivityRecorder::ACTION_ESTABLISHMENT_CREATED,
+                $this->activityRecorder->snapshotEstablishment($establishment),
+                [
+                    'client_id' => (int) $client->getKey(),
+                    'client_establishment_id' => (int) $establishment->getKey(),
+                ],
+            );
+
+            return $establishment;
+        }, attempts: 3);
     }
 }

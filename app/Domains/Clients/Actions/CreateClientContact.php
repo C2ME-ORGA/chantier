@@ -5,12 +5,17 @@ namespace App\Domains\Clients\Actions;
 use App\Domains\Clients\Actions\Concerns\InteractsWithClientRelations;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientContact;
+use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 final class CreateClientContact
 {
     use InteractsWithClientRelations;
+
+    public function __construct(
+        private readonly ClientActivityRecorder $activityRecorder,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -27,7 +32,7 @@ final class CreateClientContact
 
         $methods = $this->normalizeContactMethods($data['methods'] ?? []);
 
-        return DB::transaction(function () use ($client, $data, $lastName, $methods): ClientContact {
+        return DB::transaction(function () use ($actor, $client, $data, $lastName, $methods): ClientContact {
             $lockedClient = $this->lockActiveClient($client);
 
             $contact = new ClientContact;
@@ -41,7 +46,23 @@ final class CreateClientContact
 
             $this->saveContactMethods($contact, $methods);
 
-            return $contact->refresh();
+            $contact = $contact->refresh();
+
+            $this->activityRecorder->recordCreated(
+                $actor,
+                $contact,
+                ClientActivityRecorder::ACTION_CONTACT_CREATED,
+                $this->activityRecorder->snapshotContact($contact),
+                [
+                    'client_id' => (int) $lockedClient->getKey(),
+                    'client_establishment_id' => $contact->client_establishment_id === null
+                        ? null
+                        : (int) $contact->client_establishment_id,
+                    'client_contact_id' => (int) $contact->getKey(),
+                ],
+            );
+
+            return $contact;
         }, attempts: 3);
     }
 }

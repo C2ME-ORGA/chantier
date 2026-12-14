@@ -5,6 +5,7 @@ namespace App\Domains\Clients\Actions;
 use App\Domains\Clients\Actions\Concerns\BuildsClientDetails;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientEstablishment;
+use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Domains\Clients\Services\ClientCustomFieldRequirementValidator;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ final class UpdateClient
     public function __construct(
         private readonly UpdateClientCustomFieldValues $customFieldValues,
         private readonly ClientCustomFieldRequirementValidator $customFieldRequirements,
+        private readonly ClientActivityRecorder $activityRecorder,
     ) {}
 
     /**
@@ -35,6 +37,7 @@ final class UpdateClient
         return DB::transaction(function () use ($actor, $client, $data, $type, $details): Client {
             $lockedClient = $this->lockActiveClient($client);
             $previousType = $lockedClient->type;
+            $before = $this->activityRecorder->snapshotClient($lockedClient);
 
             // Direct contacts and addresses are valid for both client types.
             // Establishment-bound records cannot exist without an establishment,
@@ -70,7 +73,18 @@ final class UpdateClient
 
             $this->applyCustomFieldValues($actor, $lockedClient, $data);
 
-            return $lockedClient->refresh();
+            $lockedClient = $lockedClient->refresh();
+
+            $this->activityRecorder->recordUpdated(
+                $actor,
+                $lockedClient,
+                ClientActivityRecorder::ACTION_CLIENT_UPDATED,
+                $before,
+                $this->activityRecorder->snapshotClient($lockedClient),
+                ['client_id' => (int) $lockedClient->getKey()],
+            );
+
+            return $lockedClient;
         }, attempts: 3);
     }
 
