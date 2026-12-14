@@ -38,6 +38,7 @@ final class UpdateClientContact
             $this->assertContactParentIsActiveForUpdate($lockedClient, $contact);
 
             $before = $this->activityRecorder->snapshotContact($contact);
+            $previousAttachment = $this->activityRecorder->snapshotContactAttachment($contact);
 
             $this->assignContactOwner($contact, $lockedClient, $data['client_establishment_id'] ?? null);
             $contact->title = $this->stringOrNull($data['title'] ?? null);
@@ -59,11 +60,10 @@ final class UpdateClientContact
                 $this->activityRecorder->snapshotContact($contact),
                 [
                     'client_id' => (int) $lockedClient->getKey(),
-                    'client_establishment_id' => $contact->client_establishment_id === null
-                        ? null
-                        : (int) $contact->client_establishment_id,
                     'client_contact_id' => (int) $contact->getKey(),
+                    ...$this->activityRecorder->snapshotContactAttachment($contact),
                 ],
+                $previousAttachment,
             );
 
             return $contact;

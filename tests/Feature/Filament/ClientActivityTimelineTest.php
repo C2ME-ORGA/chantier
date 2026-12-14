@@ -26,6 +26,15 @@ function clientActivityTimelineActor(): User
     return $user;
 }
 
+function clientActivityTimelineViewer(string ...$permissions): User
+{
+    $user = User::factory()->create();
+    $user->givePermissionTo(array_merge(['identity.admin_panel.access'], array_values($permissions)));
+    $user->saveAppAuthenticationSecret('test-totp-secret');
+
+    return $user;
+}
+
 it('affiche les libellés compréhensibles des événements de création et de modification', function (): void {
     $actor = clientActivityTimelineActor();
 
@@ -82,4 +91,85 @@ it('affiche les libellés compréhensibles des événements de création et de m
         ->assertSee('Modification d’un contact')
         ->assertSee('Création d’une adresse')
         ->assertSee('Modification d’une adresse');
+});
+
+it('affiche les événements de contact avec clients.contacts.view', function (): void {
+    $actor = clientActivityTimelineActor();
+
+    $client = app(CreateClient::class)->handle($actor, [
+        'type' => 'company',
+        'legal_name' => 'Société Contacts Autorisés',
+    ]);
+
+    $contact = app(CreateClientContact::class)->handle($actor, $client->fresh(), [
+        'first_name' => 'Camille',
+        'last_name' => 'Martin',
+    ]);
+
+    app(UpdateClientContact::class)->handle($actor, $client->fresh(), $contact->getKey(), [
+        'first_name' => 'Camille',
+        'last_name' => 'Durand',
+    ]);
+
+    $viewer = clientActivityTimelineViewer(
+        'clients.clients.view',
+        'clients.contacts.view',
+    );
+
+    Livewire::actingAs($viewer)
+        ->test(ViewClientPage::class, ['client' => $client->id])
+        ->set('activeTab', 'history')
+        ->assertSee('Création d’un contact')
+        ->assertSee('Modification d’un contact')
+        ->assertSee('previous_last_name')
+        ->assertSee('Martin')
+        ->assertSee('Durand')
+        ->assertDontSee('client_contact.created')
+        ->assertDontSee('client_contact.updated');
+});
+
+it('masque les événements et le contexte des contacts sans clients.contacts.view même par modification directe de l’onglet', function (): void {
+    $actor = clientActivityTimelineActor();
+
+    $client = app(CreateClient::class)->handle($actor, [
+        'type' => 'company',
+        'legal_name' => 'Société Contacts Masqués',
+    ]);
+
+    $contact = app(CreateClientContact::class)->handle($actor, $client->fresh(), [
+        'first_name' => 'Secret',
+        'last_name' => 'Confidentiel',
+    ]);
+
+    app(UpdateClientContact::class)->handle($actor, $client->fresh(), $contact->getKey(), [
+        'first_name' => 'Secret',
+        'last_name' => 'Toujours Confidentiel',
+    ]);
+
+    app(CreateClientAddress::class)->handle($actor, $client->fresh(), [
+        'line_1' => '1 rue Visible',
+        'postal_code' => '75001',
+        'city' => 'Paris',
+    ]);
+
+    $viewer = clientActivityTimelineViewer('clients.clients.view');
+
+    $component = Livewire::actingAs($viewer)
+        ->test(ViewClientPage::class, ['client' => $client->id]);
+
+    // Direct Livewire state manipulation must not bypass the server filtering.
+    $component
+        ->set('activeTab', 'history')
+        ->assertSee('Création du client')
+        ->assertSee('Création d’une adresse')
+        ->assertDontSee('Création d’un contact')
+        ->assertDontSee('Modification d’un contact')
+        ->assertDontSee('Confidentiel')
+        ->assertDontSee('client_contact')
+        ->assertDontSee('previous_last_name');
+
+    $component
+        ->set('activeTab', 'contacts')
+        ->assertSet('activeTab', 'general')
+        ->assertDontSee('Confidentiel');
 });

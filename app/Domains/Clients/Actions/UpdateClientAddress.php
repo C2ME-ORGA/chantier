@@ -47,6 +47,7 @@ final class UpdateClientAddress
             $this->assertAddressParentIsActiveForUpdate($lockedClient, $address);
 
             $before = $this->activityRecorder->snapshotAddress($address);
+            $previousAttachment = $this->activityRecorder->snapshotAddressAttachment($address);
 
             $this->assignAddressOwner($address, $lockedClient, $data['client_establishment_id'] ?? null);
             $address->label = $this->stringOrNull($data['label'] ?? null);
@@ -72,11 +73,10 @@ final class UpdateClientAddress
                 $this->activityRecorder->snapshotAddress($address),
                 [
                     'client_id' => (int) $lockedClient->getKey(),
-                    'client_establishment_id' => $address->client_establishment_id === null
-                        ? null
-                        : (int) $address->client_establishment_id,
                     'client_address_id' => (int) $address->getKey(),
+                    ...$this->activityRecorder->snapshotAddressAttachment($address),
                 ],
+                $previousAttachment,
             );
 
             return $address;

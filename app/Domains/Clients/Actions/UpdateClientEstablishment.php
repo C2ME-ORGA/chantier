@@ -26,8 +26,8 @@ final class UpdateClientEstablishment
         $this->authorize($actor, 'clients.clients.update', 'Vous n’êtes pas autorisé à modifier les établissements de ce client.');
 
         return DB::transaction(function () use ($actor, $client, $establishmentId, $data): ClientEstablishment {
-            $client = $this->activeClient($client);
-            $establishment = $this->resolveEstablishment($client, $establishmentId);
+            $lockedClient = $this->lockActiveClient($client);
+            $establishment = $this->resolveEstablishment($lockedClient, $establishmentId, lockForUpdate: true);
 
             if (! $establishment instanceof ClientEstablishment) {
                 throw ValidationException::withMessages([
@@ -35,7 +35,7 @@ final class UpdateClientEstablishment
                 ]);
             }
 
-            if ($client->type !== 'company') {
+            if ($lockedClient->type !== 'company') {
                 throw ValidationException::withMessages([
                     'client_id' => 'Un établissement ne peut être rattaché qu’à un client de type entreprise.',
                 ]);
@@ -57,7 +57,7 @@ final class UpdateClientEstablishment
                 $before,
                 $this->activityRecorder->snapshotEstablishment($establishment),
                 [
-                    'client_id' => (int) $client->getKey(),
+                    'client_id' => (int) $lockedClient->getKey(),
                     'client_establishment_id' => (int) $establishment->getKey(),
                 ],
             );

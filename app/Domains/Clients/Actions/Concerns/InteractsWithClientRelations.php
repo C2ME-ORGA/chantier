@@ -55,7 +55,7 @@ trait InteractsWithClientRelations
         return $activeClient;
     }
 
-    protected function resolveEstablishment(Client $client, mixed $establishmentId): ?ClientEstablishment
+    protected function resolveEstablishment(Client $client, mixed $establishmentId, bool $lockForUpdate = false): ?ClientEstablishment
     {
         $establishmentId = $this->optionalIdentifier(
             $establishmentId,
@@ -67,10 +67,15 @@ trait InteractsWithClientRelations
             return null;
         }
 
-        $establishment = ClientEstablishment::query()
+        $query = ClientEstablishment::query()
             ->whereKey($establishmentId)
-            ->where('client_id', $client->getKey())
-            ->first();
+            ->where('client_id', $client->getKey());
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        $establishment = $query->first();
 
         if (! $establishment instanceof ClientEstablishment) {
             throw ValidationException::withMessages([

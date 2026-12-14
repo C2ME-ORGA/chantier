@@ -68,10 +68,8 @@ final class CreateClientAddress
                 $this->activityRecorder->snapshotAddress($address),
                 [
                     'client_id' => (int) $client->getKey(),
-                    'client_establishment_id' => $address->client_establishment_id === null
-                        ? null
-                        : (int) $address->client_establishment_id,
                     'client_address_id' => (int) $address->getKey(),
+                    ...$this->activityRecorder->snapshotAddressAttachment($address),
                 ],
             );
 

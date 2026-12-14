@@ -5,6 +5,8 @@ namespace App\Domains\Clients\Services;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientActivityLog;
 use App\Domains\Clients\Models\ClientAddress;
+use App\Domains\Clients\Models\ClientAddressType;
+use App\Domains\Clients\Models\ClientAddressTypeAssignment;
 use App\Domains\Clients\Models\ClientCompanyDetail;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientEstablishment;
@@ -16,10 +18,14 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Appends created and updated events for the client aggregate.
  *
- * Only the explicitly whitelisted business fields are captured. The recorder
- * never writes an update event when no whitelisted field changed and never
- * derives values from request input: the caller passes the authenticated actor
- * and persisted snapshots.
+ * Business values are captured only from the explicitly whitelisted fields.
+ * Attachment identifiers and address type assignments are captured as separate
+ * metadata and never mixed with those business fields. Contact coordinates are
+ * never recorded. The recorder never derives values from request input: the
+ * caller passes the authenticated actor and persisted snapshots.
+ *
+ * An update event is written only when a whitelisted business field, an
+ * attachment or an address type assignment changed.
  *
  * Authorization, business invariants and transaction management remain in the
  * calling actions, which must invoke this recorder inside their transaction.
@@ -162,8 +168,73 @@ final class ClientActivityRecorder
     }
 
     /**
+     * Attachment metadata is kept outside the business field whitelists so it
+     * can never be mistaken for an ordinary historised attribute.
+     *
+     * @return array{client_establishment_id: int|null}
+     */
+    public function snapshotContactAttachment(ClientContact $contact): array
+    {
+        return [
+            'client_establishment_id' => $this->identifierOrNull($contact->client_establishment_id),
+        ];
+    }
+
+    /**
+     * @return array{
+     *     client_establishment_id: int|null,
+     *     address_types: list<array{id: int, code: string, name: string, is_primary: bool}>
+     * }
+     */
+    public function snapshotAddressAttachment(ClientAddress $address): array
+    {
+        return [
+            'client_establishment_id' => $this->identifierOrNull($address->client_establishment_id),
+            'address_types' => $this->snapshotAddressTypes($address),
+        ];
+    }
+
+    /**
+     * Snapshot of the persisted address type assignments.
+     *
+     * Pivot identifiers and timestamps are deliberately excluded. The list is
+     * sorted by type code and identifier so assignment order cannot produce a
+     * false change.
+     *
+     * @return list<array{id: int, code: string, name: string, is_primary: bool}>
+     */
+    public function snapshotAddressTypes(ClientAddress $address): array
+    {
+        $assignments = $address->typeAssignments()->get();
+
+        $typeIds = $assignments
+            ->pluck('client_address_type_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $types = ClientAddressType::withArchived()->whereKey($typeIds)->get()->keyBy('id');
+
+        return array_values($assignments
+            ->map(function (ClientAddressTypeAssignment $assignment) use ($types): array {
+                $typeId = (int) $assignment->client_address_type_id;
+                $type = $types->get($typeId);
+
+                return [
+                    'id' => $typeId,
+                    'code' => (string) $type->code,
+                    'name' => (string) $type->name,
+                    'is_primary' => (bool) $assignment->is_primary,
+                ];
+            })
+            ->sortBy(static fn (array $type): string => sprintf('%s|%010d', $type['code'], $type['id']))
+            ->all());
+    }
+
+    /**
      * @param  array<string, int|float|string|bool|null>  $snapshot
-     * @param  array<string, int|string|null>  $metadata
+     * @param  array<string, mixed>  $metadata
      */
     public function recordCreated(
         User $actor,
@@ -178,7 +249,8 @@ final class ClientActivityRecorder
     /**
      * @param  array<string, int|float|string|bool|null>  $before
      * @param  array<string, int|float|string|bool|null>  $after
-     * @param  array<string, int|string|null>  $metadata
+     * @param  array<string, mixed>  $metadata
+     * @param  array<string, mixed>  $previousMetadata
      */
     public function recordUpdated(
         User $actor,
@@ -187,6 +259,7 @@ final class ClientActivityRecorder
         array $before,
         array $after,
         array $metadata = [],
+        array $previousMetadata = [],
     ): ?ClientActivityLog {
         $changedFields = [];
         $changes = [];
@@ -204,16 +277,39 @@ final class ClientActivityRecorder
             $changes[$field] = $current;
         }
 
-        if ($changedFields === []) {
+        $attachmentChanged = array_key_exists('client_establishment_id', $metadata)
+            && array_key_exists('client_establishment_id', $previousMetadata)
+            && $previousMetadata['client_establishment_id'] !== $metadata['client_establishment_id'];
+
+        $addressTypesChanged = false;
+
+        if (
+            array_key_exists('address_types', $metadata)
+            && array_key_exists('address_types', $previousMetadata)
+            && is_array($metadata['address_types'])
+            && is_array($previousMetadata['address_types'])
+        ) {
+            $addressTypesChanged = $this->addressTypeSignature($previousMetadata['address_types'])
+                !== $this->addressTypeSignature($metadata['address_types']);
+        }
+
+        if ($changedFields === [] && ! $attachmentChanged && ! $addressTypesChanged) {
             return null;
         }
 
-        return $this->record(
-            $actor,
-            $subject,
-            $action,
-            $metadata + ['changed_fields' => $changedFields] + $changes,
-        );
+        $context = $metadata + ['changed_fields' => $changedFields] + $changes;
+
+        if ($attachmentChanged) {
+            $context['attachment_changed'] = true;
+            $context['previous_client_establishment_id'] = $previousMetadata['client_establishment_id'];
+        }
+
+        if ($addressTypesChanged) {
+            $context['address_types_changed'] = true;
+            $context['previous_address_types'] = $previousMetadata['address_types'];
+        }
+
+        return $this->record($actor, $subject, $action, $context);
     }
 
     /**
@@ -229,6 +325,46 @@ final class ClientActivityRecorder
         }
 
         return $snapshot;
+    }
+
+    private function identifierOrNull(mixed $value): ?int
+    {
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        $identifier = (int) $value;
+
+        return $identifier > 0 ? $identifier : null;
+    }
+
+    /**
+     * Stable identity of the address type assignments used for change
+     * detection. Labels are kept in the event context but cannot turn a type
+     * rename into an address modification.
+     *
+     * @param  array<mixed>  $types
+     * @return list<string>
+     */
+    private function addressTypeSignature(array $types): array
+    {
+        $signature = [];
+
+        foreach ($types as $type) {
+            if (! is_array($type)) {
+                continue;
+            }
+
+            $signature[] = sprintf(
+                '%d:%d',
+                (int) ($type['id'] ?? 0),
+                (bool) ($type['is_primary'] ?? false) ? 1 : 0,
+            );
+        }
+
+        sort($signature);
+
+        return $signature;
     }
 
     private function normalize(mixed $value): int|float|string|bool|null

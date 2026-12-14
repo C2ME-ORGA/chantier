@@ -55,10 +55,8 @@ final class CreateClientContact
                 $this->activityRecorder->snapshotContact($contact),
                 [
                     'client_id' => (int) $lockedClient->getKey(),
-                    'client_establishment_id' => $contact->client_establishment_id === null
-                        ? null
-                        : (int) $contact->client_establishment_id,
                     'client_contact_id' => (int) $contact->getKey(),
+                    ...$this->activityRecorder->snapshotContactAttachment($contact),
                 ],
             );
 
