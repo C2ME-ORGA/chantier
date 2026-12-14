@@ -9,6 +9,8 @@ use App\Domains\Clients\Models\ClientEstablishment;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
@@ -120,6 +122,45 @@ it('refuse la gestion des établissements sans autorisation', function (): void 
     ]))->toThrow(AuthorizationException::class);
 
     expect($establishment->fresh()->name)->toBe('Ancien nom');
+});
+
+it('verrouille le client puis l’établissement dans la transaction avant la capture', function (): void {
+    $client = Client::factory()->create(['type' => 'company']);
+    $client->companyDetails()->create(['legal_name' => 'Client Verrouillage Établissement']);
+    $establishment = ClientEstablishment::factory()->for($client)->create([
+        'name' => 'Ancien nom',
+        'is_head_office' => false,
+    ]);
+
+    $queries = [];
+
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = [
+            'sql' => $query->sql,
+            'transaction_level' => DB::transactionLevel(),
+        ];
+    });
+
+    app(UpdateClientEstablishment::class)->handle(
+        establishmentManagementUser(),
+        $client,
+        $establishment->id,
+        ['name' => 'Nouveau nom'],
+    );
+
+    $clientQueryIndex = collect($queries)->search(
+        static fn (array $query): bool => str_contains($query['sql'], 'from "clients"'),
+    );
+    $establishmentQueryIndex = collect($queries)->search(
+        static fn (array $query): bool => str_contains($query['sql'], 'from "client_establishments"')
+            && str_contains($query['sql'], '"id" = ?'),
+    );
+
+    expect($clientQueryIndex)->not->toBeFalse()
+        ->and($establishmentQueryIndex)->not->toBeFalse()
+        ->and($clientQueryIndex)->toBeLessThan($establishmentQueryIndex)
+        ->and($queries[$clientQueryIndex]['transaction_level'])->toBeGreaterThan(0)
+        ->and($queries[$establishmentQueryIndex]['transaction_level'])->toBeGreaterThan(0);
 });
 
 it('met à jour un établissement avec un SIRET valide et normalisé', function (): void {

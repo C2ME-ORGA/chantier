@@ -5,6 +5,7 @@ namespace App\Domains\Clients\Actions;
 use App\Domains\Clients\Actions\Concerns\InteractsWithClientRelations;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientAddress;
+use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -12,6 +13,10 @@ use Illuminate\Validation\ValidationException;
 final class CreateClientAddress
 {
     use InteractsWithClientRelations;
+
+    public function __construct(
+        private readonly ClientActivityRecorder $activityRecorder,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -38,7 +43,7 @@ final class CreateClientAddress
 
         $types = $this->normalizeAddressTypes($data['types'] ?? []);
 
-        return DB::transaction(function () use ($client, $data, $line1, $countryCode, $types): ClientAddress {
+        return DB::transaction(function () use ($actor, $client, $data, $line1, $countryCode, $types): ClientAddress {
             $address = new ClientAddress;
             $this->assignAddressOwner($address, $client, $data['client_establishment_id'] ?? null);
             $address->label = $this->stringOrNull($data['label'] ?? null);
@@ -54,7 +59,21 @@ final class CreateClientAddress
 
             $this->syncAddressTypes($address, $types);
 
-            return $address->refresh();
+            $address = $address->refresh();
+
+            $this->activityRecorder->recordCreated(
+                $actor,
+                $address,
+                ClientActivityRecorder::ACTION_ADDRESS_CREATED,
+                $this->activityRecorder->snapshotAddress($address),
+                [
+                    'client_id' => (int) $client->getKey(),
+                    'client_address_id' => (int) $address->getKey(),
+                    ...$this->activityRecorder->snapshotAddressAttachment($address),
+                ],
+            );
+
+            return $address;
         });
     }
 }

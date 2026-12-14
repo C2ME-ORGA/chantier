@@ -5,6 +5,7 @@ namespace App\Domains\Clients\Actions;
 use App\Domains\Clients\Actions\Concerns\InteractsWithClientRelations;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientAddress;
+use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -12,6 +13,10 @@ use Illuminate\Validation\ValidationException;
 final class UpdateClientAddress
 {
     use InteractsWithClientRelations;
+
+    public function __construct(
+        private readonly ClientActivityRecorder $activityRecorder,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -36,10 +41,13 @@ final class UpdateClientAddress
 
         $types = $this->normalizeAddressTypes($data['types'] ?? []);
 
-        return DB::transaction(function () use ($client, $addressId, $data, $line1, $countryCode, $types): ClientAddress {
+        return DB::transaction(function () use ($actor, $client, $addressId, $data, $line1, $countryCode, $types): ClientAddress {
             $lockedClient = $this->lockActiveClient($client);
             $address = $this->resolveAddress($lockedClient, $addressId, lockForUpdate: true);
             $this->assertAddressParentIsActiveForUpdate($lockedClient, $address);
+
+            $before = $this->activityRecorder->snapshotAddress($address);
+            $previousAttachment = $this->activityRecorder->snapshotAddressAttachment($address);
 
             $this->assignAddressOwner($address, $lockedClient, $data['client_establishment_id'] ?? null);
             $address->label = $this->stringOrNull($data['label'] ?? null);
@@ -55,7 +63,23 @@ final class UpdateClientAddress
 
             $this->syncAddressTypes($address, $types);
 
-            return $address->refresh();
+            $address = $address->refresh();
+
+            $this->activityRecorder->recordUpdated(
+                $actor,
+                $address,
+                ClientActivityRecorder::ACTION_ADDRESS_UPDATED,
+                $before,
+                $this->activityRecorder->snapshotAddress($address),
+                [
+                    'client_id' => (int) $lockedClient->getKey(),
+                    'client_address_id' => (int) $address->getKey(),
+                    ...$this->activityRecorder->snapshotAddressAttachment($address),
+                ],
+                $previousAttachment,
+            );
+
+            return $address;
         }, attempts: 3);
     }
 }

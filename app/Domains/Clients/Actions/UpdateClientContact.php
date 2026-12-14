@@ -5,12 +5,17 @@ namespace App\Domains\Clients\Actions;
 use App\Domains\Clients\Actions\Concerns\InteractsWithClientRelations;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientContact;
+use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 final class UpdateClientContact
 {
     use InteractsWithClientRelations;
+
+    public function __construct(
+        private readonly ClientActivityRecorder $activityRecorder,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -27,10 +32,13 @@ final class UpdateClientContact
 
         $methods = $this->normalizeContactMethods($data['methods'] ?? []);
 
-        return DB::transaction(function () use ($client, $contactId, $data, $lastName, $methods): ClientContact {
+        return DB::transaction(function () use ($actor, $client, $contactId, $data, $lastName, $methods): ClientContact {
             $lockedClient = $this->lockActiveClient($client);
             $contact = $this->resolveContact($lockedClient, $contactId, lockForUpdate: true);
             $this->assertContactParentIsActiveForUpdate($lockedClient, $contact);
+
+            $before = $this->activityRecorder->snapshotContact($contact);
+            $previousAttachment = $this->activityRecorder->snapshotContactAttachment($contact);
 
             $this->assignContactOwner($contact, $lockedClient, $data['client_establishment_id'] ?? null);
             $contact->title = $this->stringOrNull($data['title'] ?? null);
@@ -42,7 +50,23 @@ final class UpdateClientContact
 
             $this->saveContactMethods($contact, $methods, allowExisting: true);
 
-            return $contact->refresh();
+            $contact = $contact->refresh();
+
+            $this->activityRecorder->recordUpdated(
+                $actor,
+                $contact,
+                ClientActivityRecorder::ACTION_CONTACT_UPDATED,
+                $before,
+                $this->activityRecorder->snapshotContact($contact),
+                [
+                    'client_id' => (int) $lockedClient->getKey(),
+                    'client_contact_id' => (int) $contact->getKey(),
+                    ...$this->activityRecorder->snapshotContactAttachment($contact),
+                ],
+                $previousAttachment,
+            );
+
+            return $contact;
         }, attempts: 3);
     }
 }
