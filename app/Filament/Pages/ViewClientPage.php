@@ -211,10 +211,11 @@ class ViewClientPage extends Page
                 : collect(),
             'history' => $activeTab === 'history'
                 ? app(ClientActivityTimeline::class)->forClientWithChildren(
-                    $this->record,
-                    $this->canViewContacts(),
-                    $this->canViewArchives(),
-                    $this->canViewCommercialConditions(),
+                    client: $this->record,
+                    includeContacts: $this->canViewContacts(),
+                    includeArchivedChildren: $this->canViewArchives(),
+                    includeCommercialConditions: $this->canViewCommercialConditions(),
+                    includeNotes: $this->canViewNotes(),
                 )
                 : collect(),
             'notes' => $activeTab === 'notes' && $this->canViewNotes()
