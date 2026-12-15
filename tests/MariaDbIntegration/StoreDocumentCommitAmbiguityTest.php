@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Clients\Models\Client;
 use App\Domains\Documents\Actions\StoreDocumentVersion;
 use App\Domains\Documents\Models\Document;
 use App\Models\User;
@@ -77,6 +78,10 @@ afterEach(function (): void {
         }
 
         if ($this->clientId !== null) {
+            $setup->table('client_activity_logs')
+                ->where('subject_type', (new Client)->getMorphClass())
+                ->where('subject_id', $this->clientId)
+                ->delete();
             $setup->table('clients')->where('id', $this->clientId)->delete();
         }
 
@@ -237,6 +242,10 @@ function runCommitAmbiguityScenario(
 
         $setup->table('document_versions')->where('document_id', $documentId)->delete();
         $setup->table('documents')->where('id', $documentId)->delete();
+        $setup->table('client_activity_logs')
+            ->where('subject_type', (new Client)->getMorphClass())
+            ->where('subject_id', $clientId)
+            ->delete();
         $setup->table('clients')->where('id', $clientId)->delete();
         $test->documentId = null;
         $test->clientId = null;

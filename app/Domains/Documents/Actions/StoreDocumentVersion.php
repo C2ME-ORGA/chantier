@@ -2,6 +2,7 @@
 
 namespace App\Domains\Documents\Actions;
 
+use App\Domains\Clients\Contracts\ClientDocumentActivity;
 use App\Domains\Documents\Data\StoredDocumentFile;
 use App\Domains\Documents\Models\Document;
 use App\Domains\Documents\Models\DocumentVersion;
@@ -36,6 +37,7 @@ final class StoreDocumentVersion
     public function __construct(
         private readonly DocumentFileStorage $documentFileStorage,
         private readonly DocumentStoreCompensator $compensator,
+        private readonly ClientDocumentActivity $clientDocumentActivity,
     ) {}
 
     public function handle(
@@ -113,6 +115,14 @@ final class StoreDocumentVersion
                 'uploaded_by_user_id' => $actor->getKey(),
                 'issued_at' => $issuedAt,
             ]);
+
+            $this->clientDocumentActivity->recordVersionAdded(
+                (int) $lockedDocument->client_id,
+                (int) $actor->getKey(),
+                (string) $lockedDocument->title,
+                (int) $version->version_number,
+                (string) $version->original_name,
+            );
 
             $commitAttempted = true;
             $connection->commit();

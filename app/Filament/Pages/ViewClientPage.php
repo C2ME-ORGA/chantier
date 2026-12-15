@@ -209,6 +209,8 @@ class ViewClientPage extends Page
                 includeCommercialConditions: $this->canViewCommercialConditions(),
                 includeNotes: $this->canViewNotes(),
                 includeInteractions: $this->canViewInteractions(),
+                includeDocumentEvents: $this->canViewDocumentEvents(),
+                includeDocumentVersionEvents: $this->canViewDocumentVersions(),
             );
             $historyGroups = app(ClientActivityPresenter::class)->present(
                 $history,
@@ -456,6 +458,16 @@ class ViewClientPage extends Page
     private function canViewArchives(): bool
     {
         return Auth::user()?->can('clients.archives.view') ?? false;
+    }
+
+    private function canViewDocumentEvents(): bool
+    {
+        return Auth::user()?->can('documents.documents.view') ?? false;
+    }
+
+    private function canViewDocumentVersions(): bool
+    {
+        return Auth::user()?->can('documents.versions.view') ?? false;
     }
 
     protected function createEstablishmentAction(): Action

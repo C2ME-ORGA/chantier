@@ -16,7 +16,7 @@ use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Appends created and updated events for the client aggregate.
+ * Appends created, updated and document events for the client aggregate.
  *
  * Business values are captured only from the explicitly whitelisted fields.
  * Attachment identifiers and address type assignments are captured as separate
@@ -26,6 +26,10 @@ use Illuminate\Database\Eloquent\Model;
  *
  * An update event is written only when a whitelisted business field, an
  * attachment or an address type assignment changed.
+ *
+ * Document events are attached to the client aggregate because the client
+ * timeline owns their presentation. Only display metadata is stored: no
+ * storage path, storage name or file content ever reaches the journal.
  *
  * Authorization, business invariants and transaction management remain in the
  * calling actions, which must invoke this recorder inside their transaction.
@@ -47,6 +51,10 @@ final class ClientActivityRecorder
     public const ACTION_ADDRESS_CREATED = 'client_address.created';
 
     public const ACTION_ADDRESS_UPDATED = 'client_address.updated';
+
+    public const ACTION_DOCUMENT_CREATED = 'client_document.created';
+
+    public const ACTION_DOCUMENT_VERSION_ADDED = 'client_document.version_added';
 
     /**
      * Business fields historised for a client and its identity details.
@@ -244,6 +252,47 @@ final class ClientActivityRecorder
         array $metadata = [],
     ): ClientActivityLog {
         return $this->record($actor, $subject, $action, $metadata + $snapshot);
+    }
+
+    /**
+     * Records the creation of a document attached to the client.
+     *
+     * The document domain owns the document and passes only the persisted
+     * display values after its insert. Storage locations and file content are
+     * deliberately absent from the journal context.
+     */
+    public function recordDocumentCreated(
+        User $actor,
+        Client $client,
+        string $title,
+        string $type,
+        string $fileName,
+    ): ClientActivityLog {
+        return $this->record($actor, $client, self::ACTION_DOCUMENT_CREATED, [
+            'document_title' => $title,
+            'document_type' => $type,
+            'file_name' => $fileName,
+        ]);
+    }
+
+    /**
+     * Records a new version of a document attached to the client.
+     *
+     * The version number must be the one actually persisted by the document
+     * domain. Only display metadata is retained.
+     */
+    public function recordDocumentVersionAdded(
+        User $actor,
+        Client $client,
+        string $title,
+        int $versionNumber,
+        string $fileName,
+    ): ClientActivityLog {
+        return $this->record($actor, $client, self::ACTION_DOCUMENT_VERSION_ADDED, [
+            'document_title' => $title,
+            'version_number' => $versionNumber,
+            'file_name' => $fileName,
+        ]);
     }
 
     /**

@@ -16,18 +16,25 @@ use Illuminate\Support\Collection;
 /**
  * Read-only activity timelines for a client aggregate.
  *
- * Notes and commercial interactions are merged into the entries built by
- * forClientWithChildren() when the caller explicitly opts in. The caller
- * remains responsible for enforcing client, contact, note, interaction,
- * archive and commercial condition permissions before exposing any timeline.
+ * Notes, commercial interactions and document events are merged into the
+ * entries built by forClientWithChildren() when the caller explicitly opts in.
+ * Document version events additionally require the caller to opt in because
+ * they are governed by a dedicated version permission. The caller remains
+ * responsible for enforcing client, contact, note, interaction, document,
+ * version, archive and commercial condition permissions before exposing any
+ * timeline.
  */
 final class ClientActivityTimeline
 {
     /**
      * @return \Illuminate\Database\Eloquent\Collection<int, ClientActivityLog>
      */
-    public function forClient(Client $client, bool $includeCommercialConditions = false): \Illuminate\Database\Eloquent\Collection
-    {
+    public function forClient(
+        Client $client,
+        bool $includeCommercialConditions = false,
+        bool $includeDocumentEvents = false,
+        bool $includeDocumentVersionEvents = false,
+    ): \Illuminate\Database\Eloquent\Collection {
         $query = ClientActivityLog::query()
             ->with('actor')
             ->where('subject_type', $client->getMorphClass())
@@ -35,6 +42,12 @@ final class ClientActivityTimeline
 
         if (! $includeCommercialConditions) {
             $query->whereNotIn('action', $this->commercialConditionActions());
+        }
+
+        if (! $includeDocumentEvents) {
+            $query->whereNotIn('action', $this->documentActions());
+        } elseif (! $includeDocumentVersionEvents) {
+            $query->whereNotIn('action', $this->documentVersionActions());
         }
 
         return $query
@@ -53,6 +66,8 @@ final class ClientActivityTimeline
         bool $includeCommercialConditions = false,
         bool $includeNotes = false,
         bool $includeInteractions = false,
+        bool $includeDocumentEvents = false,
+        bool $includeDocumentVersionEvents = false,
     ): Collection {
         $establishments = ($includeArchivedChildren
             ? ClientEstablishment::withArchived()
@@ -108,15 +123,28 @@ final class ClientActivityTimeline
             );
         }
 
+        if (! $includeDocumentEvents) {
+            $logs = $logs->reject(
+                fn (ClientActivityLog $log): bool => $this->isDocumentAction($log->action),
+            );
+        } elseif (! $includeDocumentVersionEvents) {
+            $logs = $logs->reject(
+                fn (ClientActivityLog $log): bool => $this->isDocumentVersionAction($log->action),
+            );
+        }
+
         $entries = $logs
             ->map(function (ClientActivityLog $log) use ($client, $establishments, $contacts, $addresses): ClientActivityTimelineEntry {
                 $subjectId = (int) $log->subject_id;
+                $isDocument = $this->isDocumentAction($log->action);
 
                 return match ($log->subject_type) {
                     $client->getMorphClass() => new ClientActivityTimelineEntry(
                         log: $log,
-                        category: 'Client',
-                        subjectLabel: $client->reference,
+                        category: $isDocument ? 'Document' : 'Client',
+                        subjectLabel: $isDocument
+                            ? $this->documentSubjectLabel($log)
+                            : $client->reference,
                     ),
                     (new ClientEstablishment)->getMorphClass() => new ClientActivityTimelineEntry(
                         log: $log,
@@ -213,6 +241,47 @@ final class ClientActivityTimeline
             ClientCommercialConditionActivityRecorder::ACTION_CREATED,
             ClientCommercialConditionActivityRecorder::ACTION_UPDATED,
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function documentActions(): array
+    {
+        return [
+            ClientActivityRecorder::ACTION_DOCUMENT_CREATED,
+            ClientActivityRecorder::ACTION_DOCUMENT_VERSION_ADDED,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function documentVersionActions(): array
+    {
+        return [ClientActivityRecorder::ACTION_DOCUMENT_VERSION_ADDED];
+    }
+
+    private function isDocumentAction(string $action): bool
+    {
+        return in_array($action, $this->documentActions(), true);
+    }
+
+    private function isDocumentVersionAction(string $action): bool
+    {
+        return in_array($action, $this->documentVersionActions(), true);
+    }
+
+    private function documentSubjectLabel(ClientActivityLog $log): string
+    {
+        $context = is_array($log->context) ? $log->context : [];
+        $title = $context['document_title'] ?? null;
+
+        if (is_string($title) && trim($title) !== '') {
+            return trim($title);
+        }
+
+        return 'Document';
     }
 
     /**

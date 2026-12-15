@@ -8,6 +8,7 @@ use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientInteraction;
 use App\Domains\Clients\Models\ClientNote;
 use App\Domains\Clients\Services\ClientCommercialConditionPresenter;
+use App\Filament\Pages\Documents\DocumentTypePresenter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -288,6 +289,10 @@ final class ClientActivityPresenter
      */
     private function category(ClientActivityTimelineEntry $entry, string $action): array
     {
+        if (str_starts_with($action, 'client_document.')) {
+            return ['label' => 'Document', 'color' => 'info', 'icon' => 'heroicon-o-document-text'];
+        }
+
         if (str_starts_with($action, 'client_commercial_condition.')) {
             return ['label' => 'Conditions commerciales', 'color' => 'info', 'icon' => 'heroicon-o-banknotes'];
         }
@@ -308,7 +313,7 @@ final class ClientActivityPresenter
             return ['label' => 'Client', 'color' => 'primary', 'icon' => 'heroicon-o-user-circle'];
         }
 
-        $label = in_array($entry->category, ['Client', 'Établissement', 'Contact', 'Adresse', 'Note', 'Conditions commerciales'], true)
+        $label = in_array($entry->category, ['Client', 'Établissement', 'Contact', 'Adresse', 'Document', 'Note', 'Conditions commerciales'], true)
             ? $entry->category
             : 'Autre';
 
@@ -332,6 +337,8 @@ final class ClientActivityPresenter
             'client_commercial_condition.updated' => 'Modification des conditions commerciales',
             'client.merged_in' => 'Fusion de fiches (fiche conservée)',
             'client.merged_into' => 'Fusion de fiches (fiche absorbée)',
+            'client_document.created' => 'Document ajouté',
+            'client_document.version_added' => 'Nouvelle version ajoutée',
             default => 'Événement enregistré',
         };
     }
@@ -347,6 +354,11 @@ final class ClientActivityPresenter
     ): array {
         $action = (string) $log->action;
         $context = is_array($log->context) ? $log->context : [];
+
+        if (str_starts_with($action, 'client_document.')) {
+            return $this->documentChanges($action, $context);
+        }
+
         $entity = $this->entityForAction($action);
 
         if ($entity === null) {
@@ -416,6 +428,51 @@ final class ClientActivityPresenter
         }
 
         return $changes;
+    }
+
+    /**
+     * Document events expose display metadata only. The document title is
+     * already used as the entry subject, so it is not repeated here.
+     *
+     * @param  array<string, mixed>  $context
+     * @return list<array{label: string, before: string|null, after: string|null, is_change: bool}>
+     */
+    private function documentChanges(string $action, array $context): array
+    {
+        $changes = [];
+
+        if ($action === 'client_document.created') {
+            $type = is_string($context['document_type'] ?? null) ? trim($context['document_type']) : '';
+
+            $changes[] = $this->documentChange('Catégorie', DocumentTypePresenter::label($type));
+        } else {
+            $versionNumber = $context['version_number'] ?? null;
+
+            if (is_int($versionNumber) || (is_string($versionNumber) && ctype_digit($versionNumber))) {
+                $changes[] = $this->documentChange('Version', 'Version '.(int) $versionNumber);
+            }
+        }
+
+        $fileName = $context['file_name'] ?? null;
+
+        if (is_string($fileName) && trim($fileName) !== '') {
+            $changes[] = $this->documentChange('Fichier', trim($fileName));
+        }
+
+        return $changes;
+    }
+
+    /**
+     * @return array{label: string, before: null, after: string, is_change: false}
+     */
+    private function documentChange(string $label, string $value): array
+    {
+        return [
+            'label' => $label,
+            'before' => null,
+            'after' => $value,
+            'is_change' => false,
+        ];
     }
 
     private function entityForAction(string $action): ?string
@@ -728,6 +785,10 @@ final class ClientActivityPresenter
      */
     private function summary(string $action, string $categoryLabel, array $changes): ?string
     {
+        if (str_starts_with($action, 'client_document.')) {
+            return null;
+        }
+
         if (str_ends_with($action, '.created')) {
             return $changes === [] ? null : 'Informations initiales renseignées';
         }
