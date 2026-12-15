@@ -351,6 +351,36 @@ La vérification qu'un client peut recevoir un document introduit une lecture D1
 
 Cette qualification ne crée ni événement, ni accès direct à la table `clients`, ni droit d'écriture sur D02. Elle ne modifie pas les 130 lignes actives du registre métier.
 
+### 6.5 Dépendance d'historisation documentaire D16 Documents → D02 Clients (CHAN-103)
+
+L'intégration des événements de création documentaire et d'ajout de version dans la timeline client introduit une écriture D16 Documents → D02 Clients. Elle ne crée pas une nouvelle interaction métier : elle prolonge le cas des documents rattachés à un client, déjà couvert par la décomposition d'INT-114. Elle est distincte de la dépendance de lecture de disponibilité décrite en 6.4. L'absence de transaction partagée retenue en 6.4 reste limitée à la vérification de disponibilité ; elle ne s'applique pas à l'écriture du journal décrite ici.
+
+| Élément | Qualification |
+| --- | --- |
+| Consommateur | D16 Documents |
+| Fournisseur | D02 Clients |
+| Capacité consommée | Enregistrer les événements documentaires dans l'historique du client |
+| Contrat public | `App\Domains\Clients\Contracts\ClientDocumentActivity` |
+| Adaptateur interne | `App\Domains\Clients\Services\ClientDocumentActivityRecorder` |
+| Actions journalisées | `client_document.created`, `client_document.version_added` |
+| Données transportées | Identifiants scalaires du client et de l'acteur, titre, type, nom de fichier et numéro de version strictement nécessaires à l'affichage |
+| Écriture | Le journal est écrit par D02 dans la transaction SQL existante de l'opération documentaire |
+| Transaction | Transaction partagée explicite, limitée à l'opération documentaire ; aucune transaction supplémentaire autour des Actions existantes |
+| Atomicité | Une erreur d'écriture du journal annule l'opération documentaire ; aucun événement orphelin n'est conservé |
+| Modèle Eloquent | Aucun modèle `Client` ni service interne de D02 ne traverse la frontière |
+| Sensibilité | Élevée : cohérence transactionnelle inter-domaines |
+| Risque résiduel | Le couplage transactionnel D16 → D02 est limité à la durée de l'Action documentaire ; toute évolution du journal doit préserver l'atomicité |
+
+Règles associées :
+
+- Documents ne dépend que du contrat public `ClientDocumentActivity` ; il n'importe aucun Model, Service, Action, Policy, DTO interne ou table de Clients.
+- Le contrat transporte uniquement des identifiants scalaires et les données d'affichage strictement nécessaires ; aucun chemin physique, identifiant de stockage ou contenu binaire n'est transmis ni historisé.
+- Une erreur d'écriture du journal entraîne l'annulation de l'opération documentaire.
+- Aucun mécanisme transactionnel supplémentaire n'est ajouté autour de `StoreDocument` et `StoreDocumentVersion` : l'écriture du journal utilise la transaction existante.
+- Cette dépendance n'ajoute aucune permission et ne modifie pas les téléchargements sécurisés.
+
+Cette qualification ne crée ni accès direct à la table `clients`, ni droit d'écriture sur les autres données de D02. Elle ne modifie pas les 130 lignes actives du registre métier.
+
 ## 7. Livrables du Lot B et suite Lot C
 
 Le Lot B a produit :

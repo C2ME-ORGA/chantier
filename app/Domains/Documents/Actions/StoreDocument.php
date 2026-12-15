@@ -3,6 +3,7 @@
 namespace App\Domains\Documents\Actions;
 
 use App\Domains\Clients\Contracts\ClientAvailability;
+use App\Domains\Clients\Contracts\ClientDocumentActivity;
 use App\Domains\Documents\Data\StoredDocumentFile;
 use App\Domains\Documents\Models\Document;
 use App\Domains\Documents\Services\DocumentFileStorage;
@@ -43,6 +44,7 @@ final class StoreDocument
         private readonly DocumentFileStorage $documentFileStorage,
         private readonly ClientAvailability $clientAvailability,
         private readonly DocumentStoreCompensator $compensator,
+        private readonly ClientDocumentActivity $clientDocumentActivity,
     ) {}
 
     /**
@@ -129,6 +131,14 @@ final class StoreDocument
                 'uploaded_by_user_id' => $actor->getKey(),
                 'issued_at' => $issuedAt,
             ]);
+
+            $this->clientDocumentActivity->recordDocumentCreated(
+                (int) $document->client_id,
+                (int) $actor->getKey(),
+                (string) $document->title,
+                (string) $document->type,
+                (string) $document->original_name,
+            );
 
             $commitAttempted = true;
             $connection->commit();

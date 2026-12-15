@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Clients\Models\Client;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
@@ -208,6 +209,10 @@ PHP,
         }
 
         if ($clientId !== null) {
+            $setup->table('client_activity_logs')
+                ->where('subject_type', (new Client)->getMorphClass())
+                ->where('subject_id', $clientId)
+                ->delete();
             $setup->table('clients')->where('id', $clientId)->delete();
         }
 
