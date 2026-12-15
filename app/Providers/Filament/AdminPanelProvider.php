@@ -41,7 +41,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn () => view('components.c2me.brand-logo', ['variant' => 'light']))
             ->darkModeBrandLogo(fn () => view('components.c2me.brand-logo', ['variant' => 'dark']))
             ->brandLogoHeight('2.5rem')
-            ->favicon(asset('favicon.svg'))
+            ->favicon(fn (): string => asset('favicon.svg'))
             ->login(TrackedLogin::class)
             ->passwordReset()
             ->authGuard('web')
