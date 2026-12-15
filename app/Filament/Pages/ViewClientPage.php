@@ -11,6 +11,7 @@ use App\Domains\Clients\Actions\CreateClientAddress;
 use App\Domains\Clients\Actions\CreateClientCommercialCondition;
 use App\Domains\Clients\Actions\CreateClientContact;
 use App\Domains\Clients\Actions\CreateClientEstablishment;
+use App\Domains\Clients\Actions\CreateClientInteraction;
 use App\Domains\Clients\Actions\RestoreClient;
 use App\Domains\Clients\Actions\RestoreClientAddress;
 use App\Domains\Clients\Actions\RestoreClientContact;
@@ -25,6 +26,7 @@ use App\Domains\Clients\Models\ClientAddressType;
 use App\Domains\Clients\Models\ClientCommercialCondition;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientEstablishment;
+use App\Domains\Clients\Models\ClientInteraction;
 use App\Domains\Clients\Services\ClientActivityTimeline;
 use App\Domains\Clients\Services\ClientCommercialConditionPresenter;
 use App\Domains\Clients\Services\ClientCustomFieldValuesPresenter;
@@ -206,6 +208,7 @@ class ViewClientPage extends Page
                 includeArchivedChildren: $this->canViewArchives(),
                 includeCommercialConditions: $this->canViewCommercialConditions(),
                 includeNotes: $this->canViewNotes(),
+                includeInteractions: $this->canViewInteractions(),
             );
             $historyGroups = app(ClientActivityPresenter::class)->present(
                 $history,
@@ -223,6 +226,8 @@ class ViewClientPage extends Page
             'statusColor' => ClientDossierPresenter::statusColor($this->record),
             'canViewContacts' => $this->canViewContacts(),
             'canViewNotes' => $this->canViewNotes(),
+            'canViewInteractions' => $this->canViewInteractions(),
+            'canCreateInteraction' => $this->canCreateInteraction(),
             'canViewArchives' => $this->canViewArchives(),
             'canViewCommercialConditions' => $this->canViewCommercialConditions(),
             'canUpdateClient' => $this->canUpdateClient(),
@@ -728,6 +733,124 @@ class ViewClientPage extends Page
         }
 
         $this->refreshClientRecord();
+    }
+
+    protected function createInteractionAction(): Action
+    {
+        return Action::make('createInteraction')
+            ->label('Ajouter une interaction')
+            ->icon('heroicon-o-plus')
+            ->visible(fn (): bool => $this->canCreateInteraction())
+            ->modalHeading('Ajouter une interaction commerciale')
+            ->modalSubmitActionLabel('Enregistrer')
+            ->schema($this->interactionSchema())
+            ->fillForm(fn (): array => [
+                'occurred_at' => now(),
+            ])
+            ->action(function (array $data): void {
+                $this->createInteraction($data);
+            })
+            ->successNotificationTitle('Interaction enregistrée');
+    }
+
+    /**
+     * Server-side guard of the interaction creation, also reachable by a direct
+     * Livewire call. Contact data is never accepted without contacts.view.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function createInteraction(array $data): void
+    {
+        $this->authorizeRecordAccess();
+
+        abort_unless($this->canCreateInteraction(), 403);
+
+        if (! $this->canViewContacts()) {
+            abort_if(filled($data['contact_id'] ?? null), 403);
+
+            unset($data['contact_id']);
+        }
+
+        try {
+            app(CreateClientInteraction::class)->handle($this->actor(), $this->record, $data);
+        } catch (ValidationException $exception) {
+            $this->rethrowActionValidation($exception);
+        }
+
+        $this->refreshClientRecord();
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function interactionSchema(): array
+    {
+        $schema = [
+            Select::make('category')
+                ->label('Type d’interaction')
+                ->options(ClientInteraction::CATEGORY_LABELS)
+                ->required()
+                ->native(false),
+            TextInput::make('title')
+                ->label('Titre')
+                ->required()
+                ->maxLength(255),
+            Textarea::make('description')
+                ->label('Description')
+                ->rows(4)
+                ->columnSpanFull(),
+            DateTimePicker::make('occurred_at')
+                ->label('Date et heure')
+                ->required()
+                ->seconds(false),
+        ];
+
+        if ($this->canViewContacts()) {
+            $schema[] = Select::make('contact_id')
+                ->label('Contact associé')
+                ->options(fn (): array => $this->interactionContactOptions())
+                ->placeholder('Aucun contact')
+                ->searchable()
+                ->native(false);
+        }
+
+        return $schema;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function interactionContactOptions(): array
+    {
+        $establishmentIds = ClientEstablishment::query()
+            ->where('client_id', $this->record->getKey())
+            ->select('id');
+
+        return ClientContact::query()
+            ->where(function (Builder $query) use ($establishmentIds): void {
+                $query->where('client_id', $this->record->getKey())
+                    ->orWhereIn('client_establishment_id', $establishmentIds);
+            })
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->orderBy('id')
+            ->get()
+            ->mapWithKeys(fn (ClientContact $contact): array => [
+                $contact->getKey() => $this->interactionContactLabel($contact),
+            ])
+            ->all();
+    }
+
+    private function interactionContactLabel(ClientContact $contact): string
+    {
+        $name = trim(sprintf(
+            '%s %s %s',
+            (string) ($contact->title ?? ''),
+            (string) ($contact->first_name ?? ''),
+            (string) ($contact->last_name ?? ''),
+        ));
+
+        return $name !== '' ? $name : 'Contact #'.$contact->getKey();
     }
 
     protected function createCommercialConditionAction(): Action
@@ -1416,6 +1539,18 @@ class ViewClientPage extends Page
     private function canViewNotes(): bool
     {
         return Auth::user()?->can('clients.contacts.view') ?? false;
+    }
+
+    private function canViewInteractions(): bool
+    {
+        return Auth::user()?->can('clients.interactions.view') ?? false;
+    }
+
+    private function canCreateInteraction(): bool
+    {
+        return $this->canViewInteractions()
+            && ! $this->clientIsReadOnly()
+            && (Auth::user()?->can('clients.interactions.create') ?? false);
     }
 
     private function canViewCommercialConditions(): bool

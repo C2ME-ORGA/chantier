@@ -4,6 +4,8 @@ namespace App\Filament\Pages\Clients;
 
 use App\Domains\Clients\Data\ClientActivityTimelineEntry;
 use App\Domains\Clients\Models\ClientActivityLog;
+use App\Domains\Clients\Models\ClientContact;
+use App\Domains\Clients\Models\ClientInteraction;
 use App\Domains\Clients\Models\ClientNote;
 use App\Domains\Clients\Services\ClientCommercialConditionPresenter;
 use Illuminate\Support\Carbon;
@@ -88,9 +90,11 @@ final class ClientActivityPresenter
         $groups = [];
 
         foreach ($entries as $entry) {
-            $presented = $entry->note instanceof ClientNote
-                ? $this->presentNote($entry)
-                : $this->presentLog($entry, $establishmentNames, $defaultCurrency);
+            $presented = match (true) {
+                $entry->interaction instanceof ClientInteraction => $this->presentInteraction($entry),
+                $entry->note instanceof ClientNote => $this->presentNote($entry),
+                default => $this->presentLog($entry, $establishmentNames, $defaultCurrency),
+            };
 
             if ($presented === null) {
                 continue;
@@ -138,6 +142,7 @@ final class ClientActivityPresenter
             'id' => 'note-'.$note->getKey(),
             'kind' => 'note',
             'is_note' => true,
+            'is_interaction' => false,
             'category_label' => 'Note',
             'category_color' => 'primary',
             'icon' => 'heroicon-o-pencil-square',
@@ -146,11 +151,95 @@ final class ClientActivityPresenter
             'occurred_at_label' => $occurredAt->format('d/m/Y H:i'),
             'actor_label' => $note->user?->name ?: 'Utilisateur inconnu',
             'content' => (string) $note->content,
+            'contact_label' => null,
             'created_at_label' => $createdAtLabel,
             'summary' => null,
             'changes' => [],
             'has_details' => false,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentInteraction(ClientActivityTimelineEntry $entry): array
+    {
+        $interaction = $entry->interaction;
+        $occurredAt = Carbon::parse($entry->occurredAt());
+        $category = $this->interactionCategory((string) $interaction->category);
+        $contactLabel = null;
+
+        if ($interaction->relationLoaded('contact') && $interaction->contact instanceof ClientContact) {
+            $contactLabel = $this->interactionContactLabel($interaction->contact);
+        }
+
+        $description = is_string($interaction->description) ? trim($interaction->description) : '';
+
+        return [
+            'id' => 'interaction-'.$interaction->getKey(),
+            'kind' => 'interaction',
+            'is_note' => false,
+            'is_interaction' => true,
+            'category_label' => $category['label'],
+            'category_color' => $category['color'],
+            'icon' => $category['icon'],
+            'action_label' => (string) $interaction->title,
+            'subject_label' => $this->sanitizeSubjectLabel((string) $entry->subjectLabel, 'Client'),
+            'occurred_at_label' => $occurredAt->format('d/m/Y H:i'),
+            'actor_label' => $interaction->actor?->name ?: 'Utilisateur inconnu',
+            'content' => $description !== '' ? $description : null,
+            'contact_label' => $contactLabel,
+            'created_at_label' => null,
+            'summary' => null,
+            'changes' => [],
+            'has_details' => false,
+        ];
+    }
+
+    /**
+     * @return array{label: string, color: string, icon: string}
+     */
+    private function interactionCategory(string $category): array
+    {
+        return match ($category) {
+            ClientInteraction::CATEGORY_CALL => [
+                'label' => ClientInteraction::CATEGORY_LABELS[ClientInteraction::CATEGORY_CALL],
+                'color' => 'info',
+                'icon' => 'heroicon-o-phone',
+            ],
+            ClientInteraction::CATEGORY_EMAIL => [
+                'label' => ClientInteraction::CATEGORY_LABELS[ClientInteraction::CATEGORY_EMAIL],
+                'color' => 'primary',
+                'icon' => 'heroicon-o-envelope',
+            ],
+            ClientInteraction::CATEGORY_MEETING => [
+                'label' => ClientInteraction::CATEGORY_LABELS[ClientInteraction::CATEGORY_MEETING],
+                'color' => 'warning',
+                'icon' => 'heroicon-o-calendar-days',
+            ],
+            ClientInteraction::CATEGORY_EXCHANGE => [
+                'label' => ClientInteraction::CATEGORY_LABELS[ClientInteraction::CATEGORY_EXCHANGE],
+                'color' => 'success',
+                'icon' => 'heroicon-o-arrows-right-left',
+            ],
+            default => [
+                'label' => 'Interaction',
+                'color' => 'neutral',
+                'icon' => 'heroicon-o-chat-bubble-left-right',
+            ],
+        };
+    }
+
+    private function interactionContactLabel(ClientContact $contact): string
+    {
+        $name = trim(sprintf(
+            '%s %s %s',
+            (string) ($contact->title ?? ''),
+            (string) ($contact->first_name ?? ''),
+            (string) ($contact->last_name ?? ''),
+        ));
+
+        return $name !== '' ? $name : 'Contact #'.$contact->getKey();
     }
 
     /**
@@ -177,6 +266,7 @@ final class ClientActivityPresenter
             'id' => 'log-'.$log->getKey(),
             'kind' => 'event',
             'is_note' => false,
+            'is_interaction' => false,
             'category_label' => $category['label'],
             'category_color' => $category['color'],
             'icon' => $category['icon'],
@@ -185,6 +275,7 @@ final class ClientActivityPresenter
             'occurred_at_label' => Carbon::parse($entry->occurredAt())->format('d/m/Y H:i'),
             'actor_label' => $log->actor?->name ?: 'Utilisateur inconnu',
             'content' => null,
+            'contact_label' => null,
             'created_at_label' => null,
             'summary' => $summary,
             'changes' => $changes,

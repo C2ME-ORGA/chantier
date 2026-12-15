@@ -15,6 +15,7 @@ use App\Domains\Clients\Models\ClientNote;
 use App\Domains\Clients\Services\ClientActivityTimeline;
 use App\Domains\Documents\Models\Document;
 use App\Domains\Documents\Models\DocumentVersion;
+use App\Domains\Identity\Catalog\PermissionCatalog;
 use App\Models\User;
 use Carbon\Carbon;
 use Database\Seeders\ClientsDemoSeeder;
@@ -250,7 +251,7 @@ it('crée le jeu de données clients riche sans documents', function (): void {
     expect($admin->fresh()?->toArray())->toBe($adminBefore)
         ->and(User::query()->count())->toBe(1)
         ->and(Role::query()->count())->toBe(8)
-        ->and(Permission::query()->count())->toBe(79);
+        ->and(Permission::query()->count())->toBe(count(PermissionCatalog::all()));
 });
 
 it('crée les documents et versions via les Actions sans doublon physique', function (): void {
@@ -379,7 +380,7 @@ it('est idempotent et préserve les données existantes et l’administrateur', 
         ->and($admin->fresh()?->toArray())->toBe($adminBefore)
         ->and(User::query()->count())->toBe(1)
         ->and(Role::query()->count())->toBe(8)
-        ->and(Permission::query()->count())->toBe(79);
+        ->and(Permission::query()->count())->toBe(count(PermissionCatalog::all()));
 });
 
 it('protège aussi les seeders spécialisés contre la production', function (): void {

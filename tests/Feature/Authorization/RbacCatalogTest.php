@@ -77,6 +77,31 @@ test('les permissions CHAN-52 sont attribuées sans nouveau droit SA', function 
     }
 });
 
+test('les permissions CHAN-103 interactions sont attribuées à DIR et ADM', function () {
+    $expectedAssignments = [
+        'clients.interactions.view' => ['DIR', 'ADM'],
+        'clients.interactions.create' => ['DIR', 'ADM'],
+    ];
+
+    foreach ($expectedAssignments as $permission => $roles) {
+        expect(PermissionCatalog::all())->toHaveKey($permission)
+            ->and(PermissionCatalog::all()[$permission])->toBe($roles)
+            ->and(Permission::query()
+                ->where('name', $permission)
+                ->where('guard_name', 'web')
+                ->exists())->toBeTrue();
+
+        foreach (array_keys(RoleCatalog::all()) as $roleName) {
+            $role = Role::findByName($roleName, 'web');
+
+            expect($role->hasPermissionTo($permission))->toBe(in_array($roleName, $roles, true));
+        }
+    }
+
+    expect(PermissionCatalog::all()['clients.contacts.view'])->toBe(['DIR', 'ADM'])
+        ->and(PermissionCatalog::all()['clients.contacts.create'])->toBe(['DIR', 'ADM']);
+});
+
 test('les permissions CHAN-100 séparent la gestion des définitions et la modification des valeurs', function () {
     $expectedAssignments = [
         'clients.champs_personnalises.manage' => ['DIR', 'SA'],
