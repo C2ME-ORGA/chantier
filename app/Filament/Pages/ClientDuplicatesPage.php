@@ -21,9 +21,11 @@ use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -58,6 +60,11 @@ class ClientDuplicatesPage extends Page implements HasTable
     public function getTitle(): string
     {
         return 'Doublons clients';
+    }
+
+    public function getHeader(): ?View
+    {
+        return view('filament.pages.clients.partials.duplicates-header');
     }
 
     public function mount(): void
@@ -104,6 +111,8 @@ class ClientDuplicatesPage extends Page implements HasTable
                     ->state(fn (ClientDuplicateCandidate $record): string => $this->clientReference($record->client))
                     ->description(fn (ClientDuplicateCandidate $record): ?string => $this->clientIdentity($record->client))
                     ->weight('bold')
+                    ->color('primary')
+                    ->wrap()
                     ->url(fn (ClientDuplicateCandidate $record): ?string => $this->clientUrl($record->client))
                     ->searchable(query: fn (Builder $query, string $search): Builder => $this->applyClientSearch($query, $search)),
                 TextColumn::make('client_b')
@@ -111,11 +120,14 @@ class ClientDuplicatesPage extends Page implements HasTable
                     ->state(fn (ClientDuplicateCandidate $record): string => $this->clientReference($record->candidateClient))
                     ->description(fn (ClientDuplicateCandidate $record): ?string => $this->clientIdentity($record->candidateClient))
                     ->weight('bold')
+                    ->color('primary')
+                    ->wrap()
                     ->url(fn (ClientDuplicateCandidate $record): ?string => $this->clientUrl($record->candidateClient)),
                 ...($canViewContacts ? [
                     TextColumn::make('score')
                         ->label('Score')
                         ->state(fn (ClientDuplicateCandidate $record): string => $this->formatScore($record->score))
+                        ->wrap()
                         ->sortable(query: function (Builder $query, string $direction): Builder {
                             $direction = $direction === 'desc' ? 'desc' : 'asc';
 
@@ -234,7 +246,17 @@ class ClientDuplicatesPage extends Page implements HasTable
                             };
                         }),
                 ] : []),
+            ], FiltersLayout::AboveContentCollapsible)
+            ->filtersFormColumns([
+                'default' => 1,
+                'sm' => 3,
             ])
+            ->filtersTriggerAction(fn (Action $action): Action => $action
+                ->button()
+                ->label('Filtres')
+                ->icon('heroicon-o-funnel'))
+            ->searchPlaceholder('Rechercher un doublon…')
+            ->stackedOnMobile()
             ->recordActions([
                 Action::make('compare')
                     ->label('Comparer')
@@ -286,6 +308,7 @@ class ClientDuplicatesPage extends Page implements HasTable
                         $this->flushCachedTableRecords();
                     }),
             ])
+            ->recordActionsColumnLabel('Actions')
             ->defaultSort(fn (Builder $query): Builder => $this->canViewContacts()
                 ? $query
                     ->orderByRaw('score IS NULL')
@@ -295,8 +318,7 @@ class ClientDuplicatesPage extends Page implements HasTable
                 : $query
                     ->orderByDesc('detected_at')
                     ->orderByDesc('id'))
-            ->emptyStateHeading('Aucun doublon détecté')
-            ->emptyStateDescription('Aucun candidat ne correspond aux filtres sélectionnés.')
+            ->emptyState(fn (): View => view('filament.pages.clients.partials.duplicates-empty-state'))
             ->paginated([10, 25, 50, 100])
             ->defaultPaginationPageOption(25);
     }

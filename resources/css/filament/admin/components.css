@@ -75,6 +75,10 @@
 
     .fi-sidebar-item-label {
         @apply text-c2me-text;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+        line-height: 1.25rem;
     }
 
     .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
@@ -204,9 +208,44 @@
         max-width: none;
     }
 
+    /* Module Doublons et fusion */
+    .c2me-duplicates-list .fi-ta-ctn {
+        @apply overflow-hidden;
+    }
+
+    /* Module Identité et sécurité */
+    .c2me-identity-page .fi-ta-ctn,
+    .c2me-client-custom-fields .fi-ta-ctn {
+        @apply overflow-hidden;
+    }
+
+    .c2me-identity-page .fi-ta-cell-event .fi-badge,
+    .c2me-identity-page .fi-ta-cell-channel .fi-badge,
+    .c2me-identity-page .fi-ta-cell-revoked-at .fi-badge,
+    .c2me-identity-page .fi-ta-cell-device-type .fi-badge,
+    .c2me-client-custom-fields .fi-ta-cell-type .fi-badge,
+    .c2me-client-custom-fields .fi-ta-cell-scope .fi-badge {
+        overflow: visible;
+        text-overflow: clip;
+        max-width: none;
+    }
+
+    .c2me-duplicates-list .fi-ta-cell-level .fi-badge,
+    .c2me-duplicates-list .fi-ta-cell-fusionability .fi-badge,
+    .c2me-duplicates-list .fi-ta-cell-status .fi-badge,
+    .c2me-duplicates-list .fi-ta-cell-state-indicators .fi-badge {
+        overflow: visible;
+        text-overflow: clip;
+        max-width: none;
+    }
+
     /* Menus, modales et pages simples */
     .fi-dropdown-panel {
         @apply rounded-c2me-md border border-c2me-border bg-c2me-surface shadow-c2me-md ring-0 dark:bg-c2me-surface;
+    }
+
+    .fi-user-menu .fi-dropdown-panel {
+        max-width: 18rem !important;
     }
 
     .fi-modal:not(.fi-modal-slide-over):not(.fi-width-screen)
@@ -245,16 +284,25 @@
     }
 
     .fi-account-widget-heading {
-        @apply text-c2me-text;
+        @apply text-base leading-6 font-semibold text-c2me-text;
     }
 
     .fi-account-widget-user-name {
-        @apply text-c2me-text-muted;
+        @apply mt-0.5 text-sm text-c2me-text-muted;
+    }
+
+    .fi-account-widget .fi-section-content-ctn {
+        @apply rounded-c2me-lg bg-c2me-surface shadow-c2me-xs ring-1 ring-c2me-border dark:shadow-none;
+    }
+
+    .fi-account-widget .fi-section-content {
+        @apply flex-wrap gap-4 px-5 py-4 sm:flex-nowrap sm:px-6 sm:py-5;
     }
 }
 
 /* Référentiel Clients */
-.c2me-client-detail .c2me-page-tabs ul {
+.c2me-client-detail .c2me-page-tabs ul,
+.c2me-duplicate-detail .c2me-page-tabs ul {
     gap: 0.75rem;
 }
 
@@ -268,6 +316,40 @@
 @media (max-width: 80rem) {
     .c2me-client-detail .c2me-page-tabs ul li svg {
         display: none;
+    }
+}
+
+@media (min-width: 40rem) and (max-width: 63.999rem) {
+    .c2me-identity-page .fi-ta-cell.c2me-tablet-hide,
+    .c2me-identity-page .fi-ta-header-cell.c2me-tablet-hide,
+    .c2me-client-custom-fields .fi-ta-cell.c2me-tablet-hide,
+    .c2me-client-custom-fields .fi-ta-header-cell.c2me-tablet-hide {
+        display: none;
+    }
+}
+
+@media (min-width: 64rem) and (max-width: 80rem) {
+    .c2me-identity-page .fi-ta-cell.c2me-wide-compact-hide,
+    .c2me-identity-page .fi-ta-header-cell.c2me-wide-compact-hide,
+    .c2me-client-custom-fields .fi-ta-cell.c2me-wide-compact-hide,
+    .c2me-client-custom-fields .fi-ta-header-cell.c2me-wide-compact-hide {
+        display: none;
+    }
+}
+
+@media (min-width: 40rem) {
+    .c2me-client-custom-fields .fi-ta-table .fi-ta-header-cell {
+        padding-inline: 0.5rem;
+    }
+
+    .c2me-client-custom-fields .fi-ta-table .fi-ta-text {
+        padding-inline: 0.5rem;
+    }
+
+    .c2me-client-custom-fields
+        .fi-ta-table
+        .fi-ta-cell:has(.fi-ta-actions) {
+        padding-inline: 0.5rem;
     }
 }
 

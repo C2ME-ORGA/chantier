@@ -20,6 +20,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -58,6 +59,11 @@ class ClientCustomFieldDefinitionsPage extends Page implements HasTable
         return 'Champs personnalisés des clients';
     }
 
+    public function getHeader(): ?View
+    {
+        return view('filament.pages.clients.partials.custom-fields-header');
+    }
+
     /**
      * @return array<int, Action>
      */
@@ -90,12 +96,16 @@ class ClientCustomFieldDefinitionsPage extends Page implements HasTable
     {
         return $table
             ->query(ClientCustomFieldDefinition::query()->withCount('values'))
+            ->modelLabel('champ personnalisé')
+            ->pluralModelLabel('champs personnalisés')
             ->columns([
                 TextColumn::make('code')
                     ->label('Code technique')
                     ->searchable()
                     ->copyable()
-                    ->toggleable(),
+                    ->toggleable()
+                    ->extraHeaderAttributes(['class' => 'c2me-tablet-hide'])
+                    ->extraCellAttributes(['class' => 'c2me-tablet-hide']),
                 TextColumn::make('label')
                     ->label('Libellé')
                     ->searchable()
@@ -114,7 +124,9 @@ class ClientCustomFieldDefinitionsPage extends Page implements HasTable
                 IconColumn::make('is_required')
                     ->label('Obligatoire')
                     ->boolean()
-                    ->sortable(),
+                    ->sortable()
+                    ->extraHeaderAttributes(['class' => 'c2me-tablet-hide c2me-wide-compact-hide'])
+                    ->extraCellAttributes(['class' => 'c2me-tablet-hide c2me-wide-compact-hide']),
                 IconColumn::make('is_active')
                     ->label('Actif')
                     ->boolean()
@@ -122,11 +134,15 @@ class ClientCustomFieldDefinitionsPage extends Page implements HasTable
                 TextColumn::make('sort_order')
                     ->label('Ordre')
                     ->sortable()
-                    ->toggleable(),
+                    ->toggleable()
+                    ->extraHeaderAttributes(['class' => 'c2me-tablet-hide c2me-wide-compact-hide'])
+                    ->extraCellAttributes(['class' => 'c2me-tablet-hide c2me-wide-compact-hide']),
                 TextColumn::make('values_count')
                     ->label('Valeurs associées')
                     ->numeric()
-                    ->sortable(),
+                    ->sortable()
+                    ->extraHeaderAttributes(['class' => 'c2me-tablet-hide'])
+                    ->extraCellAttributes(['class' => 'c2me-tablet-hide']),
             ])
             ->filters([
                 SelectFilter::make('type')
@@ -147,6 +163,11 @@ class ClientCustomFieldDefinitionsPage extends Page implements HasTable
                         default => $query,
                     }),
             ])
+            ->filtersTriggerAction(fn (Action $action): Action => $action
+                ->button()
+                ->label('Filtres')
+                ->icon('heroicon-o-funnel'))
+            ->searchPlaceholder('Rechercher un champ.')
             ->recordActions([
                 Action::make('editDefinition')
                     ->label('Modifier')
@@ -200,6 +221,13 @@ class ClientCustomFieldDefinitionsPage extends Page implements HasTable
                     })
                     ->successNotificationTitle('Champ personnalisé supprimé'),
             ])
+            ->recordActionsColumnLabel('Actions')
+            ->emptyState(fn (): View => view('filament.pages.partials.table-empty-state', [
+                'icon' => 'heroicon-o-adjustments-horizontal',
+                'title' => 'Aucun champ personnalisé',
+                'description' => 'Aucune définition ne correspond à votre recherche ou à vos filtres. Créez un nouveau champ personnalisé pour le proposer sur les fiches clients.',
+            ]))
+            ->stackedOnMobile()
             ->defaultSort('sort_order')
             ->paginated([10, 25, 50]);
     }

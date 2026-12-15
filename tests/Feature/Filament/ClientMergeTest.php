@@ -479,10 +479,12 @@ it('propose la fusion depuis un doublon ouvert mais jamais depuis un rejeté', f
 
     Livewire::actingAs(clientMergeDirector())
         ->test(ViewClientDuplicatePage::class, ['candidate' => $open->getKey()])
-        ->assertSee('Fusionner ces fiches');
+        ->assertSee('Préparer la fusion')
+        ->assertDontSee('Fusionner ces fiches');
 
     Livewire::actingAs(clientMergeDirector())
         ->test(ViewClientDuplicatePage::class, ['candidate' => $dismissed->getKey()])
+        ->assertDontSee('Préparer la fusion')
         ->assertDontSee('Fusionner ces fiches');
 });
 

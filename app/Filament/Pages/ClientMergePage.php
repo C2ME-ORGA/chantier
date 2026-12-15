@@ -27,6 +27,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -137,6 +138,16 @@ class ClientMergePage extends Page
     public function getTitle(): string
     {
         return 'Fusion de fiches clients';
+    }
+
+    public function getHeader(): ?View
+    {
+        $this->authorizeMerge();
+
+        return view('filament.pages.clients.partials.merge-header', [
+            'step' => $this->step,
+            'clients_url' => ClientsPage::getUrl(),
+        ]);
     }
 
     public function selectionForm(Schema $schema): Schema
@@ -529,6 +540,8 @@ class ClientMergePage extends Page
             'target' => null,
             'source' => null,
             'fields' => [],
+            'standard_fields' => [],
+            'custom_fields' => [],
             'conflicts' => [],
             'limitations' => [],
             'blocking_conflicts' => [],
@@ -544,6 +557,7 @@ class ClientMergePage extends Page
             'addresses' => ['target' => [], 'source' => []],
             'notes' => ['target' => [], 'source' => []],
             'consequences' => [],
+            'hidden_transfer_warning' => false,
             'history' => [],
             'result' => null,
         ];
@@ -586,15 +600,28 @@ class ClientMergePage extends Page
         $isExecutable = $plan->isExecutable() && $pending === [];
 
         $fields = $this->fieldsPresentation($base, $valid);
+        $standardFields = array_values(array_filter(
+            $fields,
+            static fn (array $field): bool => ! $field['is_custom_field'],
+        ));
+        $customFields = array_values(array_filter(
+            $fields,
+            static fn (array $field): bool => $field['is_custom_field'],
+        ));
         $conflicts = $this->conflictsPresentation($plan, $valid, $canViewContacts);
         $blocking = $this->nonArbitrableBlockingConflicts($plan);
         $decisionLabels = $this->decisionLabelMap($base, $plan);
+        $consequences = $this->consequencesPresentation($target, $source, $canViewArchives);
+        $hiddenTransferWarning = ! $canViewContacts
+            && ((int) ($consequences['contacts'] ?? 0) > 0 || (int) ($consequences['notes'] ?? 0) > 0);
 
         return array_merge($data, [
             'step' => $this->step,
             'target' => $this->clientCard($target),
             'source' => $this->clientCard($source),
             'fields' => $fields,
+            'standard_fields' => $standardFields,
+            'custom_fields' => $customFields,
             'conflicts' => $conflicts,
             'limitations' => $this->limitationsPresentation($plan),
             'blocking_conflicts' => array_map(fn (ClientMergeConflict $conflict): array => [
@@ -635,7 +662,8 @@ class ClientMergePage extends Page
                     'source' => $this->notesPresentation($source),
                 ]
                 : ['target' => [], 'source' => []],
-            'consequences' => $this->consequencesPresentation($target, $source, $canViewArchives),
+            'consequences' => $consequences,
+            'hidden_transfer_warning' => $hiddenTransferWarning,
             'history' => $this->historyPresentation($target, $source),
         ]);
     }
@@ -1119,6 +1147,11 @@ class ClientMergePage extends Page
                 'requires_decision' => $field->requiresDecision(),
                 'automatic_transfer' => $field->isCustomField()
                     && $field->state === ClientMergeFieldState::SourceOnly,
+                'is_custom_field' => $field->isCustomField(),
+                'source_value_present' => $field->sourceValue !== null,
+                'source_value_deleted_on_merge' => $field->isCustomField()
+                    && $field->targetValue !== null
+                    && $field->sourceValue !== null,
                 'choice' => is_string($choice) ? $choice : null,
                 'can_choose_target' => $field->decisionAllowed && $field->targetValue !== null,
                 'can_choose_source' => $field->decisionAllowed && $field->sourceValue !== null,
