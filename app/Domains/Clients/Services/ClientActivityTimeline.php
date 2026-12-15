@@ -8,6 +8,7 @@ use App\Domains\Clients\Models\ClientActivityLog;
 use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientEstablishment;
+use App\Domains\Clients\Models\ClientInteraction;
 use App\Domains\Clients\Models\ClientNote;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -15,10 +16,10 @@ use Illuminate\Support\Collection;
 /**
  * Read-only activity timelines for a client aggregate.
  *
- * Notes are merged into the entries built by forClientWithChildren() when the
- * caller explicitly opts in. The caller remains responsible for enforcing
- * client, contact, note, archive and commercial condition permissions before
- * exposing any timeline.
+ * Notes and commercial interactions are merged into the entries built by
+ * forClientWithChildren() when the caller explicitly opts in. The caller
+ * remains responsible for enforcing client, contact, note, interaction,
+ * archive and commercial condition permissions before exposing any timeline.
  */
 final class ClientActivityTimeline
 {
@@ -51,6 +52,7 @@ final class ClientActivityTimeline
         bool $includeArchivedChildren = false,
         bool $includeCommercialConditions = false,
         bool $includeNotes = false,
+        bool $includeInteractions = false,
     ): Collection {
         $establishments = ($includeArchivedChildren
             ? ClientEstablishment::withArchived()
@@ -151,6 +153,33 @@ final class ClientActivityTimeline
                         category: 'Note',
                         subjectLabel: $client->reference,
                         note: $note,
+                    )),
+            );
+        }
+
+        if ($includeInteractions) {
+            $interactionQuery = ClientInteraction::query()
+                ->with('actor')
+                ->where('client_id', $client->getKey());
+
+            if ($includeContacts) {
+                $interactionQuery->with([
+                    'contact' => static function ($query) use ($includeArchivedChildren): void {
+                        if ($includeArchivedChildren) {
+                            $query->withArchived();
+                        }
+                    },
+                ]);
+            }
+
+            $entries = $entries->merge(
+                $interactionQuery
+                    ->get()
+                    ->map(static fn (ClientInteraction $interaction): ClientActivityTimelineEntry => new ClientActivityTimelineEntry(
+                        log: null,
+                        category: 'Interaction',
+                        subjectLabel: $client->reference,
+                        interaction: $interaction,
                     )),
             );
         }

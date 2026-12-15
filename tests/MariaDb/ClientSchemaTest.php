@@ -19,6 +19,7 @@ test('le schema client est présent sur MariaDB 10.11', function (): void {
         'client_address_types',
         'client_address_type_assignments',
         'client_notes',
+        'client_interactions',
         'client_custom_field_definitions',
         'client_custom_field_values',
         'client_commercial_conditions',
@@ -48,6 +49,23 @@ test('les clés étrangères client et établissement sont présentes sur MariaD
         ->toContain('client_id', 'client_establishment_id')
         ->and(collect($addressForeignKeys)->pluck('COLUMN_NAME')->all())
         ->toContain('client_id', 'client_establishment_id');
+});
+
+test('les clés étrangères des interactions sont présentes sur MariaDB', function (): void {
+    $foreignKeys = DB::select(
+        "SELECT COLUMN_NAME, REFERENCED_TABLE_NAME
+         FROM information_schema.KEY_COLUMN_USAGE
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'client_interactions'
+           AND REFERENCED_TABLE_NAME IS NOT NULL"
+    );
+
+    expect(collect($foreignKeys)->pluck('REFERENCED_TABLE_NAME', 'COLUMN_NAME')->all())
+        ->toMatchArray([
+            'client_id' => 'clients',
+            'contact_id' => 'client_contacts',
+            'actor_user_id' => 'users',
+        ]);
 });
 
 test('les identifiants techniques utilisent BIGINT UNSIGNED sur MariaDB', function (): void {

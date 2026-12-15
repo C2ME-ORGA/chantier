@@ -45,6 +45,10 @@ final class PermissionCatalog
             'clients.contacts.archive' => ['DIR'],
             'clients.contacts.restore' => ['DIR'],
 
+            // CHAN-103: les interactions commerciales sont indépendantes des contacts.
+            'clients.interactions.view' => ['DIR', 'ADM'],
+            'clients.interactions.create' => ['DIR', 'ADM'],
+
             'clients.archives.view' => ['DIR', 'ADM'],
 
             'clients.doublons.view' => ['DIR', 'ADM'],

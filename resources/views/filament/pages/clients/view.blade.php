@@ -772,6 +772,18 @@
                 @endforelse
             </div>
         @elseif ($activeTab === 'history')
+            @if ($canCreateInteraction)
+                <div class="mb-4 flex justify-end">
+                    <x-filament::button
+                        size="sm"
+                        icon="heroicon-o-plus"
+                        wire:click="mountAction('createInteraction')"
+                    >
+                        Ajouter une interaction
+                    </x-filament::button>
+                </div>
+            @endif
+
             @if ($historyGroups === [])
                 <x-c2me.empty-state
                     icon="heroicon-o-clock"
@@ -830,6 +842,18 @@
                                             @if (filled($entry['created_at_label']))
                                                 <p class="mt-2 text-xs text-c2me-text-subtle">
                                                     {{ $entry['created_at_label'] }}
+                                                </p>
+                                            @endif
+                                        @elseif ($entry['is_interaction'])
+                                            @if (filled($entry['content']))
+                                                <p class="mt-3 text-sm leading-6 break-words whitespace-pre-line text-c2me-text">
+                                                    {{ $entry['content'] }}
+                                                </p>
+                                            @endif
+
+                                            @if (filled($entry['contact_label']))
+                                                <p class="mt-2 text-xs text-c2me-text-subtle">
+                                                    Contact : {{ $entry['contact_label'] }}
                                                 </p>
                                             @endif
                                         @else
