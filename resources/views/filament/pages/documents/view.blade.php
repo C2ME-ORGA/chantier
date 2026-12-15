@@ -30,6 +30,32 @@
                     </div>
                 </x-c2me.info-card>
 
+                @php
+                    $fileItems = [
+                        ['label' => 'Nom original', 'value' => $document->originalName],
+                    ];
+
+                    if (
+                        $document->latestVersion !== null
+                        && $document->latestVersion->originalName !== $document->originalName
+                    ) {
+                        $fileItems[] = [
+                            'label' => 'Nom du fichier de la dernière version',
+                            'value' => $document->latestVersion->originalName,
+                        ];
+                    }
+
+                    $fileItems = array_merge($fileItems, [
+                        ['label' => 'Type de fichier', 'value' => $fileTypeLabel],
+                        ['label' => 'Taille', 'value' => $fileSizeLabel],
+                        ['label' => 'Version courante', 'value' => $currentVersionLabel],
+                        [
+                            'label' => 'Date d’émission',
+                            'value' => $document->latestVersion?->issuedAt?->format('d/m/Y H:i'),
+                        ],
+                    ]);
+                @endphp
+
                 <x-c2me.info-card
                     title="Fichier"
                     icon="heroicon-o-document-text"
@@ -37,19 +63,7 @@
                     <x-c2me.info-grid
                         :columns="2"
                         empty-value="Non renseignée"
-                        :items="[
-                            [
-                                'label' => 'Nom original',
-                                'value' => $document->latestVersion?->originalName ?? $document->originalName,
-                            ],
-                            ['label' => 'Type de fichier', 'value' => $fileTypeLabel],
-                            ['label' => 'Taille', 'value' => $fileSizeLabel],
-                            ['label' => 'Version courante', 'value' => $currentVersionLabel],
-                            [
-                                'label' => 'Date d’émission',
-                                'value' => $document->latestVersion?->issuedAt?->format('d/m/Y H:i'),
-                            ],
-                        ]"
+                        :items="$fileItems"
                     />
                 </x-c2me.info-card>
             </div>
@@ -106,6 +120,7 @@
                             ['label' => 'Créateur', 'value' => $creatorName],
                             ['label' => 'Dernière modification', 'value' => $document->updatedAt?->format('d/m/Y H:i')],
                             ['label' => 'Auteur de la dernière modification', 'value' => 'Non disponible'],
+                            ['label' => 'Auteur du dernier dépôt', 'value' => $lastDepositAuthorName],
                         ]"
                     />
                 </x-c2me.info-card>

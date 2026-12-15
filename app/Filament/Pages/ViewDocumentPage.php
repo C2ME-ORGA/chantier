@@ -208,6 +208,7 @@ class ViewDocumentPage extends Page implements HasTable
         $creatorName = $this->userName($detail->createdByUserId);
         $canDownload = $this->canDownload();
         $latestVersion = $detail->latestVersion;
+        $lastDepositAuthorName = $this->userName($latestVersion?->uploadedByUserId);
         $latestVersionDownloadUrl = $canDownload && $latestVersion !== null
             ? route('filament.admin.documents.versions.download', [
                 'document' => $detail->id,
@@ -224,6 +225,7 @@ class ViewDocumentPage extends Page implements HasTable
             'clientUrl' => $clientUrl,
             'clientTypeLabel' => DocumentClientPresenter::typeLabel($clientSummary?->type),
             'creatorName' => $creatorName,
+            'lastDepositAuthorName' => $lastDepositAuthorName,
             'categoryLabel' => DocumentTypePresenter::label($detail->type),
             'categoryBadgeColor' => DocumentTypePresenter::badgeColor($detail->type),
             'statusLabel' => DocumentStatusPresenter::label($detail->status),

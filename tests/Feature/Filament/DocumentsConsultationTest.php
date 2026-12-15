@@ -263,6 +263,7 @@ it('affiche le détail du document et sa dernière version', function (): void {
     $director = User::factory()->create(['name' => 'Camille Durand']);
     $director->assignRole('DIR');
     $director->saveAppAuthenticationSecret('test-totp-secret');
+    $uploader = User::factory()->create(['name' => 'Jean Martin']);
 
     $client = Client::factory()->create();
     $client->companyDetails()->create([
@@ -284,7 +285,7 @@ it('affiche le détail du document et sa dernière version', function (): void {
         'original_name' => 'dossier-v2.pdf',
         'size_bytes' => 2048,
         'issued_at' => now(),
-        'uploaded_by_user_id' => $director->id,
+        'uploaded_by_user_id' => $uploader->id,
     ]);
 
     $latestUrl = route('filament.admin.documents.versions.download', [
@@ -304,7 +305,12 @@ it('affiche le détail du document et sa dernière version', function (): void {
         ->assertDontSee('Client #'.$client->id)
         ->assertSee('Contrat')
         ->assertSee('Actif')
-        ->assertSee('dossier-v2.pdf')
+        ->assertSeeInOrder([
+            'Nom original',
+            'dossier.pdf',
+            'Nom du fichier de la dernière version',
+            'dossier-v2.pdf',
+        ])
         ->assertSee('PDF')
         ->assertDontSee('application/pdf')
         ->assertSee(Number::fileSize(2048, precision: 1, maxPrecision: 1))
@@ -317,14 +323,84 @@ it('affiche le détail du document et sa dernière version', function (): void {
         ->assertSee('Voir la fiche client')
         ->assertSee($clientUrl, false)
         ->assertSee('Entreprise')
-        ->assertSee('Camille Durand')
-        ->assertSee('Auteur de la dernière modification')
-        ->assertSee('Non disponible')
+        ->assertSeeInOrder([
+            'Créateur',
+            'Camille Durand',
+            'Auteur de la dernière modification',
+            'Non disponible',
+            'Auteur du dernier dépôt',
+            'Jean Martin',
+        ])
         ->assertDontSee($latest->checksum_sha256)
         ->assertDontSee($latest->storage_path)
         ->assertDontSee($latest->storage_name)
         ->assertDontSee($latest->storage_operation_id)
-        ->assertDontSee('Utilisateur #'.$director->id);
+        ->assertDontSee('Utilisateur #'.$director->id)
+        ->assertDontSee('Utilisateur #'.$uploader->id);
+});
+
+it('affiche le dernier déposant sans confondre avec la dernière modification ni exposer l historique sans permission', function (): void {
+    $viewer = DocumentsFilamentFixture::user('documents.documents.view');
+    $creator = User::factory()->create(['name' => 'Camille Durand']);
+    $previousDepositor = User::factory()->create(['name' => 'Ancien Déposant']);
+    $lastDepositor = User::factory()->create(['name' => 'Jean Martin']);
+    $client = Client::factory()->create();
+    $document = DocumentsFilamentFixture::document($client, [
+        'original_name' => 'contrat-initial.pdf',
+        'created_by_user_id' => $creator->id,
+    ]);
+    DocumentsFilamentFixture::version($document, 1, [
+        'original_name' => 'contrat-v1.pdf',
+        'uploaded_by_user_id' => $previousDepositor->id,
+    ]);
+    DocumentsFilamentFixture::version($document, 2, [
+        'original_name' => 'contrat-revise.pdf',
+        'uploaded_by_user_id' => $lastDepositor->id,
+    ]);
+
+    $this->actingAs($viewer)
+        ->get(ViewDocumentPage::getUrl(['document' => $document->id]))
+        ->assertOk()
+        ->assertSeeInOrder([
+            'Nom original',
+            'contrat-initial.pdf',
+            'Nom du fichier de la dernière version',
+            'contrat-revise.pdf',
+        ])
+        ->assertSeeInOrder([
+            'Créateur',
+            'Camille Durand',
+            'Auteur de la dernière modification',
+            'Non disponible',
+            'Auteur du dernier dépôt',
+            'Jean Martin',
+        ])
+        ->assertDontSee('Historique des versions')
+        ->assertDontSee('Ancien Déposant');
+});
+
+it('gère l absence d auteur du dernier dépôt sans créer de doublon de nom de fichier', function (): void {
+    $viewer = DocumentsFilamentFixture::user('documents.documents.view');
+    $client = Client::factory()->create();
+    $document = DocumentsFilamentFixture::document($client, [
+        'original_name' => 'plan.pdf',
+    ]);
+    DocumentsFilamentFixture::version($document, 1, [
+        'original_name' => 'plan.pdf',
+        'uploaded_by_user_id' => null,
+    ]);
+
+    $this->actingAs($viewer)
+        ->get(ViewDocumentPage::getUrl(['document' => $document->id]))
+        ->assertOk()
+        ->assertSee('Nom original')
+        ->assertDontSee('Nom du fichier de la dernière version')
+        ->assertSeeInOrder([
+            'Auteur de la dernière modification',
+            'Non disponible',
+            'Auteur du dernier dépôt',
+            'Non renseigné',
+        ]);
 });
 
 it('affiche un état sans version pour un document sans version', function (): void {
@@ -339,6 +415,7 @@ it('affiche un état sans version pour un document sans version', function (): v
         ->assertSee('Aucune version')
         ->assertSee('Ce document ne possède aucune version enregistrée.')
         ->assertSee('Historique des versions')
+        ->assertSeeInOrder(['Auteur de la dernière modification', 'Non disponible', 'Auteur du dernier dépôt', 'Non renseigné'])
         ->assertDontSee('Télécharger la dernière version');
 });
 

@@ -16,6 +16,7 @@ beforeEach(function (): void {
 it('retourne le détail et la dernière version la plus élevée', function (): void {
     $actor = User::factory()->create();
     $actor->assignRole('DIR');
+    $uploader = User::factory()->create();
 
     $client = Client::factory()->create();
     $document = Document::factory()->forClient($client->id)->create([
@@ -26,9 +27,21 @@ it('retourne le détail et la dernière version la plus élevée', function (): 
         'status' => 'active',
     ]);
 
-    DocumentVersion::factory()->forDocument($document)->create(['version_number' => 1]);
-    DocumentVersion::factory()->forDocument($document)->create(['version_number' => 3]);
-    DocumentVersion::factory()->forDocument($document)->create(['version_number' => 2]);
+    DocumentVersion::factory()->forDocument($document)->create([
+        'version_number' => 1,
+        'original_name' => 'dossier-v1.pdf',
+        'uploaded_by_user_id' => $actor->id,
+    ]);
+    DocumentVersion::factory()->forDocument($document)->create([
+        'version_number' => 3,
+        'original_name' => 'dossier-v3.pdf',
+        'uploaded_by_user_id' => $uploader->id,
+    ]);
+    DocumentVersion::factory()->forDocument($document)->create([
+        'version_number' => 2,
+        'original_name' => 'dossier-v2.pdf',
+        'uploaded_by_user_id' => $actor->id,
+    ]);
 
     $detail = app(DocumentDetailReader::class)->read($actor, $document->id);
 
@@ -43,10 +56,29 @@ it('retourne le détail et la dernière version la plus élevée', function (): 
         ->and($detail->mimeType)->toBe('application/pdf')
         ->and($detail->versionsCount)->toBe(3)
         ->and($detail->latestVersion?->versionNumber)->toBe(3)
+        ->and($detail->latestVersion?->originalName)->toBe('dossier-v3.pdf')
+        ->and($detail->latestVersion?->uploadedByUserId)->toBe($uploader->id)
         ->and(get_object_vars($detail))->not->toHaveKey('storage_path')
         ->and(get_object_vars($detail->latestVersion))->not->toHaveKey('storage_path')
         ->and(get_object_vars($detail->latestVersion))->not->toHaveKey('storage_name')
         ->and(get_object_vars($detail->latestVersion))->not->toHaveKey('storage_operation_id');
+});
+
+it('laisse l auteur du dernier dépôt vide lorsque la dernière version n a pas de déposant', function (): void {
+    $actor = User::factory()->create();
+    $actor->assignRole('DIR');
+
+    $document = Document::factory()->create();
+    DocumentVersion::factory()->forDocument($document)->create([
+        'version_number' => 1,
+        'uploaded_by_user_id' => null,
+    ]);
+
+    $detail = app(DocumentDetailReader::class)->read($actor, $document->id);
+
+    expect($detail)->toBeInstanceOf(DocumentDetail::class)
+        ->and($detail->latestVersion)->not->toBeNull()
+        ->and($detail->latestVersion?->uploadedByUserId)->toBeNull();
 });
 
 it('refuse le détail sans la permission documents.documents.view', function (): void {
