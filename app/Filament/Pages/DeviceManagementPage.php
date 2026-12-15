@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Domains\Identity\Actions\RevokeUserDevice;
 use App\Domains\Identity\Models\UserDevice;
+use App\Filament\Pages\Identity\DeviceTypePresenter;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -12,6 +13,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
@@ -34,22 +36,52 @@ class DeviceManagementPage extends Page implements HasTable
         return Auth::user()?->can('identity.devices.manage') ?? false;
     }
 
+    public function getTitle(): string
+    {
+        return 'Gestion des appareils';
+    }
+
+    public function getHeader(): ?View
+    {
+        return view('filament.pages.identity.partials.header', [
+            'reference' => 'Administration · Sécurité',
+            'title' => 'Gestion des appareils',
+            'subtitle' => 'Supervisez les appareils enregistrés et révoquez ceux qui ne doivent plus accéder à l’application. La révocation invalide les sessions Web et les jetons API associés à l’appareil.',
+        ]);
+    }
+
     public function table(Table $table): Table
     {
         return $table
             ->query(UserDevice::query()->with('user'))
+            ->modelLabel('appareil')
+            ->pluralModelLabel('appareils')
             ->columns([
                 TextColumn::make('user.name')->label('Utilisateur')->searchable()->sortable(),
-                TextColumn::make('user.email')->label('Adresse e-mail')->searchable()->toggleable(),
+                TextColumn::make('user.email')
+                    ->label('Adresse e-mail')
+                    ->searchable()
+                    ->toggleable()
+                    ->extraHeaderAttributes(['class' => 'c2me-tablet-hide c2me-wide-compact-hide'])
+                    ->extraCellAttributes(['class' => 'c2me-tablet-hide c2me-wide-compact-hide']),
                 TextColumn::make('name')->label('Appareil')->searchable()->placeholder('Appareil inconnu'),
-                TextColumn::make('platform')->label('Plateforme')->placeholder('Non renseignée'),
-                TextColumn::make('device_type')->label('Type')->placeholder('Non renseigné'),
+                TextColumn::make('platform')
+                    ->label('Plateforme')
+                    ->placeholder('Non renseignée')
+                    ->extraHeaderAttributes(['class' => 'c2me-tablet-hide'])
+                    ->extraCellAttributes(['class' => 'c2me-tablet-hide']),
+                TextColumn::make('device_type')
+                    ->label('Type')
+                    ->formatStateUsing(fn (?string $state): string => DeviceTypePresenter::label($state))
+                    ->placeholder('Non renseigné')
+                    ->extraHeaderAttributes(['class' => 'c2me-tablet-hide'])
+                    ->extraCellAttributes(['class' => 'c2me-tablet-hide']),
                 TextColumn::make('last_seen_at')->label('Dernière activité')->dateTime('d/m/Y H:i')->sortable(),
                 TextColumn::make('revoked_at')
                     ->label('État')
                     ->badge()
-                    ->formatStateUsing(fn ($state): string => $state === null ? 'Actif' : 'Révoqué')
-                    ->color(fn ($state): string => $state === null ? 'success' : 'danger'),
+                    ->getStateUsing(fn (UserDevice $record): string => $record->revoked_at === null ? 'Actif' : 'Révoqué')
+                    ->color(fn (string $state): string => $state === 'Actif' ? 'success' : 'danger'),
             ])
             ->filters([
                 SelectFilter::make('user_id')->label('Utilisateur')->relationship('user', 'name')->searchable()->preload(),
@@ -62,6 +94,11 @@ class DeviceManagementPage extends Page implements HasTable
                         default => $query,
                     }),
             ])
+            ->filtersTriggerAction(fn (Action $action): Action => $action
+                ->button()
+                ->label('Filtres')
+                ->icon('heroicon-o-funnel'))
+            ->searchPlaceholder('Rechercher un appareil.')
             ->recordActions([
                 Action::make('revoke')
                     ->label('Révoquer')
@@ -80,6 +117,13 @@ class DeviceManagementPage extends Page implements HasTable
                     })
                     ->successNotificationTitle('Appareil révoqué'),
             ])
+            ->recordActionsColumnLabel('Actions')
+            ->emptyState(fn (): View => view('filament.pages.partials.table-empty-state', [
+                'icon' => 'heroicon-o-computer-desktop',
+                'title' => 'Aucun appareil enregistré',
+                'description' => 'Aucun appareil ne correspond à votre recherche ou à vos filtres.',
+            ]))
+            ->stackedOnMobile()
             ->defaultSort('last_seen_at', 'desc')
             ->paginated([10, 25, 50, 100]);
     }

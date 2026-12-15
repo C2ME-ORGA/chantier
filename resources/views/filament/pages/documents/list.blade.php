@@ -1,9 +1,5 @@
 <x-filament-panels::page>
-    <div class="space-y-4">
-        <p class="text-sm text-gray-500 dark:text-gray-400">
-            Consultez le référentiel documentaire. Tous les statuts sont affichés par défaut, y compris les documents archivés.
-        </p>
-
+    <div id="documents-list" class="c2me-documents-list scroll-mt-24">
         {{ $this->table }}
     </div>
 </x-filament-panels::page>

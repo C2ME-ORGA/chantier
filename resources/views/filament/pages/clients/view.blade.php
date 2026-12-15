@@ -24,15 +24,35 @@
         if ($activeTab === 'commercial_conditions' && ! $canViewCommercialConditions) {
             $activeTab = 'general';
         }
+
+        $tabIcons = [
+            'general' => 'heroicon-o-identification',
+            'establishments' => 'heroicon-o-building-office-2',
+            'contacts' => 'heroicon-o-user-group',
+            'addresses' => 'heroicon-o-map-pin',
+            'custom_fields' => 'heroicon-o-adjustments-horizontal',
+            'notes' => 'heroicon-o-pencil-square',
+            'commercial_conditions' => 'heroicon-o-banknotes',
+            'history' => 'heroicon-o-clock',
+        ];
+        $tabItems = [];
+        foreach ($tabs as $key => $label) {
+            if ($key === 'contacts' && ! $canViewContacts) {
+                continue;
+            }
+
+            $tabItems[] = [
+                'key' => $key,
+                'label' => $label,
+                'icon' => $tabIcons[$key] ?? null,
+                'active' => $activeTab === $key,
+                'wireClick' => "\$set('activeTab', '{$key}')",
+            ];
+        }
+
         $company = $client->companyDetails;
         $individual = $client->individualDetails;
-        $websiteUrl = null;
-        if (is_string($company?->website) && filter_var($company->website, FILTER_VALIDATE_URL)) {
-            $websiteScheme = strtolower((string) parse_url($company->website, PHP_URL_SCHEME));
-            if (in_array($websiteScheme, ['http', 'https'], true)) {
-                $websiteUrl = $company->website;
-            }
-        }
+        $websiteUrl = \App\Filament\Pages\Clients\ClientDossierPresenter::websiteUrl($company?->website);
         $primaryDirectAddresses = $client->addresses;
         $primaryEstablishmentAddresses = $client->establishments->flatMap(fn ($establishment) => $establishment->addresses);
         $allAddresses = $primaryDirectAddresses->concat($primaryEstablishmentAddresses);
@@ -42,168 +62,147 @@
         $address = $primaryAddress ?? $primaryDirectAddresses->first() ?? $primaryEstablishmentAddresses->first();
     @endphp
 
-    <div class="space-y-6">
-        <div class="flex flex-wrap items-start justify-between gap-4">
-            <div>
-                <div class="text-sm text-gray-500 dark:text-gray-400">{{ $client->reference }}</div>
-                <h2 class="mt-1 text-xl font-semibold text-gray-950 dark:text-white">{{ $this->getTitle() }}</h2>
-                <div class="mt-2 flex flex-wrap items-center gap-2">
-                    <x-filament::badge color="info">
-                        {{ $client->type === 'company' ? 'Entreprise' : 'Particulier' }}
-                    </x-filament::badge>
+    <div class="c2me-client-detail space-y-6">
+        <x-c2me.page-tabs :items="$tabItems" label="Onglets du client" />
 
-                    @if ($isArchived)
-                        <x-filament::badge color="warning">Archivé</x-filament::badge>
+        @if ($activeTab === 'general')
+            <div class="grid gap-6 xl:grid-cols-3">
+                <div class="space-y-6 xl:col-span-2">
+                    <x-c2me.info-card title="Identification" icon="heroicon-o-identification">
+                        @if ($company)
+                            <x-c2me.info-grid
+                                :columns="2"
+                                empty-value="Non renseigné"
+                                :items="[
+                                    ['label' => 'Référence', 'value' => $client->reference],
+                                    ['label' => 'Type de client', 'value' => $typeLabel],
+                                    ['label' => 'Raison sociale', 'value' => $company->legal_name],
+                                    ['label' => 'Nom commercial', 'value' => $company->trade_name],
+                                    ['label' => 'SIREN', 'value' => $company->siren],
+                                    ['label' => 'N° de TVA intracommunautaire', 'value' => $company->vat_number],
+                                ]"
+                            />
+                        @elseif ($individual)
+                            <x-c2me.info-grid
+                                :columns="2"
+                                empty-value="Non renseigné"
+                                :items="[
+                                    ['label' => 'Référence', 'value' => $client->reference],
+                                    ['label' => 'Type de client', 'value' => $typeLabel],
+                                    ['label' => 'Civilité', 'value' => $individual->title],
+                                    ['label' => 'Prénom', 'value' => $individual->first_name],
+                                    ['label' => 'Nom', 'value' => $individual->last_name],
+                                ]"
+                            />
+                        @else
+                            <x-c2me.info-grid
+                                :columns="2"
+                                empty-value="Non renseigné"
+                                :items="[
+                                    ['label' => 'Référence', 'value' => $client->reference],
+                                    ['label' => 'Type de client', 'value' => $typeLabel],
+                                ]"
+                            />
+                        @endif
+                    </x-c2me.info-card>
+
+                    @if ($company)
+                        <x-c2me.info-card title="Informations légales" icon="heroicon-o-building-library">
+                            <x-c2me.info-grid
+                                :columns="2"
+                                empty-value="Non renseigné"
+                                :items="[
+                                    ['label' => 'Forme juridique', 'value' => $company->legal_form],
+                                    ['label' => 'Code APE', 'value' => $company->ape_code],
+                                    [
+                                        'label' => 'Capital social',
+                                        'value' => $company->share_capital
+                                            ? number_format((float) $company->share_capital, 2, ',', ' ').' €'
+                                            : null,
+                                    ],
+                                    [
+                                        'label' => 'Date de création',
+                                        'value' => $company->incorporation_date?->format('d/m/Y'),
+                                    ],
+                                ]"
+                            />
+
+                            <div class="mt-5 border-t border-c2me-border pt-4">
+                                <p class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                                    Site internet
+                                </p>
+                                <p class="mt-1 text-sm leading-6 font-medium break-words text-c2me-text">
+                                    @if ($websiteUrl)
+                                        <a
+                                            href="{{ $websiteUrl }}"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="text-c2me-700 underline decoration-c2me-300 underline-offset-2 hover:text-c2me-800 dark:text-c2me-300 dark:hover:text-c2me-200"
+                                        >
+                                            {{ $company->website }}
+                                        </a>
+                                    @elseif (filled($company->website))
+                                        {{ $company->website }}
+                                    @else
+                                        <span class="font-normal text-c2me-text-subtle">Non renseigné</span>
+                                    @endif
+                                </p>
+                            </div>
+                        </x-c2me.info-card>
                     @endif
                 </div>
 
-                @if ($isArchived && $archivedAt)
-                    <div class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                        Archivé le {{ $archivedAt->format('d/m/Y H:i') }}
-                    </div>
-                @endif
-            </div>
-
-            <div class="flex flex-wrap items-center gap-3">
-                @if ($canUpdateClient)
-                    <x-filament::button
-                        tag="a"
-                        href="{{ \App\Filament\Pages\EditClientPage::getUrl(['client' => $client->getKey()]) }}"
-                        icon="heroicon-o-pencil-square"
-                    >
-                        Modifier
-                    </x-filament::button>
-                @endif
-
-                @if ($canArchiveClient)
-                    <x-filament::button
-                        color="danger"
-                        icon="heroicon-o-archive-box"
-                        wire:click="mountAction('archiveClient')"
-                    >
-                        Archiver
-                    </x-filament::button>
-                @endif
-
-                @if ($canRestoreClient)
-                    <x-filament::button
-                        color="success"
-                        icon="heroicon-o-arrow-uturn-left"
-                        wire:click="mountAction('restoreClient')"
-                    >
-                        Restaurer
-                    </x-filament::button>
-                @endif
-
-                @if ($canMergeClient)
-                    <x-filament::button
-                        tag="a"
-                        href="{{ \App\Filament\Pages\ClientMergePage::getUrl(['target' => $client->getKey()]) }}"
-                        color="gray"
-                        outlined
-                        icon="heroicon-o-arrows-right-left"
-                    >
-                        Fusionner cette fiche
-                    </x-filament::button>
-                @endif
-
-                <x-filament::button
-                    tag="a"
-                    href="{{ \App\Filament\Pages\ClientsPage::getUrl() }}"
-                    color="gray"
-                    outlined
-                    icon="heroicon-o-arrow-left"
-                >
-                    Retour à la liste
-                </x-filament::button>
-            </div>
-        </div>
-
-        <div class="border-b border-gray-200 dark:border-white/10">
-            <nav class="-mb-px flex flex-wrap gap-5" aria-label="Onglets client">
-                @foreach ($tabs as $key => $label)
-                    @if ($key !== 'contacts' || $canViewContacts)
-                        <button
-                            type="button"
-                            wire:click="$set('activeTab', '{{ $key }}')"
-                            @class([
-                                'whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium transition-colors',
-                                'border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400' => $activeTab === $key,
-                                'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400' => $activeTab !== $key,
-                            ])
-                            @if ($activeTab === $key) aria-current="page" @endif
-                        >
-                            {{ $label }}
-                        </button>
-                    @endif
-                @endforeach
-            </nav>
-        </div>
-
-        @if ($activeTab === 'general')
-            <div class="grid gap-6 md:grid-cols-2">
-                <x-filament::section heading="Identification">
-                    <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div><dt class="text-sm text-gray-500">Référence</dt><dd class="font-medium">{{ $client->reference }}</dd></div>
-                        <div><dt class="text-sm text-gray-500">Type</dt><dd class="font-medium">{{ $client->type === 'company' ? 'Entreprise' : 'Particulier' }}</dd></div>
-                        @if ($company)
-                            <div><dt class="text-sm text-gray-500">Raison sociale</dt><dd class="font-medium">{{ $company->legal_name }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">Nom commercial</dt><dd class="font-medium">{{ $company->trade_name ?: '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">SIREN</dt><dd class="font-medium">{{ $company->siren ?: '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">N° TVA</dt><dd class="font-medium">{{ $company->vat_number ?: '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">Forme juridique</dt><dd class="font-medium">{{ $company->legal_form ?: '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">Code APE</dt><dd class="font-medium">{{ $company->ape_code ?: '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">Capital social</dt><dd class="font-medium">{{ $company->share_capital ? number_format((float) $company->share_capital, 2, ',', ' ').' €' : '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">Date de création</dt><dd class="font-medium">{{ $company->incorporation_date?->format('d/m/Y') ?: '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">Site internet</dt><dd class="font-medium">@if ($websiteUrl)<a class="text-primary-600 underline" href="{{ $websiteUrl }}" target="_blank" rel="noopener noreferrer">{{ $company->website }}</a>@elseif ($company->website){{ $company->website }}@else — @endif</dd></div>
-                        @elseif ($individual)
-                            <div><dt class="text-sm text-gray-500">Civilité</dt><dd class="font-medium">{{ $individual->title ?: '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">Prénom</dt><dd class="font-medium">{{ $individual->first_name }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">Nom</dt><dd class="font-medium">{{ $individual->last_name }}</dd></div>
-                        @endif
-                    </dl>
-                </x-filament::section>
-
-                <x-filament::section heading="Coordonnées principales">
-                    @php
-                        $methods = $canViewContacts ? $client->allContacts->flatMap(fn ($contact) => $contact->methods) : collect();
-                        $phone = $methods->first(fn ($method) => $method->channel === 'phone' && $method->is_primary)?->value
-                            ?? $methods->firstWhere('channel', 'phone')?->value;
-                        $email = $methods->first(fn ($method) => $method->channel === 'email' && $method->is_primary)?->value
-                            ?? $methods->firstWhere('channel', 'email')?->value;
-                    @endphp
-                    <dl class="space-y-4">
+                <div class="space-y-6">
+                    <x-c2me.info-card title="Coordonnées principales" icon="heroicon-o-phone">
                         @if ($canViewContacts)
-                            <div><dt class="text-sm text-gray-500">Téléphone</dt><dd class="font-medium">{{ $phone ?: '—' }}</dd></div>
-                            <div><dt class="text-sm text-gray-500">E-mail</dt><dd class="font-medium">{{ $email ?: '—' }}</dd></div>
+                            @php
+                                $methods = $client->allContacts->flatMap(fn ($contact) => $contact->methods);
+                                $phone = $methods->first(fn ($method) => $method->channel === 'phone' && $method->is_primary)?->value
+                                    ?? $methods->firstWhere('channel', 'phone')?->value;
+                                $email = $methods->first(fn ($method) => $method->channel === 'email' && $method->is_primary)?->value
+                                    ?? $methods->firstWhere('channel', 'email')?->value;
+                            @endphp
+
+                            <x-c2me.info-grid
+                                :columns="1"
+                                empty-value="Non renseigné"
+                                :items="[
+                                    ['label' => 'Téléphone', 'value' => $phone],
+                                    ['label' => 'E-mail', 'value' => $email],
+                                ]"
+                            />
                         @endif
-                        <div>
-                            <dt class="text-sm text-gray-500">Adresse</dt>
-                            <dd class="font-medium">
+
+                        <div @class([
+                            'border-t border-c2me-border pt-4',
+                            'mt-5' => $canViewContacts,
+                        ])>
+                            <p class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                                Adresse principale
+                            </p>
+                            <div class="mt-1 space-y-0.5 text-sm leading-6 font-medium text-c2me-text">
                                 @if ($address)
-                                    {{ $address->line_1 }}<br>
-                                    @if ($address->line_2){{ $address->line_2 }}<br>@endif
-                                    @if ($address->line_3){{ $address->line_3 }}<br>@endif
-                                    {{ $address->postal_code }} {{ $address->city }}<br>
-                                    {{ $address->country }}
+                                    @foreach (\App\Filament\Pages\Clients\ClientDossierPresenter::addressLines($address) as $line)
+                                        <div class="break-words">{{ $line }}</div>
+                                    @endforeach
                                 @else
-                                    —
+                                    <span class="font-normal text-c2me-text-subtle">Non renseignée</span>
                                 @endif
-                            </dd>
+                            </div>
                         </div>
-                    </dl>
-                </x-filament::section>
+                    </x-c2me.info-card>
+                </div>
             </div>
         @elseif ($activeTab === 'establishments')
-            <x-filament::section heading="Établissements">
-                @include('filament.pages.clients.partials.archive-state-filter', [
-                    'state' => $establishmentsState,
-                    'property' => 'establishmentsState',
-                    'canViewArchives' => $canViewArchives,
-                ])
+            <div class="space-y-4">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    @include('filament.pages.clients.partials.archive-state-filter', [
+                        'state' => $establishmentsState,
+                        'property' => 'establishmentsState',
+                        'canViewArchives' => $canViewArchives,
+                    ])
 
-                @if ($canUpdateClient && $client->type === 'company')
-                    <div class="mb-4 flex justify-end">
+                    @if ($canUpdateClient && $client->type === 'company')
                         <x-filament::button
                             size="sm"
                             icon="heroicon-o-plus"
@@ -211,27 +210,83 @@
                         >
                             Ajouter un établissement
                         </x-filament::button>
-                    </div>
-                @endif
+                    @endif
+                </div>
 
                 @forelse ($establishments as $establishment)
-                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <div class="flex flex-wrap items-center gap-2 font-medium">
-                                    {{ $establishment->name ?: 'Établissement sans nom' }}
-                                    @if ($establishment->is_head_office)<x-filament::badge color="success">Siège social</x-filament::badge>@endif
+                    <article
+                        wire:key="client-establishment-{{ $establishment->getKey() }}"
+                        class="rounded-c2me-lg border border-c2me-border bg-c2me-surface p-4 shadow-c2me-xs sm:p-5"
+                    >
+                        <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                            <div class="min-w-0 space-y-3">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="text-base font-semibold break-words text-c2me-text">
+                                        {{ $establishment->name ?: 'Établissement sans nom' }}
+                                    </h3>
+
+                                    @if ($establishment->is_head_office)
+                                        <x-c2me.status-badge label="Siège social" color="success" />
+                                    @endif
+
                                     @if ($establishment->archived_at !== null)
-                                        <x-filament::badge color="warning">Archivé</x-filament::badge>
+                                        <x-c2me.status-badge label="Archivé" color="warning" />
                                     @endif
                                 </div>
-                                <div class="mt-1 text-sm text-gray-500">SIRET : {{ $establishment->siret ?: '—' }}</div>
-                                @if ($establishment->archived_at !== null)
-                                    <div class="text-sm text-gray-500">Archivé le {{ $establishment->archived_at->format('d/m/Y H:i') }}</div>
+
+                                <dl class="grid gap-3 text-sm sm:grid-cols-2">
+                                    <div>
+                                        <dt class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                                            SIRET
+                                        </dt>
+                                        <dd class="mt-1 font-medium break-words text-c2me-text">
+                                            {{ $establishment->siret ?: 'Non renseigné' }}
+                                        </dd>
+                                    </div>
+
+                                    @if ($establishment->archived_at !== null)
+                                        <div>
+                                            <dt class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                                                Archivage
+                                            </dt>
+                                            <dd class="mt-1 font-medium text-c2me-text">
+                                                {{ $establishment->archived_at->format('d/m/Y H:i') }}
+                                            </dd>
+                                        </div>
+                                    @endif
+                                </dl>
+
+                                @if ($establishment->addresses->isNotEmpty())
+                                    <div class="space-y-2 border-t border-c2me-border pt-3">
+                                        <p class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                                            Adresses
+                                        </p>
+
+                                        <ul class="space-y-2">
+                                            @foreach ($establishment->addresses as $establishmentAddress)
+                                                <li class="space-y-1 text-sm leading-6 text-c2me-text-muted">
+                                                    <div class="break-words text-c2me-text">
+                                                        {{ implode(', ', \App\Filament\Pages\Clients\ClientDossierPresenter::addressLines($establishmentAddress)) }}
+                                                    </div>
+
+                                                    @if ($establishmentAddress->types->isNotEmpty())
+                                                        <div class="flex flex-wrap items-center gap-2">
+                                                            @foreach ($establishmentAddress->types as $type)
+                                                                <x-c2me.status-badge
+                                                                    :label="$type->name.($type->pivot->is_primary ? ' · Principale' : '')"
+                                                                    :color="$type->pivot->is_primary ? 'success' : 'neutral'"
+                                                                />
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    </div>
                                 @endif
                             </div>
 
-                            <div class="flex flex-wrap items-center gap-2">
+                            <x-c2me.action-group align="end" class="shrink-0">
                                 @if ($this->canEditEstablishment($establishment))
                                     <x-filament::button
                                         size="sm"
@@ -267,32 +322,27 @@
                                         Restaurer
                                     </x-filament::button>
                                 @endif
-                            </div>
+                            </x-c2me.action-group>
                         </div>
-
-                        @foreach ($establishment->addresses as $address)
-                            <div class="mt-2 text-sm">
-                                {{ $address->line_1 }}, {{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}
-                                @foreach ($address->types as $type)
-                                    <span class="text-gray-500">({{ $type->name }}{{ $type->pivot->is_primary ? ', principale' : '' }})</span>
-                                @endforeach
-                            </div>
-                        @endforeach
-                    </div>
+                    </article>
                 @empty
-                    <p class="text-sm text-gray-500">Aucun établissement renseigné.</p>
+                    <x-c2me.empty-state
+                        icon="heroicon-o-building-office-2"
+                        title="Aucun établissement"
+                        description="Aucun établissement renseigné pour ce client."
+                    />
                 @endforelse
-            </x-filament::section>
+            </div>
         @elseif ($activeTab === 'contacts' && $canViewContacts)
-            <x-filament::section heading="Contacts">
-                @include('filament.pages.clients.partials.archive-state-filter', [
-                    'state' => $contactsState,
-                    'property' => 'contactsState',
-                    'canViewArchives' => $canViewArchives,
-                ])
+            <div class="space-y-4">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    @include('filament.pages.clients.partials.archive-state-filter', [
+                        'state' => $contactsState,
+                        'property' => 'contactsState',
+                        'canViewArchives' => $canViewArchives,
+                    ])
 
-                @if ($canCreateContact)
-                    <div class="mb-4 flex justify-end">
+                    @if ($canCreateContact)
                         <x-filament::button
                             size="sm"
                             icon="heroicon-o-plus"
@@ -300,35 +350,97 @@
                         >
                             Ajouter un contact
                         </x-filament::button>
-                    </div>
-                @endif
+                    @endif
+                </div>
 
                 @forelse ($contacts as $contact)
-                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                                <div class="font-medium">
-                                    {{ trim(($contact->title ? $contact->title.' ' : '').($contact->first_name ? $contact->first_name.' ' : '').$contact->last_name) }}
-                                    @if ($contact->is_primary)<x-filament::badge color="success">Principal</x-filament::badge>@endif
+                    <article
+                        wire:key="client-contact-{{ $contact->getKey() }}"
+                        class="rounded-c2me-lg border border-c2me-border bg-c2me-surface p-4 shadow-c2me-xs sm:p-5"
+                    >
+                        <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                            <div class="min-w-0 space-y-3">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="text-base font-semibold break-words text-c2me-text">
+                                        {{ \App\Filament\Pages\Clients\ClientDossierPresenter::contactDisplayName($contact) }}
+                                    </h3>
+
+                                    @if ($contact->is_primary)
+                                        <x-c2me.status-badge label="Principal" color="success" />
+                                    @endif
+
                                     @if ($contact->archived_at !== null)
-                                        <x-filament::badge color="warning">Archivé</x-filament::badge>
+                                        <x-c2me.status-badge label="Archivé" color="warning" />
                                     @endif
                                 </div>
-                                @if ($contact->job_title)<div class="text-sm text-gray-500">{{ $contact->job_title }}</div>@endif
+
+                                @if (filled($contact->job_title))
+                                    <p class="text-sm text-c2me-text-muted">{{ $contact->job_title }}</p>
+                                @endif
+
                                 @if ($contact->establishment)
-                                    <div class="text-sm text-gray-500">
-                                        {{ $contact->establishment->name ?: 'Établissement' }}
+                                    <div class="flex flex-wrap items-center gap-2 text-sm text-c2me-text-muted">
+                                        <span class="font-medium text-c2me-text">
+                                            {{ $contact->establishment->name ?: 'Établissement' }}
+                                        </span>
+
                                         @if ($contact->establishment->archived_at !== null)
-                                            <x-filament::badge color="warning">Établissement archivé</x-filament::badge>
+                                            <x-c2me.status-badge label="Établissement archivé" color="warning" />
                                         @endif
                                     </div>
                                 @endif
+
                                 @if ($contact->archived_at !== null)
-                                    <div class="text-sm text-gray-500">Archivé le {{ $contact->archived_at->format('d/m/Y H:i') }}</div>
+                                    <p class="text-xs text-c2me-text-subtle">
+                                        Archivé le {{ $contact->archived_at->format('d/m/Y H:i') }}
+                                    </p>
+                                @endif
+
+                                @if ($contact->methods->isNotEmpty())
+                                    <div class="space-y-2 border-t border-c2me-border pt-3">
+                                        <p class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                                            Moyens de communication
+                                        </p>
+
+                                        <ul class="grid gap-2 sm:grid-cols-2">
+                                            @foreach ($contact->methods as $method)
+                                                @php
+                                                    $methodUrl = \App\Filament\Pages\Clients\ClientDossierPresenter::contactMethodUrl($method);
+                                                @endphp
+
+                                                <li class="flex flex-wrap items-baseline gap-x-2 text-sm">
+                                                    <span class="text-c2me-text-subtle">
+                                                        {{ \App\Filament\Pages\Clients\ClientDossierPresenter::contactMethodLabel((string) $method->channel) }} :
+                                                    </span>
+
+                                                    @if ($methodUrl)
+                                                        <a
+                                                            href="{{ $methodUrl }}"
+                                                            class="font-medium break-all text-c2me-700 underline decoration-c2me-300 underline-offset-2 hover:text-c2me-800 dark:text-c2me-300 dark:hover:text-c2me-200"
+                                                        >
+                                                            {{ $method->value }}
+                                                        </a>
+                                                    @else
+                                                        <span class="font-medium break-all text-c2me-text">
+                                                            {{ $method->value }}
+                                                        </span>
+                                                    @endif
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    </div>
+                                @endif
+
+                                @if ($contact->functions->isNotEmpty())
+                                    <div class="flex flex-wrap items-center gap-2 border-t border-c2me-border pt-3">
+                                        @foreach ($contact->functions as $function)
+                                            <x-c2me.status-badge :label="$function->name" color="neutral" />
+                                        @endforeach
+                                    </div>
                                 @endif
                             </div>
 
-                            <div class="flex flex-wrap items-center gap-2">
+                            <x-c2me.action-group align="end" class="shrink-0">
                                 @if ($this->canEditContact($contact))
                                     <x-filament::button
                                         size="sm"
@@ -364,36 +476,27 @@
                                         Restaurer
                                     </x-filament::button>
                                 @endif
-                            </div>
+                            </x-c2me.action-group>
                         </div>
-
-                        <div class="mt-2 flex flex-wrap gap-4 text-sm">
-                            @foreach ($contact->methods as $method)
-                                <span>{{ $method->channel === 'email' ? 'E-mail' : ($method->channel === 'phone' ? 'Téléphone' : ucfirst($method->channel)) }} : {{ $method->value }}</span>
-                            @endforeach
-                        </div>
-                        @if ($contact->functions->isNotEmpty())
-                            <div class="mt-2 flex flex-wrap gap-2">
-                                @foreach ($contact->functions as $function)
-                                    <x-filament::badge>{{ $function->name }}</x-filament::badge>
-                                @endforeach
-                            </div>
-                        @endif
-                    </div>
+                    </article>
                 @empty
-                    <p class="text-sm text-gray-500">Aucun contact renseigné.</p>
+                    <x-c2me.empty-state
+                        icon="heroicon-o-user-group"
+                        title="Aucun contact"
+                        description="Aucun contact renseigné pour ce client."
+                    />
                 @endforelse
-            </x-filament::section>
+            </div>
         @elseif ($activeTab === 'addresses')
-            <x-filament::section heading="Adresses du client">
-                @include('filament.pages.clients.partials.archive-state-filter', [
-                    'state' => $addressesState,
-                    'property' => 'addressesState',
-                    'canViewArchives' => $canViewArchives,
-                ])
+            <div class="space-y-6">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    @include('filament.pages.clients.partials.archive-state-filter', [
+                        'state' => $addressesState,
+                        'property' => 'addressesState',
+                        'canViewArchives' => $canViewArchives,
+                    ])
 
-                @if ($canUpdateClient)
-                    <div class="mb-4 flex justify-end">
+                    @if ($canUpdateClient)
                         <x-filament::button
                             size="sm"
                             icon="heroicon-o-plus"
@@ -401,206 +504,109 @@
                         >
                             Ajouter une adresse
                         </x-filament::button>
-                    </div>
-                @endif
+                    @endif
+                </div>
 
-                @forelse ($directAddresses as $address)
-                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                                <div class="font-medium">
-                                    {{ $address->label ?: 'Adresse' }}
-                                    @if ($address->archived_at !== null)
-                                        <x-filament::badge color="warning">Archivé</x-filament::badge>
-                                    @endif
-                                </div>
-                                <div class="text-sm">{{ $address->line_1 }}</div>
-                                @if ($address->line_2)<div class="text-sm">{{ $address->line_2 }}</div>@endif
-                                @if ($address->line_3)<div class="text-sm">{{ $address->line_3 }}</div>@endif
-                                <div class="text-sm">{{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}</div>
-                                @if ($address->archived_at !== null)
-                                    <div class="text-sm text-gray-500">Archivé le {{ $address->archived_at->format('d/m/Y H:i') }}</div>
-                                @endif
-                                <div class="mt-2 flex flex-wrap gap-2">
-                                    @foreach ($address->types as $type)
-                                        <x-filament::badge color="{{ $type->pivot->is_primary ? 'success' : 'gray' }}">
-                                            {{ $type->name }}{{ $type->pivot->is_primary ? ' · Principale' : '' }}
-                                        </x-filament::badge>
-                                    @endforeach
-                                </div>
-                            </div>
+                <div class="space-y-4">
+                    <h3 class="text-base font-semibold text-c2me-text">Adresses du client</h3>
 
-                            <div class="flex flex-wrap items-center gap-2">
-                                @if ($this->canEditAddress($address))
-                                    <x-filament::button
-                                        size="sm"
-                                        color="gray"
-                                        outlined
-                                        icon="heroicon-o-pencil-square"
-                                        wire:click="mountAction('editAddress', { address: {{ $address->getKey() }} })"
-                                    >
-                                        Modifier
-                                    </x-filament::button>
-                                @endif
-
-                                @if ($this->canArchiveAddress($address))
-                                    <x-filament::button
-                                        size="sm"
-                                        color="danger"
-                                        outlined
-                                        icon="heroicon-o-archive-box"
-                                        wire:click="mountAction('archiveAddress', { address: {{ $address->getKey() }} })"
-                                    >
-                                        Archiver
-                                    </x-filament::button>
-                                @endif
-
-                                @if ($this->canRestoreAddress($address))
-                                    <x-filament::button
-                                        size="sm"
-                                        color="success"
-                                        outlined
-                                        icon="heroicon-o-arrow-uturn-left"
-                                        wire:click="mountAction('restoreAddress', { address: {{ $address->getKey() }} })"
-                                    >
-                                        Restaurer
-                                    </x-filament::button>
-                                @endif
-                            </div>
-                        </div>
-                    </div>
-                @empty
-                    <p class="text-sm text-gray-500">Aucune adresse directement rattachée au client.</p>
-                @endforelse
+                    @forelse ($directAddresses as $address)
+                        @include('filament.pages.clients.partials.address-card', [
+                            'address' => $address,
+                            'showEstablishment' => false,
+                        ])
+                    @empty
+                        <x-c2me.empty-state
+                            icon="heroicon-o-map-pin"
+                            title="Aucune adresse"
+                            description="Aucune adresse directement rattachée au client."
+                        />
+                    @endforelse
+                </div>
 
                 @if ($establishmentAddresses->isNotEmpty())
-                    <div class="mt-6">
-                        <h3 class="font-medium">Adresses des établissements</h3>
+                    <div class="space-y-4">
+                        <h3 class="text-base font-semibold text-c2me-text">Adresses des établissements</h3>
+
                         @foreach ($establishmentAddresses as $address)
-                            <div class="mt-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                                <div class="flex flex-wrap items-start justify-between gap-3">
-                                    <div>
-                                        <div class="font-medium">
-                                            {{ $address->establishment?->name ?: 'Établissement' }}
-                                            @if ($address->establishment?->archived_at !== null)
-                                                <x-filament::badge color="warning">Établissement archivé</x-filament::badge>
-                                            @endif
-                                            @if ($address->archived_at !== null)
-                                                <x-filament::badge color="warning">Archivé</x-filament::badge>
-                                            @endif
-                                        </div>
-                                        {{ $address->line_1 }}, {{ $address->postal_code }} {{ $address->city }} — {{ $address->country }}
-                                        @foreach ($address->types as $type)
-                                            <span class="text-gray-500"> · {{ $type->name }}{{ $type->pivot->is_primary ? ' (principale)' : '' }}</span>
-                                        @endforeach
-                                        @if ($address->archived_at !== null)
-                                            <div class="text-gray-500">Archivé le {{ $address->archived_at->format('d/m/Y H:i') }}</div>
-                                        @endif
-                                    </div>
-
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        @if ($this->canEditAddress($address))
-                                            <x-filament::button
-                                                size="sm"
-                                                color="gray"
-                                                outlined
-                                                icon="heroicon-o-pencil-square"
-                                                wire:click="mountAction('editAddress', { address: {{ $address->getKey() }} })"
-                                            >
-                                                Modifier
-                                            </x-filament::button>
-                                        @endif
-
-                                        @if ($this->canArchiveAddress($address))
-                                            <x-filament::button
-                                                size="sm"
-                                                color="danger"
-                                                outlined
-                                                icon="heroicon-o-archive-box"
-                                                wire:click="mountAction('archiveAddress', { address: {{ $address->getKey() }} })"
-                                            >
-                                                Archiver
-                                            </x-filament::button>
-                                        @endif
-
-                                        @if ($this->canRestoreAddress($address))
-                                            <x-filament::button
-                                                size="sm"
-                                                color="success"
-                                                outlined
-                                                icon="heroicon-o-arrow-uturn-left"
-                                                wire:click="mountAction('restoreAddress', { address: {{ $address->getKey() }} })"
-                                            >
-                                                Restaurer
-                                            </x-filament::button>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
+                            @include('filament.pages.clients.partials.address-card', [
+                                'address' => $address,
+                                'showEstablishment' => true,
+                            ])
                         @endforeach
                     </div>
                 @endif
-            </x-filament::section>
+            </div>
         @elseif ($activeTab === 'custom_fields')
-            <x-filament::section heading="Champs personnalisés">
-                @if ($customFields === [])
-                    <p class="text-sm text-gray-500">Aucun champ personnalisé défini pour ce client.</p>
-                @else
-                    <dl class="grid gap-4 md:grid-cols-2">
-                        @foreach ($customFields as $field)
-                            <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
-                                <div class="flex flex-wrap items-start justify-between gap-2">
-                                    <div>
-                                        <dt class="font-medium">
-                                            {{ $field['label'] }}
-                                            @if ($field['is_required'])
-                                                <span class="text-danger-600" aria-label="Champ obligatoire">*</span>
-                                            @endif
-                                        </dt>
-                                        @if ($field['description'])
-                                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $field['description'] }}</p>
-                                        @endif
-                                    </div>
+            @if ($customFields === [])
+                <x-c2me.empty-state
+                    icon="heroicon-o-adjustments-horizontal"
+                    title="Aucun champ personnalisé"
+                    description="Aucun champ personnalisé défini pour ce client."
+                />
+            @else
+                <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    @foreach ($customFields as $field)
+                        <article
+                            wire:key="client-custom-field-{{ $field['definition']->getKey() }}"
+                            class="flex min-w-0 flex-col rounded-c2me-lg border border-c2me-border bg-c2me-surface p-4 shadow-c2me-xs sm:p-5"
+                        >
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <h3 class="text-sm font-semibold break-words text-c2me-text">
+                                        {{ $field['label'] }}
 
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <x-filament::badge color="gray">{{ $field['type_label'] }}</x-filament::badge>
-                                        @if ($field['is_historical'])
-                                            <x-filament::badge color="warning">Historique</x-filament::badge>
+                                        @if ($field['is_required'])
+                                            <span class="text-rose-600 dark:text-rose-400" aria-label="Champ obligatoire">*</span>
                                         @endif
-                                    </div>
+                                    </h3>
+
+                                    @if (filled($field['description']))
+                                        <p class="mt-1 text-xs leading-5 text-c2me-text-muted">
+                                            {{ $field['description'] }}
+                                        </p>
+                                    @endif
                                 </div>
 
-                                <dd class="mt-2 whitespace-pre-line text-sm font-medium">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <x-c2me.status-badge :label="$field['type_label']" color="neutral" />
+
+                                    @if ($field['is_historical'])
+                                        <x-c2me.status-badge label="Historique" color="warning" />
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="mt-3 border-t border-c2me-border pt-3">
+                                <p class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                                    Valeur
+                                </p>
+                                <p class="mt-1 text-sm leading-6 font-medium break-words whitespace-pre-line text-c2me-text">
                                     @if ($field['url'])
                                         <a
-                                            class="text-primary-600 underline"
                                             href="{{ $field['url'] }}"
                                             target="_blank"
                                             rel="noopener noreferrer"
+                                            class="text-c2me-700 underline decoration-c2me-300 underline-offset-2 hover:text-c2me-800 dark:text-c2me-300 dark:hover:text-c2me-200"
                                         >{{ $field['display_value'] }}</a>
                                     @else
                                         {{ $field['display_value'] }}
                                     @endif
-                                </dd>
+                                </p>
                             </div>
-                        @endforeach
-                    </dl>
-                @endif
-            </x-filament::section>
+                        </article>
+                    @endforeach
+                </div>
+            @endif
         @elseif ($activeTab === 'commercial_conditions' && $canViewCommercialConditions)
-            <x-filament::section heading="Conditions commerciales">
-                @if ($commercialConditions === null)
-                    <div class="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                            <p class="text-sm text-gray-500 dark:text-gray-400">
-                                Aucune condition commerciale n’a encore été définie pour ce client.
-                            </p>
-                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                                Les conditions de règlement, de facturation et les remises pourront être définies ici.
-                            </p>
-                        </div>
-
-                        @if ($canCreateCommercialCondition)
+            @if ($commercialConditions === null)
+                <x-c2me.empty-state
+                    icon="heroicon-o-banknotes"
+                    title="Aucune condition commerciale"
+                    description="Aucune condition commerciale n’a encore été définie pour ce client. Les conditions de règlement, de facturation et les remises pourront être définies ici."
+                >
+                    @if ($canCreateCommercialCondition)
+                        <x-slot:action>
                             <x-filament::button
                                 size="sm"
                                 icon="heroicon-o-plus"
@@ -608,15 +614,17 @@
                             >
                                 Définir les conditions commerciales
                             </x-filament::button>
-                        @endif
-                    </div>
-                @else
-                    @php
-                        $billingAddress = $commercialConditions['billing_address'];
-                    @endphp
+                        </x-slot:action>
+                    @endif
+                </x-c2me.empty-state>
+            @else
+                @php
+                    $billingAddress = $commercialConditions['billing_address'];
+                @endphp
 
+                <div class="space-y-4">
                     @if ($canUpdateCommercialCondition)
-                        <div class="mb-4 flex justify-end">
+                        <div class="flex justify-end">
                             <x-filament::button
                                 size="sm"
                                 color="gray"
@@ -629,125 +637,106 @@
                         </div>
                     @endif
 
-                    <div class="grid gap-4 md:grid-cols-2">
-                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
-                            <h3 class="font-medium">Règlement</h3>
-                            <dl class="mt-3 space-y-3 text-sm">
-                                <div>
-                                    <dt class="text-gray-500">Délai de paiement</dt>
-                                    <dd class="font-medium">{{ $commercialConditions['payment_term_days'] }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-gray-500">Mode de calcul de l’échéance</dt>
-                                    <dd class="font-medium">{{ $commercialConditions['payment_due_rule'] }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-gray-500">Mode de paiement</dt>
-                                    <dd class="font-medium">{{ $commercialConditions['payment_method'] }}</dd>
-                                </div>
-                            </dl>
-                        </div>
+                    <div class="grid gap-6 lg:grid-cols-2">
+                        <x-c2me.info-card title="Règlement" icon="heroicon-o-credit-card">
+                            <x-c2me.info-grid
+                                :columns="1"
+                                empty-value="Non renseigné"
+                                :items="[
+                                    ['label' => 'Délai de paiement', 'value' => $commercialConditions['payment_term_days']],
+                                    ['label' => 'Mode de calcul de l’échéance', 'value' => $commercialConditions['payment_due_rule']],
+                                    ['label' => 'Mode de paiement', 'value' => \App\Filament\Pages\Clients\ClientDossierPresenter::paymentMethodLabel($commercialConditions['payment_method'])],
+                                ]"
+                            />
+                        </x-c2me.info-card>
 
-                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
-                            <h3 class="font-medium">Adresse de facturation</h3>
-                            <div class="mt-3 text-sm">
-                                @if ($billingAddress)
-                                    <div class="font-medium">
+                        <x-c2me.info-card title="Adresse de facturation" icon="heroicon-o-map-pin">
+                            @if ($billingAddress)
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <p class="text-sm font-semibold break-words text-c2me-text">
                                         {{ $billingAddress->label ?: 'Adresse de facturation' }}
-                                        @if ($commercialConditions['billing_address_archived'])
-                                            <x-filament::badge color="warning">Archivée</x-filament::badge>
-                                        @elseif ($commercialConditions['billing_address_establishment_archived'])
-                                            <x-filament::badge color="warning">Établissement archivé</x-filament::badge>
-                                        @endif
-                                    </div>
-                                    <div>{{ $billingAddress->line_1 }}</div>
-                                    @if ($billingAddress->line_2)
-                                        <div>{{ $billingAddress->line_2 }}</div>
-                                    @endif
-                                    @if ($billingAddress->line_3)
-                                        <div>{{ $billingAddress->line_3 }}</div>
-                                    @endif
-                                    <div>{{ trim((string) $billingAddress->postal_code.' '.(string) $billingAddress->city) }}</div>
-                                    @if ($billingAddress->country)
-                                        <div>{{ $billingAddress->country }}</div>
-                                    @endif
-                                @elseif ($commercialConditions['billing_address_missing'])
-                                    <p class="text-gray-500">
-                                        Adresse de facturation indisponible (identifiant #{{ $commercialConditions['billing_address_id'] }}).
                                     </p>
-                                @else
-                                    <p class="text-gray-500">Non renseignée.</p>
-                                @endif
-                            </div>
-                        </div>
 
-                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
-                            <h3 class="font-medium">Pénalités et indemnités</h3>
-                            <dl class="mt-3 space-y-3 text-sm">
-                                <div>
-                                    <dt class="text-gray-500">Taux des pénalités de retard</dt>
-                                    <dd class="font-medium">{{ $commercialConditions['late_payment_penalty_rate'] }}</dd>
+                                    @if ($commercialConditions['billing_address_archived'])
+                                        <x-c2me.status-badge label="Archivée" color="warning" />
+                                    @elseif ($commercialConditions['billing_address_establishment_archived'])
+                                        <x-c2me.status-badge label="Établissement archivé" color="warning" />
+                                    @endif
                                 </div>
-                                <div>
-                                    <dt class="text-gray-500">Indemnité forfaitaire de recouvrement</dt>
-                                    <dd class="font-medium">{{ $commercialConditions['recovery_fee_amount'] }}</dd>
-                                </div>
-                            </dl>
-                        </div>
 
-                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
-                            <h3 class="font-medium">Remises et conditions tarifaires</h3>
-                            <dl class="mt-3 space-y-3 text-sm">
-                                <div>
-                                    <dt class="text-gray-500">Type de remise</dt>
-                                    <dd class="font-medium">{{ $commercialConditions['discount_type'] }}</dd>
+                                <div class="mt-2 space-y-0.5 text-sm leading-6 text-c2me-text">
+                                    @foreach (\App\Filament\Pages\Clients\ClientDossierPresenter::addressLines($billingAddress) as $line)
+                                        <div class="break-words">{{ $line }}</div>
+                                    @endforeach
                                 </div>
-                                <div>
-                                    <dt class="text-gray-500">Valeur de la remise</dt>
-                                    <dd class="font-medium">{{ $commercialConditions['discount_value'] ?? 'Non renseignée' }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-gray-500">Catégorie tarifaire</dt>
-                                    <dd class="font-medium">{{ $commercialConditions['pricing_category'] }}</dd>
-                                </div>
-                            </dl>
-                        </div>
+                            @elseif ($commercialConditions['billing_address_missing'])
+                                <p class="text-sm leading-6 text-c2me-text-muted">
+                                    Adresse de facturation indisponible.
+                                </p>
+                            @else
+                                <p class="text-sm leading-6 text-c2me-text-muted">Non renseignée.</p>
+                            @endif
+                        </x-c2me.info-card>
 
-                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
-                            <h3 class="font-medium">Devise</h3>
-                            <div class="mt-3 text-sm">
-                                <span class="font-medium">{{ $commercialConditions['currency'] }}</span>
-                            </div>
-                        </div>
+                        <x-c2me.info-card title="Pénalités et indemnités" icon="heroicon-o-exclamation-triangle">
+                            <x-c2me.info-grid
+                                :columns="1"
+                                empty-value="Non renseigné"
+                                :items="[
+                                    ['label' => 'Taux des pénalités de retard', 'value' => $commercialConditions['late_payment_penalty_rate']],
+                                    ['label' => 'Indemnité forfaitaire de recouvrement', 'value' => $commercialConditions['recovery_fee_amount']],
+                                ]"
+                            />
+                        </x-c2me.info-card>
 
-                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
-                            <h3 class="font-medium">Notes de facturation</h3>
-                            <div class="mt-3 text-sm">
-                                @if (filled($commercialConditions['billing_notes']))
-                                    <p class="whitespace-pre-line">{{ $commercialConditions['billing_notes'] }}</p>
-                                @else
-                                    <p class="text-gray-500">Non renseignées.</p>
-                                @endif
-                            </div>
-                        </div>
+                        <x-c2me.info-card title="Remises et conditions tarifaires" icon="heroicon-o-tag">
+                            <x-c2me.info-grid
+                                :columns="1"
+                                empty-value="Non renseignée"
+                                :items="[
+                                    ['label' => 'Type de remise', 'value' => $commercialConditions['discount_type']],
+                                    ['label' => 'Valeur de la remise', 'value' => $commercialConditions['discount_value'] ?? 'Non renseignée'],
+                                    ['label' => 'Catégorie tarifaire', 'value' => $commercialConditions['pricing_category']],
+                                ]"
+                            />
+                        </x-c2me.info-card>
 
-                        <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10 md:col-span-2">
-                            <h3 class="font-medium">Notes commerciales</h3>
-                            <div class="mt-3 text-sm">
-                                @if (filled($commercialConditions['commercial_notes']))
-                                    <p class="whitespace-pre-line">{{ $commercialConditions['commercial_notes'] }}</p>
-                                @else
-                                    <p class="text-gray-500">Non renseignées.</p>
-                                @endif
-                            </div>
-                        </div>
+                        <x-c2me.info-card title="Devise" icon="heroicon-o-currency-euro">
+                            <x-c2me.info-grid
+                                :columns="1"
+                                empty-value="Non renseigné"
+                                :items="[
+                                    ['label' => 'Devise de facturation', 'value' => $commercialConditions['currency']],
+                                ]"
+                            />
+                        </x-c2me.info-card>
+
+                        <x-c2me.info-card title="Notes de facturation" icon="heroicon-o-document-text">
+                            @if (filled($commercialConditions['billing_notes']))
+                                <p class="leading-6 break-words whitespace-pre-line text-c2me-text">
+                                    {{ $commercialConditions['billing_notes'] }}
+                                </p>
+                            @else
+                                <p class="leading-6 text-c2me-text-muted">Non renseignées.</p>
+                            @endif
+                        </x-c2me.info-card>
+
+                        <x-c2me.info-card title="Notes commerciales" icon="heroicon-o-chat-bubble-left-right" class="lg:col-span-2">
+                            @if (filled($commercialConditions['commercial_notes']))
+                                <p class="leading-6 break-words whitespace-pre-line text-c2me-text">
+                                    {{ $commercialConditions['commercial_notes'] }}
+                                </p>
+                            @else
+                                <p class="leading-6 text-c2me-text-muted">Non renseignées.</p>
+                            @endif
+                        </x-c2me.info-card>
                     </div>
-                @endif
-            </x-filament::section>
+                </div>
+            @endif
         @elseif ($activeTab === 'notes')
-            <x-filament::section heading="Notes">
+            <div class="space-y-4">
                 @if ($canUpdateClient && $canViewNotes)
-                    <div class="mb-4 flex justify-end">
+                    <div class="flex justify-end">
                         <x-filament::button
                             size="sm"
                             icon="heroicon-o-plus"
@@ -759,93 +748,127 @@
                 @endif
 
                 @forelse ($notes as $note)
-                    <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                        <div class="flex flex-wrap justify-between gap-2 text-sm text-gray-500">
-                            <span>{{ $note->user?->name ?: 'Utilisateur inconnu' }}</span>
+                    <article
+                        wire:key="client-note-{{ $note->getKey() }}"
+                        class="rounded-c2me-lg border border-c2me-border bg-c2me-surface p-4 shadow-c2me-xs sm:p-5"
+                    >
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-c2me-text-subtle">
+                            <span class="font-medium text-c2me-text-muted">
+                                {{ $note->user?->name ?: 'Utilisateur inconnu' }}
+                            </span>
                             <span>{{ $note->noted_at?->format('d/m/Y H:i') }}</span>
                         </div>
-                        <p class="mt-2 whitespace-pre-line">{{ $note->content }}</p>
-                    </div>
+
+                        <p class="mt-3 text-sm leading-6 break-words whitespace-pre-line text-c2me-text">
+                            {{ $note->content }}
+                        </p>
+                    </article>
                 @empty
-                    <p class="text-sm text-gray-500">Aucune note renseignée.</p>
+                    <x-c2me.empty-state
+                        icon="heroicon-o-pencil-square"
+                        title="Aucune note"
+                        description="Aucune note renseignée."
+                    />
                 @endforelse
-            </x-filament::section>
+            </div>
         @elseif ($activeTab === 'history')
-            <x-filament::section heading="Historique">
-                @forelse ($history as $entry)
-                    @if ($entry->note)
-                        <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <x-filament::badge color="gray">{{ $entry->category }}</x-filament::badge>
-                                    <span class="font-medium">Note ajoutée</span>
-                                    <span class="text-sm text-gray-500 dark:text-gray-400">{{ $entry->subjectLabel }}</span>
-                                </div>
-                                <div class="text-sm text-gray-500 dark:text-gray-400">
-                                    {{ $entry->note->noted_at?->format('d/m/Y H:i') }}
-                                </div>
+            @if ($historyGroups === [])
+                <x-c2me.empty-state
+                    icon="heroicon-o-clock"
+                    title="Aucun événement"
+                    description="Aucun événement enregistré."
+                />
+            @else
+                <div class="space-y-6">
+                    @foreach ($historyGroups as $group)
+                        <section wire:key="client-history-day-{{ $group['date_key'] }}" class="space-y-3">
+                            <h3 class="text-xs font-semibold tracking-[0.12em] text-c2me-text-subtle uppercase">
+                                {{ $group['date_label'] }}
+                            </h3>
+
+                            <div class="space-y-3">
+                                @foreach ($group['entries'] as $entry)
+                                    <article
+                                        wire:key="client-history-{{ $entry['id'] }}"
+                                        class="rounded-c2me-lg border border-c2me-border bg-c2me-surface p-4 shadow-c2me-xs sm:p-5"
+                                    >
+                                        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                            <div class="min-w-0 space-y-2">
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <x-c2me.status-badge
+                                                        :label="$entry['category_label']"
+                                                        :color="$entry['category_color']"
+                                                        :icon="$entry['icon']"
+                                                    />
+
+                                                    <h4 class="text-sm font-semibold break-words text-c2me-text">
+                                                        {{ $entry['action_label'] }}
+                                                    </h4>
+
+                                                    @if (filled($entry['subject_label']))
+                                                        <span class="text-sm break-words text-c2me-text-muted">
+                                                            {{ $entry['subject_label'] }}
+                                                        </span>
+                                                    @endif
+                                                </div>
+
+                                                <p class="text-xs text-c2me-text-subtle">
+                                                    Par {{ $entry['actor_label'] }}
+                                                </p>
+                                            </div>
+
+                                            <p class="shrink-0 text-xs text-c2me-text-subtle">
+                                                {{ $entry['occurred_at_label'] }}
+                                            </p>
+                                        </div>
+
+                                        @if ($entry['is_note'])
+                                            <p class="mt-3 text-sm leading-6 break-words whitespace-pre-line text-c2me-text">
+                                                {{ $entry['content'] }}
+                                            </p>
+
+                                            @if (filled($entry['created_at_label']))
+                                                <p class="mt-2 text-xs text-c2me-text-subtle">
+                                                    {{ $entry['created_at_label'] }}
+                                                </p>
+                                            @endif
+                                        @else
+                                            @if (filled($entry['summary']))
+                                                <p class="mt-3 text-sm leading-6 text-c2me-text-muted">
+                                                    {{ $entry['summary'] }}
+                                                </p>
+                                            @endif
+
+                                            @if ($entry['changes'] !== [])
+                                                <dl class="mt-3 divide-y divide-c2me-border overflow-hidden rounded-c2me-md border border-c2me-border bg-c2me-surface-muted">
+                                                    @foreach ($entry['changes'] as $change)
+                                                        <div class="flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                                                            <dt class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                                                                {{ $change['label'] }}
+                                                            </dt>
+                                                            <dd class="text-sm break-words text-c2me-text">
+                                                                @if ($change['is_change'])
+                                                                    <span class="text-c2me-text-muted">Avant :</span>
+                                                                    <span>{{ $change['before'] ?? 'Non renseigné' }}</span>
+                                                                    <span aria-hidden="true" class="mx-1 text-c2me-text-subtle">→</span>
+                                                                    <span class="sr-only">Après :</span>
+                                                                    <span class="font-medium">{{ $change['after'] ?? 'Non renseigné' }}</span>
+                                                                @else
+                                                                    <span class="font-medium">{{ $change['after'] ?? 'Non renseigné' }}</span>
+                                                                @endif
+                                                            </dd>
+                                                        </div>
+                                                    @endforeach
+                                                </dl>
+                                            @endif
+                                        @endif
+                                    </article>
+                                @endforeach
                             </div>
-
-                            <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                                {{ $entry->note->user?->name ?: 'Utilisateur inconnu' }}
-                            </div>
-
-                            <p class="mt-2 whitespace-pre-line">{{ $entry->note->content }}</p>
-
-                            @if ($entry->note->created_at && $entry->note->noted_at && ! $entry->note->created_at->equalTo($entry->note->noted_at))
-                                <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                    Créée le {{ $entry->note->created_at->format('d/m/Y H:i') }}
-                                </div>
-                            @endif
-                        </div>
-                    @else
-                        @php
-                            $log = $entry->log;
-                            $actionLabel = match ($log->action) {
-                                'archived' => 'Archivage',
-                                'restored' => 'Restauration',
-                                'client.created' => 'Création du client',
-                                'client.updated' => 'Modification du client',
-                                'client_establishment.created' => 'Création d’un établissement',
-                                'client_establishment.updated' => 'Modification d’un établissement',
-                                'client_contact.created' => 'Création d’un contact',
-                                'client_contact.updated' => 'Modification d’un contact',
-                                'client_address.created' => 'Création d’une adresse',
-                                'client_address.updated' => 'Modification d’une adresse',
-                                'client_commercial_condition.created' => 'Création des conditions commerciales',
-                                'client_commercial_condition.updated' => 'Modification des conditions commerciales',
-                                default => $log->action,
-                            };
-                        @endphp
-                        <div class="border-b border-gray-200 py-4 last:border-0 dark:border-white/10">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <x-filament::badge color="gray">{{ $entry->category }}</x-filament::badge>
-                                    <span class="font-medium">{{ $actionLabel }}</span>
-                                    <span class="text-sm text-gray-500 dark:text-gray-400">{{ $entry->subjectLabel }}</span>
-                                </div>
-                                <div class="text-sm text-gray-500 dark:text-gray-400">
-                                    {{ $log->occurred_at?->format('d/m/Y H:i') }}
-                                </div>
-                            </div>
-
-                            <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                                {{ $log->actor?->name ?: 'Utilisateur inconnu' }}
-                            </div>
-
-                            @if (filled($log->context))
-                                <div class="mt-1 flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
-                                    @foreach ($log->context as $key => $value)
-                                        <span>{{ $key }} : {{ is_scalar($value) || $value === null ? ($value ?? '—') : json_encode($value) }}</span>
-                                    @endforeach
-                                </div>
-                            @endif
-                        </div>
-                    @endif
-                @empty
-                    <p class="text-sm text-gray-500">Aucun événement enregistré.</p>
-                @endforelse
-            </x-filament::section>
+                        </section>
+                    @endforeach
+                </div>
+            @endif
         @endif
     </div>
 </x-filament-panels::page>

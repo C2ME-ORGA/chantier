@@ -1,3 +1,5 @@
 <x-filament-panels::page>
-    {{ $this->table }}
+    <div class="c2me-identity-page space-y-6">
+        {{ $this->table }}
+    </div>
 </x-filament-panels::page>

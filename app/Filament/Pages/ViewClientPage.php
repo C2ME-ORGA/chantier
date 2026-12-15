@@ -28,7 +28,9 @@ use App\Domains\Clients\Models\ClientEstablishment;
 use App\Domains\Clients\Services\ClientActivityTimeline;
 use App\Domains\Clients\Services\ClientCommercialConditionPresenter;
 use App\Domains\Clients\Services\ClientCustomFieldValuesPresenter;
+use App\Filament\Pages\Clients\ClientActivityPresenter;
 use App\Filament\Pages\Clients\ClientCommercialConditionFormSchema;
+use App\Filament\Pages\Clients\ClientDossierPresenter;
 use App\Filament\Pages\Clients\ClientFormErrors;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -43,6 +45,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -120,6 +123,26 @@ class ViewClientPage extends Page
         return $name !== '' ? $name : $this->record->reference;
     }
 
+    public function getHeader(): ?View
+    {
+        $this->authorizeRecordAccess();
+
+        return view('filament.pages.clients.partials.detail-header', [
+            'client' => $this->record,
+            'displayName' => $this->getTitle(),
+            'typeLabel' => ClientDossierPresenter::typeLabel($this->record->type),
+            'typeColor' => ClientDossierPresenter::typeColor($this->record->type),
+            'statusLabel' => ClientDossierPresenter::statusLabel($this->record),
+            'statusColor' => ClientDossierPresenter::statusColor($this->record),
+            'isArchived' => $this->record->archived_at !== null,
+            'archivedAt' => $this->record->archived_at,
+            'canUpdateClient' => $this->canUpdateClient(),
+            'canArchiveClient' => $this->canArchiveClient(),
+            'canRestoreClient' => $this->canRestoreClient(),
+            'canMergeClient' => $this->canMergeClient(),
+        ]);
+    }
+
     public function updatedActiveTab(string $tab): void
     {
         $allowedTabs = ['general', 'establishments', 'contacts', 'addresses', 'custom_fields', 'commercial_conditions', 'notes', 'history'];
@@ -173,9 +196,31 @@ class ViewClientPage extends Page
         $this->authorizeRecordAccess();
 
         $activeTab = $this->activeTab;
+        $history = collect();
+        $historyGroups = [];
+
+        if ($activeTab === 'history') {
+            $history = app(ClientActivityTimeline::class)->forClientWithChildren(
+                client: $this->record,
+                includeContacts: $this->canViewContacts(),
+                includeArchivedChildren: $this->canViewArchives(),
+                includeCommercialConditions: $this->canViewCommercialConditions(),
+                includeNotes: $this->canViewNotes(),
+            );
+            $historyGroups = app(ClientActivityPresenter::class)->present(
+                $history,
+                $this->historyEstablishmentNames(),
+                $this->historyDefaultCurrency(),
+            );
+        }
 
         return [
             'client' => $this->record,
+            'displayName' => ClientDossierPresenter::displayName($this->record),
+            'typeLabel' => ClientDossierPresenter::typeLabel($this->record->type),
+            'typeColor' => ClientDossierPresenter::typeColor($this->record->type),
+            'statusLabel' => ClientDossierPresenter::statusLabel($this->record),
+            'statusColor' => ClientDossierPresenter::statusColor($this->record),
             'canViewContacts' => $this->canViewContacts(),
             'canViewNotes' => $this->canViewNotes(),
             'canViewArchives' => $this->canViewArchives(),
@@ -209,15 +254,8 @@ class ViewClientPage extends Page
             'establishmentAddresses' => $activeTab === 'addresses'
                 ? $this->establishmentAddressesForDisplay()
                 : collect(),
-            'history' => $activeTab === 'history'
-                ? app(ClientActivityTimeline::class)->forClientWithChildren(
-                    client: $this->record,
-                    includeContacts: $this->canViewContacts(),
-                    includeArchivedChildren: $this->canViewArchives(),
-                    includeCommercialConditions: $this->canViewCommercialConditions(),
-                    includeNotes: $this->canViewNotes(),
-                )
-                : collect(),
+            'history' => $history,
+            'historyGroups' => $historyGroups,
             'notes' => $activeTab === 'notes' && $this->canViewNotes()
                 ? $this->record->notes->sortByDesc('noted_at')->values()
                 : collect(),
@@ -225,6 +263,36 @@ class ViewClientPage extends Page
                 ? app(ClientCustomFieldValuesPresenter::class)->forClient($this->record)
                 : [],
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function historyEstablishmentNames(): array
+    {
+        $query = $this->canViewArchives()
+            ? ClientEstablishment::withArchived()
+            : ClientEstablishment::query();
+
+        return $query
+            ->where('client_id', $this->record->getKey())
+            ->orderBy('id')
+            ->get(['id', 'name'])
+            ->mapWithKeys(static fn (ClientEstablishment $establishment): array => [
+                (int) $establishment->getKey() => trim((string) $establishment->name) ?: 'Établissement sans nom',
+            ])
+            ->all();
+    }
+
+    private function historyDefaultCurrency(): string
+    {
+        if (! $this->canViewCommercialConditions()) {
+            return 'EUR';
+        }
+
+        $currency = $this->record->commercialConditions?->currency;
+
+        return is_string($currency) && trim($currency) !== '' ? trim($currency) : 'EUR';
     }
 
     /**

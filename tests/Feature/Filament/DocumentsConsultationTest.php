@@ -3,6 +3,7 @@
 use App\Domains\Clients\Models\Client;
 use App\Domains\Documents\Services\DocumentVersionHistoryReader;
 use App\Filament\Pages\DocumentsPage;
+use App\Filament\Pages\ViewClientPage;
 use App\Filament\Pages\ViewDocumentPage;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
@@ -20,6 +21,9 @@ beforeEach(function (): void {
 it('affiche la liste des documents avec les informations attendues', function (): void {
     $director = DocumentsFilamentFixture::director();
     $client = Client::factory()->create();
+    $client->companyDetails()->create([
+        'legal_name' => 'Bâtir Ouest Construction',
+    ]);
     $document = DocumentsFilamentFixture::document($client, [
         'title' => 'Contrat principal',
         'original_name' => 'contrat.pdf',
@@ -31,17 +35,26 @@ it('affiche la liste des documents avec les informations attendues', function ()
 
     $component = Livewire::actingAs($director)
         ->test(DocumentsPage::class)
+        ->assertSee('Documents')
+        ->assertSee('Référentiel documentaire')
+        ->assertSee('Tous les statuts sont affichés par défaut')
+        ->assertSee('Filtres')
+        ->assertSee('Rechercher un document', false)
         ->assertCanSeeTableRecords([$document->id])
         ->assertTableColumnStateSet('versions_count', 2, $document->id)
-        ->assertTableColumnStateSet('latest_version_number', 2, $document->id)
-        ->assertTableColumnFormattedStateSet('client_id', 'Client #'.$client->id, $document->id)
+        ->assertTableColumnFormattedStateSet('client_name', 'Bâtir Ouest Construction', $document->id)
+        ->assertTableColumnFormattedStateSet('type', 'Contrat', $document->id)
         ->assertTableColumnFormattedStateSet('status', 'Actif', $document->id);
 
     expect($component->html())
         ->toContain('Contrat principal')
         ->toContain('contrat.pdf')
-        ->toContain('application/pdf')
-        ->toContain(ViewDocumentPage::getUrl(['document' => $document->id]));
+        ->toContain($client->reference)
+        ->toContain(ViewDocumentPage::getUrl(['document' => $document->id]))
+        ->toContain(ViewClientPage::getUrl(['client' => $client->id]))
+        ->not->toContain('Documents Page')
+        ->not->toContain('Client #'.$client->id)
+        ->not->toContain('application/pdf');
 });
 
 it('affiche les documents archivés par défaut', function (): void {
@@ -56,6 +69,21 @@ it('affiche les documents archivés par défaut', function (): void {
         ->test(DocumentsPage::class)
         ->assertCanSeeTableRecords([$document->id])
         ->assertTableColumnFormattedStateSet('status', 'Archivé', $document->id);
+
+    $this->actingAs($director)
+        ->get(ViewDocumentPage::getUrl(['document' => $document->id]))
+        ->assertOk()
+        ->assertSee('Document archivé')
+        ->assertSee('Archivé');
+});
+
+it('affiche un état vide explicite sans document', function (): void {
+    $director = DocumentsFilamentFixture::director();
+
+    Livewire::actingAs($director)
+        ->test(DocumentsPage::class)
+        ->assertSee('Aucun document')
+        ->assertSee('Aucun document ne correspond à votre recherche ou à vos filtres.');
 });
 
 it('recherche dans les champs pris en charge par le lecteur', function (): void {
@@ -95,7 +123,7 @@ it('filtre la liste par statut', function (): void {
         ->assertCanNotSeeTableRecords([$active->id]);
 });
 
-it('filtre la liste par type exact', function (): void {
+it('filtre la liste par type exact et affiche un indicateur traduit', function (): void {
     $director = DocumentsFilamentFixture::director();
     $client = Client::factory()->create();
     $plan = DocumentsFilamentFixture::document($client, [
@@ -107,17 +135,25 @@ it('filtre la liste par type exact', function (): void {
         'type' => 'contrat',
     ]);
 
-    Livewire::actingAs($director)
+    $component = Livewire::actingAs($director)
         ->test(DocumentsPage::class)
         ->filterTable('type', ['type' => 'plan'])
+        ->assertSee('Catégorie : Plan')
         ->assertCanSeeTableRecords([$plan->id])
         ->assertCanNotSeeTableRecords([$contract->id]);
+
+    $component
+        ->resetTableFilters()
+        ->assertDontSee('Catégorie : Plan')
+        ->assertCanSeeTableRecords([$plan->id, $contract->id]);
 });
 
 it('filtre la liste par identifiant client', function (): void {
     $director = DocumentsFilamentFixture::director();
     $clientA = Client::factory()->create();
+    $clientA->companyDetails()->create(['legal_name' => 'Client Alpha']);
     $clientB = Client::factory()->create();
+    $clientB->companyDetails()->create(['legal_name' => 'Client Beta']);
     $documentA = DocumentsFilamentFixture::document($clientA, [
         'title' => 'Document client A',
     ]);
@@ -131,6 +167,7 @@ it('filtre la liste par identifiant client', function (): void {
 
     $component
         ->filterTable('client_id', ['client_id' => (string) $clientA->id])
+        ->assertSee('Client : '.$clientA->reference.' — Client Alpha')
         ->assertCanSeeTableRecords([$documentA->id])
         ->assertCanNotSeeTableRecords([$documentB->id]);
 });
@@ -172,6 +209,40 @@ it('pagine la liste avec la page courante de la table Filament', function (): vo
         ->assertCanNotSeeTableRecords([$alpha->id]);
 });
 
+it('ne charge les résumés clients qu une fois par page de liste', function (): void {
+    $director = DocumentsFilamentFixture::director();
+    $documentIds = [];
+
+    foreach (range(1, 4) as $index) {
+        $client = Client::factory()->create();
+        $client->companyDetails()->create(['legal_name' => 'Client '.$index]);
+        $documentIds[] = DocumentsFilamentFixture::document($client, [
+            'title' => 'Document '.$index,
+        ])->id;
+    }
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    try {
+        Livewire::actingAs($director)
+            ->test(DocumentsPage::class)
+            ->assertCanSeeTableRecords($documentIds);
+    } finally {
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+    }
+
+    $clientQueries = collect($queries)->filter(
+        fn (array $query): bool => preg_match(
+            '/from "(clients|client_company_details|client_individual_details)"/',
+            (string) $query['query'],
+        ) === 1,
+    );
+
+    expect($clientQueries->count())->toBeLessThanOrEqual(3);
+});
+
 it('n expose pas les données de stockage dans la liste', function (): void {
     $director = DocumentsFilamentFixture::director();
     $client = Client::factory()->create();
@@ -189,16 +260,22 @@ it('n expose pas les données de stockage dans la liste', function (): void {
 });
 
 it('affiche le détail du document et sa dernière version', function (): void {
-    $director = DocumentsFilamentFixture::director();
+    $director = User::factory()->create(['name' => 'Camille Durand']);
+    $director->assignRole('DIR');
+    $director->saveAppAuthenticationSecret('test-totp-secret');
+    $uploader = User::factory()->create(['name' => 'Jean Martin']);
+
     $client = Client::factory()->create();
-    $user = DocumentsFilamentFixture::director();
+    $client->companyDetails()->create([
+        'legal_name' => 'Bâtir Ouest Construction',
+    ]);
     $document = DocumentsFilamentFixture::document($client, [
         'title' => 'Dossier principal',
         'description' => 'Description du dossier',
         'original_name' => 'dossier.pdf',
         'type' => 'contrat',
         'status' => 'active',
-        'created_by_user_id' => $user->id,
+        'created_by_user_id' => $director->id,
     ]);
     DocumentsFilamentFixture::version($document, 1, [
         'original_name' => 'dossier-v1.pdf',
@@ -208,34 +285,122 @@ it('affiche le détail du document et sa dernière version', function (): void {
         'original_name' => 'dossier-v2.pdf',
         'size_bytes' => 2048,
         'issued_at' => now(),
-        'uploaded_by_user_id' => $user->id,
+        'uploaded_by_user_id' => $uploader->id,
     ]);
 
     $latestUrl = route('filament.admin.documents.versions.download', [
         'document' => $document->id,
         'version' => $latest->id,
     ]);
+    $clientUrl = ViewClientPage::getUrl(['client' => $client->id]);
 
     $this->actingAs($director)
         ->get(ViewDocumentPage::getUrl(['document' => $document->id]))
         ->assertOk()
-        ->assertSee('Document #'.$document->id)
+        ->assertDontSee('Document #'.$document->id)
         ->assertSee('Dossier principal')
         ->assertSee('Description du dossier')
-        ->assertSee('Client #'.$client->id)
+        ->assertSee('Bâtir Ouest Construction')
+        ->assertSee($client->reference)
+        ->assertDontSee('Client #'.$client->id)
+        ->assertSee('Contrat')
         ->assertSee('Actif')
-        ->assertSee('dossier.pdf')
-        ->assertSee('application/pdf')
-        ->assertSee('Dernière version')
-        ->assertSee('dossier-v2.pdf')
+        ->assertSeeInOrder([
+            'Nom original',
+            'dossier.pdf',
+            'Nom du fichier de la dernière version',
+            'dossier-v2.pdf',
+        ])
+        ->assertSee('PDF')
+        ->assertDontSee('application/pdf')
         ->assertSee(Number::fileSize(2048, precision: 1, maxPrecision: 1))
+        ->assertSee('Version courante')
+        ->assertSee('Version 2')
+        ->assertSee('Historique des versions')
         ->assertSee('Télécharger la dernière version')
         ->assertSee($latestUrl)
+        ->assertSee('Retour à la liste')
+        ->assertSee('Voir la fiche client')
+        ->assertSee($clientUrl, false)
+        ->assertSee('Entreprise')
+        ->assertSeeInOrder([
+            'Créateur',
+            'Camille Durand',
+            'Auteur de la dernière modification',
+            'Non disponible',
+            'Auteur du dernier dépôt',
+            'Jean Martin',
+        ])
         ->assertDontSee($latest->checksum_sha256)
         ->assertDontSee($latest->storage_path)
         ->assertDontSee($latest->storage_name)
         ->assertDontSee($latest->storage_operation_id)
-        ->assertDontSee('Utilisateur #'.$user->id);
+        ->assertDontSee('Utilisateur #'.$director->id)
+        ->assertDontSee('Utilisateur #'.$uploader->id);
+});
+
+it('affiche le dernier déposant sans confondre avec la dernière modification ni exposer l historique sans permission', function (): void {
+    $viewer = DocumentsFilamentFixture::user('documents.documents.view');
+    $creator = User::factory()->create(['name' => 'Camille Durand']);
+    $previousDepositor = User::factory()->create(['name' => 'Ancien Déposant']);
+    $lastDepositor = User::factory()->create(['name' => 'Jean Martin']);
+    $client = Client::factory()->create();
+    $document = DocumentsFilamentFixture::document($client, [
+        'original_name' => 'contrat-initial.pdf',
+        'created_by_user_id' => $creator->id,
+    ]);
+    DocumentsFilamentFixture::version($document, 1, [
+        'original_name' => 'contrat-v1.pdf',
+        'uploaded_by_user_id' => $previousDepositor->id,
+    ]);
+    DocumentsFilamentFixture::version($document, 2, [
+        'original_name' => 'contrat-revise.pdf',
+        'uploaded_by_user_id' => $lastDepositor->id,
+    ]);
+
+    $this->actingAs($viewer)
+        ->get(ViewDocumentPage::getUrl(['document' => $document->id]))
+        ->assertOk()
+        ->assertSeeInOrder([
+            'Nom original',
+            'contrat-initial.pdf',
+            'Nom du fichier de la dernière version',
+            'contrat-revise.pdf',
+        ])
+        ->assertSeeInOrder([
+            'Créateur',
+            'Camille Durand',
+            'Auteur de la dernière modification',
+            'Non disponible',
+            'Auteur du dernier dépôt',
+            'Jean Martin',
+        ])
+        ->assertDontSee('Historique des versions')
+        ->assertDontSee('Ancien Déposant');
+});
+
+it('gère l absence d auteur du dernier dépôt sans créer de doublon de nom de fichier', function (): void {
+    $viewer = DocumentsFilamentFixture::user('documents.documents.view');
+    $client = Client::factory()->create();
+    $document = DocumentsFilamentFixture::document($client, [
+        'original_name' => 'plan.pdf',
+    ]);
+    DocumentsFilamentFixture::version($document, 1, [
+        'original_name' => 'plan.pdf',
+        'uploaded_by_user_id' => null,
+    ]);
+
+    $this->actingAs($viewer)
+        ->get(ViewDocumentPage::getUrl(['document' => $document->id]))
+        ->assertOk()
+        ->assertSee('Nom original')
+        ->assertDontSee('Nom du fichier de la dernière version')
+        ->assertSeeInOrder([
+            'Auteur de la dernière modification',
+            'Non disponible',
+            'Auteur du dernier dépôt',
+            'Non renseigné',
+        ]);
 });
 
 it('affiche un état sans version pour un document sans version', function (): void {
@@ -246,8 +411,11 @@ it('affiche un état sans version pour un document sans version', function (): v
     $this->actingAs($director)
         ->get(ViewDocumentPage::getUrl(['document' => $document->id]))
         ->assertOk()
-        ->assertSee('Aucune version disponible.')
+        ->assertSee('Aucune version disponible')
+        ->assertSee('Aucune version')
+        ->assertSee('Ce document ne possède aucune version enregistrée.')
         ->assertSee('Historique des versions')
+        ->assertSeeInOrder(['Auteur de la dernière modification', 'Non disponible', 'Auteur du dernier dépôt', 'Non renseigné'])
         ->assertDontSee('Télécharger la dernière version');
 });
 
@@ -259,15 +427,20 @@ it('retourne 404 pour un document inexistant', function (): void {
         ->assertNotFound();
 });
 
-it('affiche l historique des versions dans l ordre décroissant', function (): void {
-    $director = DocumentsFilamentFixture::director();
+it('affiche l historique des versions dans l ordre décroissant avec auteurs et version courante', function (): void {
+    $director = User::factory()->create(['name' => 'Camille Durand']);
+    $director->assignRole('DIR');
+    $director->saveAppAuthenticationSecret('test-totp-secret');
+
     $client = Client::factory()->create();
     $document = DocumentsFilamentFixture::document($client);
     $first = DocumentsFilamentFixture::version($document, 1, [
         'original_name' => 'version-1.pdf',
+        'uploaded_by_user_id' => null,
     ]);
     $second = DocumentsFilamentFixture::version($document, 2, [
         'original_name' => 'version-2.pdf',
+        'uploaded_by_user_id' => null,
     ]);
     $third = DocumentsFilamentFixture::version($document, 3, [
         'original_name' => 'version-3.pdf',
@@ -278,13 +451,19 @@ it('affiche l historique des versions dans l ordre décroissant', function (): v
         ->test(ViewDocumentPage::class, ['document' => $document->id])
         ->assertSee('Historique des versions')
         ->assertCanSeeTableRecords([$third->id, $second->id, $first->id], inOrder: true)
-        ->assertTableColumnStateSet('version_number', 3, $third->id);
+        ->assertTableColumnStateSet('version_number', 3, $third->id)
+        ->assertTableColumnFormattedStateSet('version_number', 'v3', $third->id)
+        ->assertTableColumnFormattedStateSet('is_current', 'Version courante', $third->id)
+        ->assertTableColumnFormattedStateSet('is_current', 'Historique', $first->id)
+        ->assertTableColumnStateSet('uploaded_by_name', 'Camille Durand', $third->id)
+        ->assertTableColumnStateSet('uploaded_by_name', 'Non renseigné', $first->id);
 
     expect($component->html())
         ->not->toContain($third->checksum_sha256)
         ->not->toContain($third->storage_path)
         ->not->toContain($third->storage_name)
         ->not->toContain($third->storage_operation_id)
+        ->not->toContain('application/pdf')
         ->not->toContain('Utilisateur #'.$director->id);
 });
 
@@ -319,6 +498,33 @@ it('affiche l action de téléchargement d une version avec l URL attendue', fun
         ->test(ViewDocumentPage::class, ['document' => $document->id])
         ->assertActionVisible(TestAction::make('download')->table($version->id))
         ->assertActionHasUrl(TestAction::make('download')->table($version->id), $url);
+});
+
+it('ne divulgue pas le client sans permission de consultation client', function (): void {
+    $user = DocumentsFilamentFixture::user('documents.documents.view');
+    $client = Client::factory()->create();
+    $client->companyDetails()->create([
+        'legal_name' => 'Client Confidentiel',
+    ]);
+    $document = DocumentsFilamentFixture::document($client);
+
+    Livewire::actingAs($user)
+        ->test(DocumentsPage::class)
+        ->assertCanSeeTableRecords([$document->id])
+        ->assertSee('Non consultable')
+        ->assertDontSee('Client Confidentiel')
+        ->assertDontSee($client->reference)
+        ->assertDontSee('Client #'.$client->id);
+
+    $this->actingAs($user)
+        ->get(ViewDocumentPage::getUrl(['document' => $document->id]))
+        ->assertOk()
+        ->assertSee('Non consultable avec vos permissions')
+        ->assertSee('Les informations du client associé ne sont pas consultables avec vos permissions actuelles.')
+        ->assertDontSee('Client Confidentiel')
+        ->assertDontSee($client->reference)
+        ->assertDontSee('Client #'.$client->id)
+        ->assertDontSee('Voir la fiche client');
 });
 
 it('ne sollicite pas le lecteur d historique sans permission de versions', function (): void {

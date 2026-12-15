@@ -1,132 +1,144 @@
 <x-filament-panels::page>
-    <div class="space-y-6">
-        <div class="flex flex-wrap items-start justify-between gap-4">
-            <div>
-                <div class="text-sm text-gray-500 dark:text-gray-400">
-                    Document #{{ $document->id }}
-                </div>
-                <h2 class="mt-1 text-xl font-semibold text-gray-950 dark:text-white">
-                    {{ $document->title }}
-                </h2>
-                <div class="mt-2 flex flex-wrap items-center gap-2">
-                    <x-filament::badge color="info">
-                        {{ $document->type }}
-                    </x-filament::badge>
-                    <x-filament::badge :color="$statusColor">
-                        {{ $statusLabel }}
-                    </x-filament::badge>
-                </div>
+    <div class="c2me-document-detail space-y-6">
+        <div class="grid gap-6 lg:grid-cols-3">
+            <div class="space-y-6 lg:col-span-2">
+                <x-c2me.info-card
+                    title="Identification"
+                    icon="heroicon-o-identification"
+                >
+                    <x-c2me.info-grid
+                        :columns="2"
+                        :items="[
+                            [
+                                'label' => 'Client',
+                                'value' => $clientSummary !== null
+                                    ? $clientSummary->displayName.' ('.$clientSummary->reference.')'
+                                    : ($canViewClient ? 'Client indisponible' : 'Non consultable'),
+                            ],
+                            ['label' => 'Catégorie', 'value' => $categoryLabel],
+                            ['label' => 'Statut', 'value' => $statusLabel],
+                        ]"
+                    />
+
+                    <div class="mt-5 border-t border-c2me-border pt-4">
+                        <p class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                            Description
+                        </p>
+                        <p class="mt-1 text-sm leading-6 break-words whitespace-pre-line text-c2me-text">
+                            {{ filled($document->description) ? $document->description : 'Non renseignée' }}
+                        </p>
+                    </div>
+                </x-c2me.info-card>
+
+                @php
+                    $fileItems = [
+                        ['label' => 'Nom original', 'value' => $document->originalName],
+                    ];
+
+                    if (
+                        $document->latestVersion !== null
+                        && $document->latestVersion->originalName !== $document->originalName
+                    ) {
+                        $fileItems[] = [
+                            'label' => 'Nom du fichier de la dernière version',
+                            'value' => $document->latestVersion->originalName,
+                        ];
+                    }
+
+                    $fileItems = array_merge($fileItems, [
+                        ['label' => 'Type de fichier', 'value' => $fileTypeLabel],
+                        ['label' => 'Taille', 'value' => $fileSizeLabel],
+                        ['label' => 'Version courante', 'value' => $currentVersionLabel],
+                        [
+                            'label' => 'Date d’émission',
+                            'value' => $document->latestVersion?->issuedAt?->format('d/m/Y H:i'),
+                        ],
+                    ]);
+                @endphp
+
+                <x-c2me.info-card
+                    title="Fichier"
+                    icon="heroicon-o-document-text"
+                >
+                    <x-c2me.info-grid
+                        :columns="2"
+                        empty-value="Non renseignée"
+                        :items="$fileItems"
+                    />
+                </x-c2me.info-card>
             </div>
 
-            <x-filament::button
-                tag="a"
-                :href="\App\Filament\Pages\DocumentsPage::getUrl()"
-                color="gray"
-                outlined
-                icon="heroicon-o-arrow-left"
-            >
-                Retour à la liste
-            </x-filament::button>
+            <div class="space-y-6">
+                <x-c2me.info-card
+                    title="Client associé"
+                    icon="heroicon-o-building-office-2"
+                >
+                    @if ($clientSummary !== null)
+                        <x-c2me.info-grid
+                            :columns="1"
+                            :items="[
+                                ['label' => 'Référence', 'value' => $clientSummary->reference],
+                                ['label' => 'Nom', 'value' => $clientSummary->displayName],
+                                ['label' => 'Type de client', 'value' => $clientTypeLabel],
+                            ]"
+                        />
+
+                        @if ($clientUrl !== null)
+                            <div class="mt-5 border-t border-c2me-border pt-4">
+                                <x-filament::button
+                                    tag="a"
+                                    :href="$clientUrl"
+                                    color="gray"
+                                    outlined
+                                    size="sm"
+                                    icon="heroicon-o-arrow-top-right-on-square"
+                                >
+                                    Voir la fiche client
+                                </x-filament::button>
+                            </div>
+                        @endif
+                    @elseif ($canViewClient)
+                        <p class="text-sm leading-6 text-c2me-text-muted">
+                            Les informations de ce client sont momentanément indisponibles.
+                        </p>
+                    @else
+                        <p class="text-sm leading-6 text-c2me-text-muted">
+                            Les informations du client associé ne sont pas consultables avec vos permissions actuelles.
+                        </p>
+                    @endif
+                </x-c2me.info-card>
+
+                <x-c2me.info-card
+                    title="Traçabilité"
+                    icon="heroicon-o-clock"
+                >
+                    <x-c2me.info-grid
+                        :columns="1"
+                        empty-value="Non renseigné"
+                        :items="[
+                            ['label' => 'Créé le', 'value' => $document->createdAt?->format('d/m/Y H:i')],
+                            ['label' => 'Créateur', 'value' => $creatorName],
+                            ['label' => 'Dernière modification', 'value' => $document->updatedAt?->format('d/m/Y H:i')],
+                            ['label' => 'Auteur de la dernière modification', 'value' => 'Non disponible'],
+                            ['label' => 'Auteur du dernier dépôt', 'value' => $lastDepositAuthorName],
+                        ]"
+                    />
+                </x-c2me.info-card>
+            </div>
         </div>
 
-        <x-filament::section heading="Informations générales">
-            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Titre</dt>
-                    <dd class="font-medium">{{ $document->title }}</dd>
-                </div>
-                <div>
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Client</dt>
-                    <dd class="font-medium">Client #{{ $document->clientId }}</dd>
-                </div>
-                <div>
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Type</dt>
-                    <dd class="font-medium">{{ $document->type }}</dd>
-                </div>
-                <div>
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Statut</dt>
-                    <dd class="font-medium">{{ $statusLabel }}</dd>
-                </div>
-                <div>
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Nom original</dt>
-                    <dd class="font-medium">{{ $document->originalName }}</dd>
-                </div>
-                <div>
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Type MIME</dt>
-                    <dd class="font-medium">{{ $document->mimeType }}</dd>
-                </div>
-                <div>
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Nombre de versions</dt>
-                    <dd class="font-medium">{{ $document->versionsCount }}</dd>
-                </div>
-                <div>
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Créé le</dt>
-                    <dd class="font-medium">{{ $document->createdAt?->format('d/m/Y H:i') ?? '—' }}</dd>
-                </div>
-                <div>
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Modifié le</dt>
-                    <dd class="font-medium">{{ $document->updatedAt?->format('d/m/Y H:i') ?? '—' }}</dd>
-                </div>
-                <div class="sm:col-span-2">
-                    <dt class="text-sm text-gray-500 dark:text-gray-400">Description</dt>
-                    <dd class="whitespace-pre-line font-medium">{{ $document->description ?: '—' }}</dd>
-                </div>
-            </dl>
-        </x-filament::section>
-
-        <x-filament::section heading="Dernière version">
-            @if ($document->latestVersion !== null)
-                <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                        <dt class="text-sm text-gray-500 dark:text-gray-400">Version</dt>
-                        <dd class="font-medium">{{ $document->latestVersion->versionNumber }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-sm text-gray-500 dark:text-gray-400">Nom original</dt>
-                        <dd class="font-medium">{{ $document->latestVersion->originalName }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-sm text-gray-500 dark:text-gray-400">Type MIME</dt>
-                        <dd class="font-medium">{{ $document->latestVersion->mimeType }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-sm text-gray-500 dark:text-gray-400">Taille</dt>
-                        <dd class="font-medium">
-                            {{ \Illuminate\Support\Number::fileSize($document->latestVersion->sizeBytes, precision: 1, maxPrecision: 1) }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-sm text-gray-500 dark:text-gray-400">Émis le</dt>
-                        <dd class="font-medium">{{ $document->latestVersion->issuedAt?->format('d/m/Y H:i') ?? '—' }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-sm text-gray-500 dark:text-gray-400">Créé le</dt>
-                        <dd class="font-medium">{{ $document->latestVersion->createdAt?->format('d/m/Y H:i') ?? '—' }}</dd>
-                    </div>
-                </dl>
-
-                @if ($latestVersionDownloadUrl !== null)
-                    <div class="mt-4">
-                        <x-filament::button
-                            tag="a"
-                            :href="$latestVersionDownloadUrl"
-                            icon="heroicon-o-arrow-down-tray"
-                        >
-                            Télécharger la dernière version
-                        </x-filament::button>
-                    </div>
-                @endif
-            @else
-                <p class="text-sm text-gray-500 dark:text-gray-400">
-                    Aucune version disponible.
-                </p>
-            @endif
-        </x-filament::section>
-
         @if ($canViewVersions)
-            <x-filament::section heading="Historique des versions">
-                {{ $this->table }}
-            </x-filament::section>
+            <div id="document-versions" class="c2me-document-versions scroll-mt-24">
+                <x-c2me.info-card
+                    title="Historique des versions"
+                    description="Retrouvez les versions successives du document ; la version courante est la plus récente."
+                    icon="heroicon-o-clock"
+                >
+                    <div class="-mx-5 -my-5 sm:-mx-6 sm:-my-6">
+                        {{ $this->table }}
+                    </div>
+                </x-c2me.info-card>
+            </div>
         @endif
     </div>
 </x-filament-panels::page>

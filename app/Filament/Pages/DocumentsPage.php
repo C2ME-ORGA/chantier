@@ -2,10 +2,13 @@
 
 namespace App\Filament\Pages;
 
+use App\Domains\Clients\Contracts\ClientSummaries;
+use App\Domains\Clients\Contracts\ClientSummary;
 use App\Domains\Documents\Data\DocumentListCriteria;
 use App\Domains\Documents\Data\DocumentListItem;
 use App\Domains\Documents\Services\DocumentListReader;
 use App\Filament\Pages\Documents\DocumentStatusPresenter;
+use App\Filament\Pages\Documents\DocumentTypePresenter;
 use App\Filament\Pages\Documents\ReaderPagination;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -14,9 +17,12 @@ use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\Indicator;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use InvalidArgumentException;
@@ -37,9 +43,16 @@ class DocumentsPage extends Page implements HasTable
 
     protected static ?string $slug = 'documents';
 
+    protected static ?string $title = 'Documents';
+
     public static function canAccess(): bool
     {
         return Auth::user()?->can('documents.documents.view') ?? false;
+    }
+
+    public function getHeader(): ?View
+    {
+        return view('filament.pages.documents.partials.list-header');
     }
 
     public function hydrate(): void
@@ -69,79 +82,130 @@ class DocumentsPage extends Page implements HasTable
 
                 return ReaderPagination::atPage(
                     $page,
-                    fn (): LengthAwarePaginator => app(DocumentListReader::class)
-                        ->read($actor, $criteria)
-                        ->through(fn (DocumentListItem $item): array => $this->row($item)),
+                    function () use ($actor, $criteria): LengthAwarePaginator {
+                        $paginator = app(DocumentListReader::class)->read($actor, $criteria);
+
+                        return $this->withClientSummaries($paginator, $actor);
+                    },
                 );
             })
             ->columns([
                 TextColumn::make('title')
-                    ->label('Titre')
+                    ->label('Document')
                     ->weight('bold')
                     ->sortable()
+                    ->wrap()
+                    ->description(fn (array $record): ?string => filled($record['original_name'])
+                        ? (string) $record['original_name']
+                        : null)
                     ->url(fn (array $record): string => ViewDocumentPage::getUrl([
                         'document' => $record['id'],
                     ])),
-                TextColumn::make('client_id')
+                TextColumn::make('client_name')
                     ->label('Client')
-                    ->formatStateUsing(fn (int|string $state): string => 'Client #'.$state),
+                    ->weight('medium')
+                    ->wrap()
+                    ->description(fn (array $record): ?string => filled($record['client_reference'])
+                        ? (string) $record['client_reference']
+                        : null)
+                    ->url(fn (array $record): ?string => $record['client_url'])
+                    ->color(fn (array $record): ?string => filled($record['client_url']) ? 'primary' : null),
                 TextColumn::make('type')
-                    ->label('Type')
-                    ->badge(),
+                    ->label('Catégorie')
+                    ->badge()
+                    ->grow(false)
+                    ->formatStateUsing(fn (string $state): string => DocumentTypePresenter::label($state))
+                    ->color(fn (string $state): string => DocumentTypePresenter::color($state)),
                 TextColumn::make('status')
                     ->label('Statut')
                     ->badge()
+                    ->grow(false)
                     ->sortable()
                     ->formatStateUsing(fn (string $state): string => DocumentStatusPresenter::label($state))
                     ->color(fn (string $state): string => DocumentStatusPresenter::color($state)),
-                TextColumn::make('original_name')
-                    ->label('Nom original'),
-                TextColumn::make('mime_type')
-                    ->label('Type MIME'),
                 TextColumn::make('versions_count')
                     ->label('Versions')
+                    ->grow(false)
                     ->alignCenter(),
-                TextColumn::make('latest_version_number')
-                    ->label('Dernière version')
-                    ->placeholder('—')
-                    ->alignCenter(),
-                TextColumn::make('created_at')
-                    ->label('Créé le')
-                    ->dateTime('d/m/Y H:i')
-                    ->sortable(),
                 TextColumn::make('updated_at')
-                    ->label('Modifié le')
+                    ->label('Modification')
+                    ->grow(false)
                     ->dateTime('d/m/Y H:i')
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->placeholder('—'),
             ])
             ->filters([
                 SelectFilter::make('status')
                     ->label('Statut')
-                    ->options([
-                        'draft' => 'Brouillon',
-                        'active' => 'Actif',
-                        'archived' => 'Archivé',
-                    ]),
+                    ->placeholder('Tous les statuts')
+                    ->options(DocumentStatusPresenter::options()),
                 Filter::make('type')
-                    ->label('Type')
+                    ->label('Catégorie')
                     ->schema([
                         TextInput::make('type')
-                            ->label('Type exact')
-                            ->placeholder('Ex. plan'),
-                    ]),
+                            ->label('Catégorie')
+                            ->placeholder('Ex. plan, contrat, commande')
+                            ->helperText('Filtre exact sur la catégorie du document.'),
+                    ])
+                    ->indicateUsing(function (array $data): ?Indicator {
+                        $type = $data['type'] ?? null;
+
+                        if (! is_string($type) || trim($type) === '') {
+                            return null;
+                        }
+
+                        return Indicator::make('Catégorie : '.DocumentTypePresenter::label($type))
+                            ->removeField('type');
+                    }),
                 Filter::make('client_id')
                     ->label('Client')
                     ->schema([
                         TextInput::make('client_id')
-                            ->label('ID client')
-                            ->integer(),
-                    ]),
+                            ->label('Identifiant client')
+                            ->placeholder('Ex. 12')
+                            ->integer()
+                            ->helperText('Filtre les documents rattachés à cet identifiant client.'),
+                    ])
+                    ->indicateUsing(function (array $data): ?Indicator {
+                        $raw = $data['client_id'] ?? null;
+
+                        if (! is_string($raw) && ! is_int($raw)) {
+                            return null;
+                        }
+
+                        $raw = trim((string) $raw);
+
+                        if ($raw === '' || ! ctype_digit($raw) || (int) $raw < 1) {
+                            return null;
+                        }
+
+                        $label = 'Client : filtre actif';
+                        $actor = Auth::user();
+
+                        if ($actor instanceof User && $actor->can('clients.clients.view')) {
+                            $summary = app(ClientSummaries::class)->read($actor, [(int) $raw])[(int) $raw] ?? null;
+
+                            if ($summary instanceof ClientSummary) {
+                                $label = 'Client : '.$summary->reference.' — '.$summary->displayName;
+                            }
+                        }
+
+                        return Indicator::make($label)->removeField('client_id');
+                    }),
+            ], FiltersLayout::AboveContentCollapsible)
+            ->filtersTriggerAction(fn (Action $action): Action => $action
+                ->button()
+                ->label('Filtres')
+                ->icon('heroicon-o-funnel'))
+            ->filtersFormColumns([
+                'default' => 1,
+                'sm' => 3,
             ])
             ->searchable()
-            ->searchPlaceholder('Rechercher un titre, un nom de fichier ou une description')
+            ->searchPlaceholder('Rechercher un document…')
             ->defaultSort('created_at', 'desc')
             ->paginated([10, 25, 50, 100])
             ->defaultPaginationPageOption(25)
+            ->stackedOnMobile()
             ->recordActions([
                 Action::make('view')
                     ->label('Consulter')
@@ -150,7 +214,36 @@ class DocumentsPage extends Page implements HasTable
                         'document' => $record['id'],
                     ])),
             ])
-            ->emptyStateHeading('Aucun document');
+            ->recordActionsColumnLabel('Actions')
+            ->emptyStateHeading('Aucun document')
+            ->emptyStateDescription('Aucun document ne correspond à votre recherche ou à vos filtres.')
+            ->emptyStateIcon('heroicon-o-folder-open');
+    }
+
+    /**
+     * @param  LengthAwarePaginator<int, DocumentListItem>  $paginator
+     * @return LengthAwarePaginator<int, array<string, mixed>>
+     */
+    private function withClientSummaries(LengthAwarePaginator $paginator, User $actor): LengthAwarePaginator
+    {
+        $canViewClients = $actor->can('clients.clients.view');
+        $clientSummaries = [];
+
+        if ($canViewClients) {
+            $clientIds = collect($paginator->items())
+                ->pluck('clientId')
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($clientIds !== []) {
+                $clientSummaries = app(ClientSummaries::class)->read($actor, $clientIds);
+            }
+        }
+
+        return $paginator->through(
+            fn (DocumentListItem $item): array => $this->row($item, $clientSummaries, $canViewClients),
+        );
     }
 
     /**
@@ -209,14 +302,29 @@ class DocumentsPage extends Page implements HasTable
     }
 
     /**
+     * @param  array<int, ClientSummary>  $clientSummaries
      * @return array<string, mixed>
      */
-    private function row(DocumentListItem $item): array
+    private function row(DocumentListItem $item, array $clientSummaries, bool $canViewClients): array
     {
+        $client = $canViewClients ? ($clientSummaries[$item->clientId] ?? null) : null;
+        $clientName = match (true) {
+            ! $canViewClients => 'Non consultable',
+            $client instanceof ClientSummary => $client->displayName,
+            default => 'Client indisponible',
+        };
+        $clientReference = $client instanceof ClientSummary ? $client->reference : null;
+        $clientUrl = $client instanceof ClientSummary
+            ? ViewClientPage::getUrl(['client' => $client->id])
+            : null;
+
         return [
             '__key' => (string) $item->id,
             'id' => $item->id,
             'client_id' => $item->clientId,
+            'client_name' => $clientName,
+            'client_reference' => $clientReference,
+            'client_url' => $clientUrl,
             'title' => $item->title,
             'type' => $item->type,
             'status' => $item->status,

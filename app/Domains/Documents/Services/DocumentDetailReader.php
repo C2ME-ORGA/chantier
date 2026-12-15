@@ -66,6 +66,7 @@ final class DocumentDetailReader
             mimeType: $version->mime_type,
             sizeBytes: (int) $version->size_bytes,
             checksumSha256: $version->checksum_sha256,
+            uploadedByUserId: $version->uploaded_by_user_id === null ? null : (int) $version->uploaded_by_user_id,
             issuedAt: $this->toDate($version->issued_at),
             createdAt: $this->toDate($version->created_at),
         );

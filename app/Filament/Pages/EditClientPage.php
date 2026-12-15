@@ -10,6 +10,7 @@ use App\Filament\Pages\Clients\ClientFormSchema;
 use App\Models\User;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -76,6 +77,15 @@ class EditClientPage extends Page
     public function getTitle(): string
     {
         return 'Modifier le client';
+    }
+
+    public function getHeader(): ?View
+    {
+        return view('filament.pages.clients.partials.form-header', [
+            'reference' => 'Référentiel clients · '.$this->record->reference,
+            'title' => $this->getTitle(),
+            'subtitle' => 'Mettez à jour les informations de la fiche client. Les modifications enregistrées restent tracées dans l’historique.',
+        ]);
     }
 
     public function save(): RedirectResponse

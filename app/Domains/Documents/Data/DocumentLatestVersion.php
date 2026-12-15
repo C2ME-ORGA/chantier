@@ -18,6 +18,7 @@ final readonly class DocumentLatestVersion
         public string $mimeType,
         public int $sizeBytes,
         public string $checksumSha256,
+        public ?int $uploadedByUserId,
         public ?CarbonImmutable $issuedAt,
         public ?CarbonImmutable $createdAt,
     ) {}

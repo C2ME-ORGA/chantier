@@ -122,9 +122,10 @@ it('affiche les événements de contact avec clients.contacts.view', function ()
         ->set('activeTab', 'history')
         ->assertSee('Création d’un contact')
         ->assertSee('Modification d’un contact')
-        ->assertSee('previous_last_name')
+        ->assertSee('Nom')
         ->assertSee('Martin')
         ->assertSee('Durand')
+        ->assertDontSee('previous_last_name')
         ->assertDontSee('client_contact.created')
         ->assertDontSee('client_contact.updated');
 });

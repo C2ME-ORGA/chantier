@@ -44,6 +44,7 @@ final class ClientCustomFieldFormSchema
 
         return Section::make('Champs personnalisés')
             ->description('Champs complémentaires définis pour les fiches clients.')
+            ->icon('heroicon-o-adjustments-horizontal')
             ->schema($definitions->map(
                 static fn (ClientCustomFieldDefinition $definition): Field => self::component($definition),
             )->all())

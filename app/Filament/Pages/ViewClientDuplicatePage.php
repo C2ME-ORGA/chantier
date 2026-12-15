@@ -32,9 +32,11 @@ use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Url;
 use UnexpectedValueException;
 
 class ViewClientDuplicatePage extends Page
@@ -46,6 +48,15 @@ class ViewClientDuplicatePage extends Page
     protected static bool $shouldRegisterNavigation = false;
 
     public int $candidateId = 0;
+
+    #[Url(as: 'tab', history: true)]
+    public string $activeTab = 'synthese';
+
+    #[Url(as: 'conserver', history: true)]
+    public string $preservedSide = 'left';
+
+    /** @var array<string, mixed>|null */
+    private ?array $viewDataCache = null;
 
     public static function canAccess(): bool
     {
@@ -65,10 +76,35 @@ class ViewClientDuplicatePage extends Page
     {
         $this->authorizeAccess();
         $this->candidateId = (int) $candidate;
+        $this->activeTab = self::normalizeTab($this->activeTab);
+        $this->preservedSide = self::normalizePreservedSide($this->preservedSide);
 
         $context = $this->resolveContext();
 
         $this->assertArchivesAccessible($context['clients'], $this->canViewArchives());
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeAccess();
+        $this->viewDataCache = null;
+    }
+
+    public function updatedActiveTab(string $tab): void
+    {
+        $this->activeTab = self::normalizeTab($tab);
+        $this->viewDataCache = null;
+    }
+
+    public function updatedPreservedSide(string $side): void
+    {
+        $this->preservedSide = self::normalizePreservedSide($side);
+        $this->viewDataCache = null;
+    }
+
+    public function getHeader(): ?View
+    {
+        return view('filament.pages.clients.partials.duplicate-header', $this->getViewData());
     }
 
     /**
@@ -76,6 +112,10 @@ class ViewClientDuplicatePage extends Page
      */
     public function getViewData(): array
     {
+        if ($this->viewDataCache !== null) {
+            return $this->viewDataCache;
+        }
+
         $this->authorizeAccess();
 
         $context = $this->resolveContext();
@@ -103,7 +143,20 @@ class ViewClientDuplicatePage extends Page
             ? $this->fieldsPresentation($comparison, $canViewContacts)
             : [];
 
-        return [
+        $preservedSide = self::normalizePreservedSide($this->preservedSide);
+        $mergeUrls = [
+            'left' => ClientMergePage::getUrl([
+                'target' => $context['first_id'],
+                'source' => $context['second_id'],
+            ]),
+            'right' => ClientMergePage::getUrl([
+                'target' => $context['second_id'],
+                'source' => $context['first_id'],
+            ]),
+        ];
+        $canMerge = $this->canMerge($comparison, $context['clients'], $context['first_id'], $context['second_id']);
+
+        return $this->viewDataCache = [
             'candidate' => [
                 'id' => (int) $candidate->getKey(),
                 'show_score' => $canViewContacts,
@@ -150,11 +203,11 @@ class ViewClientDuplicatePage extends Page
             'reasons' => $reasons,
             'can_view_archives' => $canViewArchives,
             'can_view_contacts' => $canViewContacts,
-            'can_merge' => $this->canMerge($comparison, $context['clients'], $context['first_id'], $context['second_id']),
-            'merge_url' => ClientMergePage::getUrl([
-                'target' => $context['first_id'],
-                'source' => $context['second_id'],
-            ]),
+            'can_merge' => $canMerge,
+            'activeTab' => self::normalizeTab($this->activeTab),
+            'preserved_side' => $preservedSide,
+            'merge_urls' => $mergeUrls,
+            'merge_url' => $mergeUrls[$preservedSide],
             'list_url' => ClientDuplicatesPage::getUrl(),
         ];
     }
@@ -252,6 +305,7 @@ class ViewClientDuplicatePage extends Page
     {
         if (! $client instanceof Client) {
             return [
+                'id' => null,
                 'reference' => '—',
                 'type' => '—',
                 'display_name' => 'Client introuvable',
@@ -287,6 +341,7 @@ class ViewClientDuplicatePage extends Page
             : null;
 
         return [
+            'id' => (int) $client->getKey(),
             'reference' => $client->reference,
             'type' => $client->type === 'company' ? 'Entreprise' : 'Particulier',
             'display_name' => $this->clientDisplayName($client),
@@ -503,7 +558,7 @@ class ViewClientDuplicatePage extends Page
             ClientDuplicateCandidateComparisonState::Comparable => [
                 'label' => 'Comparaison possible',
                 'color' => 'success',
-                'message' => 'Les deux fiches sont comparables. Une revue humaine reste nécessaire ; aucune fusion n’est disponible dans cette étape.',
+                'message' => 'Les deux fiches sont comparables. Une revue humaine reste nécessaire ; la fusion se prépare depuis l’onglet Fusion.',
             ],
             ClientDuplicateCandidateComparisonState::NotComparableMerged => [
                 'label' => 'Comparaison impossible',
@@ -1178,5 +1233,17 @@ class ViewClientDuplicatePage extends Page
     private function canViewContacts(): bool
     {
         return Auth::user()?->can('clients.contacts.view') ?? false;
+    }
+
+    private static function normalizeTab(string $tab): string
+    {
+        return in_array($tab, ['synthese', 'comparaison', 'raisons', 'fusion'], true)
+            ? $tab
+            : 'synthese';
+    }
+
+    private static function normalizePreservedSide(string $side): string
+    {
+        return in_array($side, ['left', 'right'], true) ? $side : 'left';
     }
 }

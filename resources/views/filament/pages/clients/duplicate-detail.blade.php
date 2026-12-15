@@ -1,423 +1,590 @@
 <x-filament-panels::page>
-    <div class="space-y-6">
-        <div class="flex flex-wrap items-start justify-between gap-4">
-            <div>
-                <div class="text-sm text-gray-500 dark:text-gray-400">Candidat #{{ $candidate['id'] }}</div>
-                <h2 class="mt-1 text-xl font-semibold text-gray-950 dark:text-white">Comparaison de doublons</h2>
+    @php
+        $tabItems = [
+            [
+                'key' => 'synthese',
+                'label' => 'Synthèse',
+                'icon' => 'heroicon-o-identification',
+                'active' => $activeTab === 'synthese',
+                'wireClick' => "\$set('activeTab', 'synthese')",
+            ],
+            [
+                'key' => 'comparaison',
+                'label' => 'Comparaison détaillée',
+                'icon' => 'heroicon-o-arrows-right-left',
+                'active' => $activeTab === 'comparaison',
+                'wireClick' => "\$set('activeTab', 'comparaison')",
+            ],
+            [
+                'key' => 'raisons',
+                'label' => 'Raisons de détection',
+                'icon' => 'heroicon-o-light-bulb',
+                'active' => $activeTab === 'raisons',
+                'wireClick' => "\$set('activeTab', 'raisons')",
+            ],
+            [
+                'key' => 'fusion',
+                'label' => 'Fusion',
+                'icon' => 'heroicon-o-arrows-pointing-in',
+                'active' => $activeTab === 'fusion',
+                'wireClick' => "\$set('activeTab', 'fusion')",
+            ],
+        ];
+        $sideLabels = ['left' => 'Client A', 'right' => 'Client B'];
+    @endphp
 
-                <div class="mt-2 flex flex-wrap items-center gap-2">
-                    @if ($candidate['show_score'])
-                        <x-filament::badge color="info">Score : {{ $candidate['score'] }}</x-filament::badge>
-                        <x-filament::badge :color="$candidate['level_color']">Niveau : {{ $candidate['level'] }}</x-filament::badge>
-                    @endif
-                    <x-filament::badge :color="$candidate['status_color']">Statut : {{ $candidate['status'] }}</x-filament::badge>
-                    <x-filament::badge color="gray">Détection : {{ $candidate['detected_at'] }}</x-filament::badge>
-                    <x-filament::badge :color="$candidate['historical_fusionability_color']">
-                        Fusionabilité historique : {{ $candidate['historical_fusionability'] }}
-                    </x-filament::badge>
+    <div class="c2me-duplicate-detail space-y-6">
+        <x-c2me.page-tabs :items="$tabItems" label="Onglets de comparaison des doublons" />
+
+        {{-- Synthèse --}}
+        <div @class(['space-y-6', 'hidden' => $activeTab !== 'synthese'])>
+            <x-c2me.info-card
+                :title="$comparison_state['label']"
+                icon="heroicon-o-scale"
+            >
+                <div class="flex flex-wrap items-center gap-2">
+                    <x-c2me.status-badge
+                        :label="$comparison_state['label']"
+                        :color="$comparison_state['color']"
+                    />
+                    <x-c2me.status-badge
+                        :label="'Fusionabilité historique : '.$candidate['historical_fusionability']"
+                        :color="$candidate['historical_fusionability_color'] === 'gray' ? 'neutral' : ($candidate['historical_fusionability_color'] ?? 'neutral')"
+                    />
                 </div>
-            </div>
+                <p class="mt-2 text-sm leading-6 text-c2me-text-muted">
+                    {{ $comparison_state['message'] }}
+                </p>
+                <p class="mt-2 text-sm leading-6 text-c2me-text-muted">
+                    Les raisons historiques correspondent au moment de la détection. Les incompatibilités actuelles sont recalculées en lecture seule à partir des fiches existantes.
+                </p>
+            </x-c2me.info-card>
 
-            <div class="flex flex-wrap items-center gap-3">
-                @if ($can_merge)
-                    <x-filament::button
-                        tag="a"
-                        href="{{ $merge_url }}"
-                        color="primary"
-                        icon="heroicon-o-arrows-right-left"
-                    >
-                        Fusionner ces fiches
-                    </x-filament::button>
-                @endif
+            <div class="grid gap-6 lg:grid-cols-2">
+                @foreach ($sideLabels as $side => $label)
+                    @php
+                        $client = $clients[$side];
+                    @endphp
 
-                @if ($can_dismiss)
-                    <x-filament::button
-                        color="danger"
-                        icon="heroicon-o-x-mark"
-                        wire:click="mountAction('dismissCandidate')"
-                    >
-                        Rejeter cette proposition
-                    </x-filament::button>
-                @endif
+                    <x-c2me.info-card :title="$label" icon="heroicon-o-building-office-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <x-c2me.status-badge
+                                :label="$client['type']"
+                                :color="$client['type'] === 'Entreprise' ? 'info' : 'neutral'"
+                            />
+                            @if ($client['archived'])
+                                <x-c2me.status-badge label="Archivé" color="warning" />
+                            @endif
+                            @if ($client['merged'])
+                                <x-c2me.status-badge label="Fusionné" color="danger" />
+                            @endif
+                        </div>
 
-                <x-filament::button tag="a" href="{{ $list_url }}" color="gray" outlined icon="heroicon-o-arrow-left">
-                    Retour à la liste
-                </x-filament::button>
-            </div>
-        </div>
-
-        @if ($is_merged)
-            <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
-                {{ $comparison_state['message'] }}
-            </div>
-        @endif
-
-        <div class="grid gap-6 md:grid-cols-2">
-            @foreach (['left' => 'Client A', 'right' => 'Client B'] as $side => $label)
-                @php
-                    $client = $clients[$side];
-                @endphp
-
-                <x-filament::section :heading="$label">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="font-semibold">{{ $client['reference'] }}</span>
-                        <x-filament::badge color="info">{{ $client['type'] }}</x-filament::badge>
-                        @if ($client['archived'])
-                            <x-filament::badge color="warning">Archivé</x-filament::badge>
-                        @endif
-                        @if ($client['merged'])
-                            <x-filament::badge color="danger">Fusionné</x-filament::badge>
-                        @endif
-                    </div>
-
-                    <div class="mt-2 text-lg font-medium">{{ $client['display_name'] }}</div>
-
-                    @if ($client['merged'])
-                        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                            Ce client est fusionné@if ($client['merged_into_reference']) vers {{ $client['merged_into_reference'] }}@endif.
+                        <p class="mt-3 text-xs font-semibold tracking-[0.12em] text-c2me-text-subtle uppercase">
+                            {{ $client['reference'] }}
                         </p>
-                    @endif
+                        <h3 class="mt-1 text-lg leading-7 font-semibold break-words text-c2me-text">
+                            {{ $client['display_name'] }}
+                        </h3>
 
-                    <dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        @foreach ($client['details'] as $detail)
-                            <div>
-                                <dt class="text-sm text-gray-500 dark:text-gray-400">{{ $detail['label'] }}</dt>
-                                <dd class="font-medium">{{ $detail['value'] }}</dd>
-                            </div>
-                        @endforeach
-                    </dl>
+                        @if ($client['merged'])
+                            <p class="mt-2 text-sm leading-6 text-c2me-text-muted">
+                                Ce client est fusionné@if ($client['merged_into_reference']) vers {{ $client['merged_into_reference'] }}@endif.
+                            </p>
+                        @endif
 
-                    @if ($client['url'])
-                        <div class="mt-4">
-                            <x-filament::button
-                                tag="a"
-                                href="{{ $client['url'] }}"
-                                size="sm"
-                                color="gray"
-                                outlined
-                                icon="heroicon-o-arrow-top-right-on-square"
-                            >
-                                Ouvrir la fiche
-                            </x-filament::button>
+                        <div class="mt-4 border-t border-c2me-border pt-4">
+                            <x-c2me.info-grid
+                                :columns="2"
+                                empty-value="—"
+                                :items="$client['details']"
+                            />
                         </div>
-                    @endif
-                </x-filament::section>
-            @endforeach
+
+                        <div class="mt-4 border-t border-c2me-border pt-4">
+                            <p class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">
+                                Coordonnées accessibles
+                            </p>
+
+                            @if ($contacts['visible'])
+                                @php
+                                    $sideMethods = collect($contacts[$side])->flatMap(fn (array $contact): array => $contact['methods']);
+                                @endphp
+
+                                @if ($sideMethods->isNotEmpty())
+                                    <ul class="mt-2 space-y-1.5 text-sm">
+                                        @foreach ($sideMethods as $method)
+                                            <li class="flex flex-wrap items-baseline gap-x-2">
+                                                <span class="text-c2me-text-subtle">{{ $method['channel'] }} :</span>
+                                                <span class="font-medium break-all text-c2me-text">{{ $method['value'] }}</span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @else
+                                    <p class="mt-1 text-sm text-c2me-text-muted">Aucune coordonnée renseignée.</p>
+                                @endif
+                            @else
+                                <p class="mt-1 text-sm leading-6 text-c2me-text-muted">
+                                    {{ $contacts['message'] }}
+                                </p>
+                            @endif
+                        </div>
+
+                        @if ($client['url'])
+                            <div class="mt-4 border-t border-c2me-border pt-4">
+                                <x-filament::button
+                                    tag="a"
+                                    :href="$client['url']"
+                                    size="sm"
+                                    color="gray"
+                                    outlined
+                                    icon="heroicon-o-arrow-top-right-on-square"
+                                >
+                                    Ouvrir la fiche
+                                </x-filament::button>
+                            </div>
+                        @endif
+                    </x-c2me.info-card>
+                @endforeach
+            </div>
         </div>
 
-        @if ($is_comparable)
-            <x-filament::section heading="Comparaison des champs">
-                <table class="w-full text-sm">
-                    <thead>
-                        <tr class="border-b border-gray-200 dark:border-white/10">
-                            <th class="py-2 text-left font-medium">Champ</th>
-                            <th class="py-2 text-left font-medium">Client A</th>
-                            <th class="py-2 text-left font-medium">Client B</th>
-                        </tr>
-                    </thead>
-                    <tbody>
+        {{-- Comparaison détaillée --}}
+        <div @class(['space-y-6', 'hidden' => $activeTab !== 'comparaison'])>
+            @if ($is_comparable)
+                <x-c2me.info-card title="Comparaison des champs" icon="heroicon-o-arrows-right-left">
+                    <div class="space-y-3">
                         @forelse ($fields as $field)
-                            <tr class="border-b border-gray-100 align-top last:border-0 dark:border-white/5">
-                                <td class="py-3 pr-4">
-                                    <div class="font-medium">{{ $field['label'] }}</div>
-                                    <x-filament::badge :color="$field['state_color']" class="mt-1">
-                                        {{ $field['state_label'] }}
-                                    </x-filament::badge>
-                                </td>
-                                <td class="py-3 pr-4">{{ $field['left'] }}</td>
-                                <td class="py-3">{{ $field['right'] }}</td>
-                            </tr>
+                            <article
+                                wire:key="duplicate-field-{{ $field['key'] }}"
+                                class="rounded-c2me-lg border border-c2me-border bg-c2me-surface-muted p-4"
+                            >
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="text-sm font-semibold break-words text-c2me-text">
+                                        {{ $field['label'] }}
+                                    </h3>
+                                    <x-c2me.status-badge
+                                        :label="$field['state_label']"
+                                        :color="$field['state_color'] === 'gray' ? 'neutral' : $field['state_color']"
+                                    />
+                                </div>
+
+                                <div class="mt-3 grid gap-3 md:grid-cols-2">
+                                    <div class="min-w-0 rounded-c2me-md border border-c2me-border bg-c2me-surface px-3 py-2">
+                                        <p class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">Client A</p>
+                                        <p class="mt-1 text-sm break-words whitespace-pre-line text-c2me-text">{{ $field['left'] }}</p>
+                                    </div>
+                                    <div class="min-w-0 rounded-c2me-md border border-c2me-border bg-c2me-surface px-3 py-2">
+                                        <p class="text-xs font-medium tracking-wide text-c2me-text-subtle uppercase">Client B</p>
+                                        <p class="mt-1 text-sm break-words whitespace-pre-line text-c2me-text">{{ $field['right'] }}</p>
+                                    </div>
+                                </div>
+                            </article>
                         @empty
-                            <tr>
-                                <td colspan="3" class="py-3 text-gray-500 dark:text-gray-400">Aucun champ comparable.</td>
-                            </tr>
+                            <p class="text-sm text-c2me-text-muted">Aucun champ comparable.</p>
                         @endforelse
-                    </tbody>
-                </table>
-            </x-filament::section>
-
-            <x-filament::section heading="Établissements">
-                @if ($section_states['establishments'])
-                    <div class="mb-4">
-                        <x-filament::badge :color="$section_states['establishments']['color']">
-                            Comparaison : {{ $section_states['establishments']['label'] }}
-                        </x-filament::badge>
                     </div>
-                @endif
+                </x-c2me.info-card>
 
-                <div class="grid gap-6 md:grid-cols-2">
-                    @foreach (['left' => 'Client A', 'right' => 'Client B'] as $side => $label)
-                        <div>
-                            <h3 class="font-medium">{{ $label }}</h3>
-
-                            @forelse ($establishments[$side] as $establishment)
-                                <div class="mt-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                                    <div class="flex flex-wrap items-center gap-2 font-medium">
-                                        {{ $establishment['name'] }}
-                                        @if ($establishment['archived'])
-                                            <x-filament::badge color="warning">Archivé</x-filament::badge>
-                                        @endif
-                                    </div>
-                                    <div class="text-gray-500 dark:text-gray-400">SIRET : {{ $establishment['siret'] }}</div>
-                                    <div>{{ $establishment['address'] }}</div>
-                                </div>
-                            @empty
-                                <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Aucun établissement renseigné.</p>
-                            @endforelse
-                        </div>
-                    @endforeach
-                </div>
-            </x-filament::section>
-
-            <x-filament::section heading="Adresses">
-                @if ($section_states['addresses'])
-                    <div class="mb-4">
-                        <x-filament::badge :color="$section_states['addresses']['color']">
-                            Comparaison : {{ $section_states['addresses']['label'] }}
-                        </x-filament::badge>
-                    </div>
-                @endif
-
-                <div class="grid gap-6 md:grid-cols-2">
-                    @foreach (['left' => 'Client A', 'right' => 'Client B'] as $side => $label)
-                        <div>
-                            <h3 class="font-medium">{{ $label }}</h3>
-
-                            @forelse ($addresses[$side] as $address)
-                                <div class="mt-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                                    <div class="flex flex-wrap items-center gap-2 font-medium">
-                                        {{ $address['label'] }}
-                                        @if ($address['archived'])
-                                            <x-filament::badge color="warning">Archivé</x-filament::badge>
-                                        @endif
-                                    </div>
-                                    <div class="text-gray-500 dark:text-gray-400">{{ $address['types'] }}</div>
-                                    <div>{{ $address['address'] }}</div>
-                                    <div class="text-gray-500 dark:text-gray-400">{{ $address['owner'] }}</div>
-                                </div>
-                            @empty
-                                <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Aucune adresse renseignée.</p>
-                            @endforelse
-                        </div>
-                    @endforeach
-                </div>
-            </x-filament::section>
-
-            <x-filament::section heading="Contacts">
-                @if (! $contacts['visible'])
-                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $contacts['message'] }}</p>
-                @else
-                    @if ($section_states['contacts'])
+                <x-c2me.info-card title="Établissements" icon="heroicon-o-building-office-2">
+                    @if ($section_states['establishments'])
                         <div class="mb-4">
-                            <x-filament::badge :color="$section_states['contacts']['color']">
-                                Comparaison : {{ $section_states['contacts']['label'] }}
-                            </x-filament::badge>
+                            <x-c2me.status-badge
+                                :label="'Comparaison : '.$section_states['establishments']['label']"
+                                :color="$section_states['establishments']['color'] === 'gray' ? 'neutral' : $section_states['establishments']['color']"
+                            />
                         </div>
                     @endif
 
-                    <div class="grid gap-6 md:grid-cols-2">
-                        @foreach (['left' => 'Client A', 'right' => 'Client B'] as $side => $label)
+                    <div class="grid gap-6 lg:grid-cols-2">
+                        @foreach ($sideLabels as $side => $label)
                             <div>
-                                <h3 class="font-medium">{{ $label }}</h3>
+                                <h3 class="text-sm font-semibold text-c2me-text">{{ $label }}</h3>
 
-                                @forelse ($contacts[$side] as $contact)
-                                    <div class="mt-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                                        <div class="flex flex-wrap items-center gap-2 font-medium">
-                                            {{ $contact['name'] }}
-                                            @if ($contact['archived'])
-                                                <x-filament::badge color="warning">Archivé</x-filament::badge>
+                                @forelse ($establishments[$side] as $establishment)
+                                    <div class="mt-3 rounded-c2me-md border border-c2me-border bg-c2me-surface-muted p-3 text-sm">
+                                        <div class="flex flex-wrap items-center gap-2 font-medium text-c2me-text">
+                                            {{ $establishment['name'] }}
+                                            @if ($establishment['archived'])
+                                                <x-c2me.status-badge label="Archivé" color="warning" />
                                             @endif
                                         </div>
-
-                                        @if ($contact['job_title'])
-                                            <div class="text-gray-500 dark:text-gray-400">{{ $contact['job_title'] }}</div>
-                                        @endif
-
-                                        <div class="text-gray-500 dark:text-gray-400">{{ $contact['owner'] }}</div>
-
-                                        @foreach ($contact['methods'] as $method)
-                                            <div class="mt-1">
-                                                {{ $method['channel'] }}@if ($method['type']) ({{ $method['type'] }})@endif : {{ $method['value'] }}
-                                            </div>
-                                        @endforeach
+                                        <div class="mt-1 text-c2me-text-muted">SIRET : {{ $establishment['siret'] }}</div>
+                                        <div class="mt-1 break-words text-c2me-text">{{ $establishment['address'] }}</div>
                                     </div>
                                 @empty
-                                    <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Aucun contact renseigné.</p>
+                                    <p class="mt-2 text-sm text-c2me-text-muted">Aucun établissement renseigné.</p>
                                 @endforelse
                             </div>
                         @endforeach
                     </div>
-                @endif
-            </x-filament::section>
-        @endif
+                </x-c2me.info-card>
 
-        <x-filament::section heading="Pourquoi ces clients ont-ils été détectés comme doublons ?">
-            @if (! $reasons['available'])
-                <p class="text-sm text-gray-500 dark:text-gray-400">{{ $reasons['message'] }}</p>
+                <x-c2me.info-card title="Adresses" icon="heroicon-o-map-pin">
+                    @if ($section_states['addresses'])
+                        <div class="mb-4">
+                            <x-c2me.status-badge
+                                :label="'Comparaison : '.$section_states['addresses']['label']"
+                                :color="$section_states['addresses']['color'] === 'gray' ? 'neutral' : $section_states['addresses']['color']"
+                            />
+                        </div>
+                    @endif
+
+                    <div class="grid gap-6 lg:grid-cols-2">
+                        @foreach ($sideLabels as $side => $label)
+                            <div>
+                                <h3 class="text-sm font-semibold text-c2me-text">{{ $label }}</h3>
+
+                                @forelse ($addresses[$side] as $address)
+                                    <div class="mt-3 rounded-c2me-md border border-c2me-border bg-c2me-surface-muted p-3 text-sm">
+                                        <div class="flex flex-wrap items-center gap-2 font-medium text-c2me-text">
+                                            {{ $address['label'] }}
+                                            @if ($address['archived'])
+                                                <x-c2me.status-badge label="Archivé" color="warning" />
+                                            @endif
+                                        </div>
+                                        <div class="mt-1 text-c2me-text-muted">{{ $address['types'] }}</div>
+                                        <div class="mt-1 break-words text-c2me-text">{{ $address['address'] }}</div>
+                                        <div class="mt-1 text-c2me-text-subtle">{{ $address['owner'] }}</div>
+                                    </div>
+                                @empty
+                                    <p class="mt-2 text-sm text-c2me-text-muted">Aucune adresse renseignée.</p>
+                                @endforelse
+                            </div>
+                        @endforeach
+                    </div>
+                </x-c2me.info-card>
+
+                <x-c2me.info-card title="Contacts" icon="heroicon-o-user-group">
+                    @if (! $contacts['visible'])
+                        <p class="text-sm leading-6 text-c2me-text-muted">{{ $contacts['message'] }}</p>
+                    @else
+                        @if ($section_states['contacts'])
+                            <div class="mb-4">
+                                <x-c2me.status-badge
+                                    :label="'Comparaison : '.$section_states['contacts']['label']"
+                                    :color="$section_states['contacts']['color'] === 'gray' ? 'neutral' : $section_states['contacts']['color']"
+                                />
+                            </div>
+                        @endif
+
+                        <div class="grid gap-6 lg:grid-cols-2">
+                            @foreach ($sideLabels as $side => $label)
+                                <div>
+                                    <h3 class="text-sm font-semibold text-c2me-text">{{ $label }}</h3>
+
+                                    @forelse ($contacts[$side] as $contact)
+                                        <div class="mt-3 rounded-c2me-md border border-c2me-border bg-c2me-surface-muted p-3 text-sm">
+                                            <div class="flex flex-wrap items-center gap-2 font-medium text-c2me-text">
+                                                {{ $contact['name'] }}
+                                                @if ($contact['archived'])
+                                                    <x-c2me.status-badge label="Archivé" color="warning" />
+                                                @endif
+                                            </div>
+
+                                            @if ($contact['job_title'])
+                                                <div class="mt-1 text-c2me-text-muted">{{ $contact['job_title'] }}</div>
+                                            @endif
+
+                                            <div class="mt-1 text-c2me-text-subtle">{{ $contact['owner'] }}</div>
+
+                                            @foreach ($contact['methods'] as $method)
+                                                <div class="mt-1 break-words text-c2me-text">
+                                                    {{ $method['channel'] }}@if ($method['type']) ({{ $method['type'] }})@endif : {{ $method['value'] }}
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @empty
+                                        <p class="mt-2 text-sm text-c2me-text-muted">Aucun contact renseigné.</p>
+                                    @endforelse
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                </x-c2me.info-card>
             @else
-                <div class="flex flex-wrap items-center gap-2">
-                    <x-filament::badge :color="$reasons['fusionability_color']">
-                        Fusionabilité historique : {{ $reasons['fusionability'] }}
-                    </x-filament::badge>
-                </div>
-
-                @if ($reasons['blocking_reasons'])
-                    <div class="mt-4">
-                        <h3 class="font-medium">Motifs bloquants</h3>
-                        <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-600 dark:text-gray-300">
-                            @foreach ($reasons['blocking_reasons'] as $reason)
-                                <li>{{ $reason }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
-
-                @if ($reasons['explanations'])
-                    <div class="mt-4">
-                        <h3 class="font-medium">Explications</h3>
-                        <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-600 dark:text-gray-300">
-                            @foreach ($reasons['explanations'] as $explanation)
-                                <li>{{ $explanation }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
-
-                <div class="mt-6">
-                    <h3 class="font-medium">Signaux conservés</h3>
-
-                    @forelse ($reasons['retained_signals'] as $signal)
-                        <div class="mt-2 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="font-medium">{{ $signal['description'] }}</span>
-                                <x-filament::badge color="gray">{{ $signal['category'] }}</x-filament::badge>
-                                <x-filament::badge color="info">{{ $signal['strength'] }}</x-filament::badge>
-                            </div>
-                            <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $signal['code'] }}</div>
-
-                            @if ($signal['values'])
-                                <dl class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                    @foreach ($signal['values'] as $value)
-                                        <div>
-                                            <dt class="text-xs text-gray-500 dark:text-gray-400">{{ $value['field'] }}</dt>
-                                            <dd>A : {{ $value['left'] }} · B : {{ $value['right'] }}</dd>
-                                        </div>
-                                    @endforeach
-                                </dl>
-                            @endif
-                        </div>
-                    @empty
-                        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Aucun signal conservé.</p>
-                    @endforelse
-                </div>
-
-                <div class="mt-6">
-                    <h3 class="font-medium">Contributions au score</h3>
-
-                    @forelse ($reasons['contributions'] as $contribution)
-                        <div class="mt-2 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                            <div class="font-medium">{{ $contribution['family'] }}</div>
-                            <div class="text-gray-500 dark:text-gray-400">{{ $contribution['explanation'] }}</div>
-                            <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                Score retenu : {{ $contribution['score'] }} / plafond {{ $contribution['cap'] }} — brut : {{ $contribution['raw_score'] }}
-                            </div>
-
-                            @if ($contribution['included'])
-                                <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                    Signaux inclus : {{ implode(', ', $contribution['included']) }}
-                                </div>
-                            @endif
-
-                            @if ($contribution['ignored'])
-                                <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                    Signaux ignorés : {{ implode(', ', $contribution['ignored']) }}
-                                </div>
-                            @endif
-                        </div>
-                    @empty
-                        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Aucune contribution enregistrée.</p>
-                    @endforelse
-                </div>
-
-                <div class="mt-6">
-                    <h3 class="font-medium">Signaux ignorés</h3>
-
-                    @forelse ($reasons['ignored_signals'] as $signal)
-                        <div class="mt-2 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="font-medium">{{ $signal['description'] }}</span>
-                                <x-filament::badge color="gray">{{ $signal['category'] }}</x-filament::badge>
-                                <x-filament::badge color="info">{{ $signal['strength'] }}</x-filament::badge>
-                            </div>
-                            <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $signal['code'] }}</div>
-
-                            @if ($signal['values'])
-                                <dl class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                    @foreach ($signal['values'] as $value)
-                                        <div>
-                                            <dt class="text-xs text-gray-500 dark:text-gray-400">{{ $value['field'] }}</dt>
-                                            <dd>A : {{ $value['left'] }} · B : {{ $value['right'] }}</dd>
-                                        </div>
-                                    @endforeach
-                                </dl>
-                            @endif
-                        </div>
-                    @empty
-                        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Aucun signal ignoré.</p>
-                    @endforelse
-                </div>
-
-                <div class="mt-6">
-                    <h3 class="font-medium">Incompatibilités historiques</h3>
-
-                    @forelse ($reasons['incompatibilities'] as $incompatibility)
-                        <div class="mt-2 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                            <div class="font-medium">{{ $incompatibility['description'] }}</div>
-                            <div class="text-xs text-gray-500 dark:text-gray-400">{{ $incompatibility['code'] }}</div>
-
-                            @foreach ($incompatibility['values'] as $value)
-                                <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                    {{ $value['field'] }} : A {{ $value['left'] }} · B {{ $value['right'] }}
-                                </div>
-                            @endforeach
-                        </div>
-                    @empty
-                        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Aucune incompatibilité historique enregistrée.</p>
-                    @endforelse
-                </div>
+                <x-c2me.empty-state
+                    icon="heroicon-o-arrows-right-left"
+                    title="Comparaison indisponible"
+                    :description="$comparison_state['message']"
+                />
             @endif
-        </x-filament::section>
+        </div>
 
-        <x-filament::section heading="Évaluation actuelle">
-            <div class="flex flex-wrap items-center gap-2">
-                <x-filament::badge :color="$comparison_state['color']">{{ $comparison_state['label'] }}</x-filament::badge>
-                <x-filament::badge :color="$candidate['historical_fusionability_color']">
-                    Fusionabilité historique : {{ $candidate['historical_fusionability'] }}
-                </x-filament::badge>
-            </div>
+        {{-- Raisons de détection --}}
+        <div @class(['space-y-6', 'hidden' => $activeTab !== 'raisons'])>
+            <x-c2me.info-card
+                title="Pourquoi ces clients ont-ils été détectés comme doublons ?"
+                description="Les raisons ci-dessous sont l’instantané historique enregistré lors de la détection. Le score n’est pas recalculé dans cet écran."
+                icon="heroicon-o-light-bulb"
+            >
+                @if (! $reasons['available'])
+                    <p class="text-sm leading-6 text-c2me-text-muted">{{ $reasons['message'] }}</p>
+                @else
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-c2me.status-badge
+                            :label="'Fusionabilité historique : '.$reasons['fusionability']"
+                            :color="$reasons['fusionability_color'] === 'gray' ? 'neutral' : $reasons['fusionability_color']"
+                        />
+                    </div>
 
-            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ $comparison_state['message'] }}</p>
-
-            <h3 class="mt-4 font-medium">Incompatibilités actuelles</h3>
-
-            @forelse ($current_incompatibilities as $incompatibility)
-                <div class="mt-2 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5">
-                    <div class="font-medium">{{ $incompatibility['description'] }}</div>
-                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ $incompatibility['code'] }}</div>
-
-                    @foreach ($incompatibility['values'] as $value)
-                        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            {{ $value['field'] }} : A {{ $value['left'] }} · B {{ $value['right'] }}
+                    @if ($reasons['blocking_reasons'])
+                        <div class="mt-5">
+                            <h3 class="text-sm font-semibold text-c2me-text">Motifs bloquants</h3>
+                            <ul class="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-c2me-text-muted">
+                                @foreach ($reasons['blocking_reasons'] as $reason)
+                                    <li>{{ $reason }}</li>
+                                @endforeach
+                            </ul>
                         </div>
-                    @endforeach
-                </div>
-            @empty
-                <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Aucune incompatibilité actuelle identifiée.</p>
-            @endforelse
+                    @endif
 
-            <p class="mt-4 text-sm text-amber-600 dark:text-amber-400">
-                Une comparaison possible ne constitue pas une autorisation de fusion. Aucune fusion n’est disponible dans cette étape.
-            </p>
-        </x-filament::section>
+                    @if ($reasons['explanations'])
+                        <div class="mt-5">
+                            <h3 class="text-sm font-semibold text-c2me-text">Explications</h3>
+                            <ul class="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-c2me-text-muted">
+                                @foreach ($reasons['explanations'] as $explanation)
+                                    <li>{{ $explanation }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
+                    <div class="mt-6 space-y-3">
+                        <h3 class="text-sm font-semibold text-c2me-text">Signaux conservés</h3>
+
+                        @forelse ($reasons['retained_signals'] as $signal)
+                            <article class="rounded-c2me-md border border-c2me-border bg-c2me-surface-muted p-3 text-sm">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-medium break-words text-c2me-text">{{ $signal['description'] }}</span>
+                                    <x-c2me.status-badge :label="$signal['category']" color="info" />
+                                    <x-c2me.status-badge :label="$signal['strength']" color="neutral" />
+                                </div>
+
+                                @if ($signal['values'])
+                                    <dl class="mt-2 grid gap-2 sm:grid-cols-3">
+                                        @foreach ($signal['values'] as $value)
+                                            <div>
+                                                <dt class="text-xs text-c2me-text-subtle">{{ $value['field'] }}</dt>
+                                                <dd class="mt-0.5 break-words text-c2me-text">A : {{ $value['left'] }} · B : {{ $value['right'] }}</dd>
+                                            </div>
+                                        @endforeach
+                                    </dl>
+                                @endif
+
+                                <details class="mt-2">
+                                    <summary class="cursor-pointer text-xs text-c2me-text-subtle">Détails techniques</summary>
+                                    <p class="mt-1 font-mono text-xs break-all text-c2me-text-subtle">{{ $signal['code'] }}</p>
+                                </details>
+                            </article>
+                        @empty
+                            <p class="text-sm text-c2me-text-muted">Aucun signal conservé.</p>
+                        @endforelse
+                    </div>
+
+                    <div class="mt-6 space-y-3">
+                        <h3 class="text-sm font-semibold text-c2me-text">Contributions au score</h3>
+
+                        @forelse ($reasons['contributions'] as $contribution)
+                            <article class="rounded-c2me-md border border-c2me-border bg-c2me-surface-muted p-3 text-sm">
+                                <div class="font-medium text-c2me-text">{{ $contribution['family'] }}</div>
+                                <div class="mt-1 leading-6 text-c2me-text-muted">{{ $contribution['explanation'] }}</div>
+                                <div class="mt-1 text-xs text-c2me-text-subtle">
+                                    Score retenu : {{ $contribution['score'] }} / plafond {{ $contribution['cap'] }} — brut : {{ $contribution['raw_score'] }}
+                                </div>
+
+                                @if ($contribution['included'])
+                                    <div class="mt-1 text-xs break-all text-c2me-text-subtle">
+                                        Signaux inclus : {{ implode(', ', $contribution['included']) }}
+                                    </div>
+                                @endif
+
+                                @if ($contribution['ignored'])
+                                    <div class="mt-1 text-xs break-all text-c2me-text-subtle">
+                                        Signaux ignorés : {{ implode(', ', $contribution['ignored']) }}
+                                    </div>
+                                @endif
+                            </article>
+                        @empty
+                            <p class="text-sm text-c2me-text-muted">Aucune contribution enregistrée.</p>
+                        @endforelse
+                    </div>
+
+                    <div class="mt-6 space-y-3">
+                        <h3 class="text-sm font-semibold text-c2me-text">Signaux ignorés</h3>
+
+                        @forelse ($reasons['ignored_signals'] as $signal)
+                            <article class="rounded-c2me-md border border-c2me-border bg-c2me-surface-muted p-3 text-sm">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-medium break-words text-c2me-text">{{ $signal['description'] }}</span>
+                                    <x-c2me.status-badge :label="$signal['category']" color="info" />
+                                    <x-c2me.status-badge :label="$signal['strength']" color="neutral" />
+                                </div>
+
+                                @if ($signal['values'])
+                                    <dl class="mt-2 grid gap-2 sm:grid-cols-3">
+                                        @foreach ($signal['values'] as $value)
+                                            <div>
+                                                <dt class="text-xs text-c2me-text-subtle">{{ $value['field'] }}</dt>
+                                                <dd class="mt-0.5 break-words text-c2me-text">A : {{ $value['left'] }} · B : {{ $value['right'] }}</dd>
+                                            </div>
+                                        @endforeach
+                                    </dl>
+                                @endif
+
+                                <details class="mt-2">
+                                    <summary class="cursor-pointer text-xs text-c2me-text-subtle">Détails techniques</summary>
+                                    <p class="mt-1 font-mono text-xs break-all text-c2me-text-subtle">{{ $signal['code'] }}</p>
+                                </details>
+                            </article>
+                        @empty
+                            <p class="text-sm text-c2me-text-muted">Aucun signal ignoré.</p>
+                        @endforelse
+                    </div>
+
+                    <div class="mt-6 space-y-3">
+                        <h3 class="text-sm font-semibold text-c2me-text">Incompatibilités historiques</h3>
+
+                        @forelse ($reasons['incompatibilities'] as $incompatibility)
+                            <article class="rounded-c2me-md border border-c2me-border bg-c2me-surface-muted p-3 text-sm">
+                                <div class="font-medium break-words text-c2me-text">{{ $incompatibility['description'] }}</div>
+                                <p class="mt-1 font-mono text-xs break-all text-c2me-text-subtle">{{ $incompatibility['code'] }}</p>
+
+                                @foreach ($incompatibility['values'] as $value)
+                                    <div class="mt-1 text-xs text-c2me-text-muted">
+                                        {{ $value['field'] }} : A {{ $value['left'] }} · B {{ $value['right'] }}
+                                    </div>
+                                @endforeach
+                            </article>
+                        @empty
+                            <p class="text-sm text-c2me-text-muted">Aucune incompatibilité historique enregistrée.</p>
+                        @endforelse
+                    </div>
+                @endif
+            </x-c2me.info-card>
+
+            <x-c2me.info-card title="Évaluation actuelle" icon="heroicon-o-scale">
+                <div class="flex flex-wrap items-center gap-2">
+                    <x-c2me.status-badge :label="$comparison_state['label']" :color="$comparison_state['color']" />
+                    <x-c2me.status-badge
+                        :label="'Fusionabilité historique : '.$candidate['historical_fusionability']"
+                        :color="$candidate['historical_fusionability_color'] === 'gray' ? 'neutral' : ($candidate['historical_fusionability_color'] ?? 'neutral')"
+                    />
+                </div>
+
+                <p class="mt-2 text-sm leading-6 text-c2me-text-muted">{{ $comparison_state['message'] }}</p>
+
+                <h3 class="mt-4 text-sm font-semibold text-c2me-text">Incompatibilités actuelles</h3>
+
+                @forelse ($current_incompatibilities as $incompatibility)
+                    <article class="mt-2 rounded-c2me-md border border-c2me-border bg-c2me-surface-muted p-3 text-sm">
+                        <div class="font-medium break-words text-c2me-text">{{ $incompatibility['description'] }}</div>
+                        <p class="mt-1 font-mono text-xs break-all text-c2me-text-subtle">{{ $incompatibility['code'] }}</p>
+
+                        @foreach ($incompatibility['values'] as $value)
+                            <div class="mt-1 text-xs text-c2me-text-muted">
+                                {{ $value['field'] }} : A {{ $value['left'] }} · B {{ $value['right'] }}
+                            </div>
+                        @endforeach
+                    </article>
+                @empty
+                    <p class="mt-2 text-sm text-c2me-text-muted">Aucune incompatibilité actuelle identifiée.</p>
+                @endforelse
+            </x-c2me.info-card>
+        </div>
+
+        {{-- Fusion --}}
+        <div @class(['space-y-6', 'hidden' => $activeTab !== 'fusion'])>
+            <x-c2me.info-card
+                title="Choisir la fiche à conserver"
+                description="Sélectionnez explicitement la fiche qui sera conservée. L’autre fiche sera absorbée et archivée après confirmation dans l’assistant de fusion."
+                icon="heroicon-o-arrows-pointing-in"
+            >
+                @if ($can_merge)
+                    <fieldset class="space-y-4">
+                        <legend class="sr-only">Fiche à conserver</legend>
+
+                        <div class="grid gap-4 md:grid-cols-2">
+                            @foreach ($sideLabels as $side => $label)
+                                @php
+                                    $client = $clients[$side];
+                                    $isPreserved = $preserved_side === $side;
+                                @endphp
+
+                                <label
+                                    wire:key="merge-choice-{{ $side }}-{{ $preserved_side }}"
+                                    class="relative flex cursor-pointer gap-3 rounded-c2me-lg border p-4 transition focus-within:ring-2 focus-within:ring-c2me-focus focus-within:ring-offset-2 focus-within:ring-offset-c2me-surface {{ $isPreserved ? 'border-c2me-500 bg-c2me-50 dark:border-c2me-300 dark:bg-c2me-900' : 'border-c2me-border bg-c2me-surface hover:border-c2me-border-strong' }}"
+                                >
+                                    <input
+                                        type="radio"
+                                        name="preservedSide"
+                                        value="{{ $side }}"
+                                        wire:model.live="preservedSide"
+                                        class="mt-1 h-4 w-4 border-c2me-border-strong text-c2me-600 focus:ring-c2me-focus"
+                                    >
+
+                                    <span class="min-w-0 flex-1 space-y-1">
+                                        <span class="block text-xs font-semibold tracking-[0.12em] text-c2me-text-subtle uppercase">
+                                            {{ $label }} · {{ $client['reference'] }}
+                                        </span>
+                                        <span class="block text-base font-semibold break-words text-c2me-text">
+                                            {{ $client['display_name'] }}
+                                        </span>
+                                        <span class="block text-sm text-c2me-text-muted">
+                                            {{ $client['type'] }}
+                                        </span>
+                                        <span class="mt-2 inline-flex">
+                                            <x-c2me.status-badge
+                                                :label="$isPreserved ? 'Fiche conservée' : 'Fiche absorbée'"
+                                                :color="$isPreserved ? 'success' : 'warning'"
+                                            />
+                                        </span>
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
+
+                        @php
+                            $preservedClient = $clients[$preserved_side];
+                            $absorbedSide = $preserved_side === 'left' ? 'right' : 'left';
+                            $absorbedClient = $clients[$absorbedSide];
+                        @endphp
+
+                        <p class="rounded-c2me-md border border-c2me-border bg-c2me-surface-muted p-3 text-sm leading-6 text-c2me-text-muted">
+                            La fiche {{ $preservedClient['reference'] }} ({{ $preservedClient['display_name'] }}) sera conservée.
+                            La fiche {{ $absorbedClient['reference'] }} ({{ $absorbedClient['display_name'] }}) sera absorbée puis archivée.
+                        </p>
+
+                        <div class="flex flex-col gap-3 border-t border-c2me-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+                            <p class="text-sm leading-6 text-c2me-text-muted">
+                                Le préflight de l’assistant de fusion vérifiera les règles métier, les conflits et les arbitrages obligatoires avant toute confirmation.
+                            </p>
+
+                            <x-filament::button
+                                tag="a"
+                                :href="$merge_url"
+                                icon="heroicon-o-arrow-right"
+                                class="shrink-0"
+                            >
+                                Préparer la fusion
+                            </x-filament::button>
+                        </div>
+                    </fieldset>
+                @else
+                    <p class="text-sm leading-6 text-c2me-text-muted">
+                        La préparation de la fusion n’est pas disponible pour ce rapprochement dans son état actuel ou avec vos permissions.
+                    </p>
+                @endif
+            </x-c2me.info-card>
+
+            <x-c2me.info-card title="À savoir avant de préparer la fusion" icon="heroicon-o-information-circle">
+                <ul class="list-disc space-y-1 pl-5 text-sm leading-6 text-c2me-text-muted">
+                    <li>La fiche source est archivée et reliée à la fiche conservée : cette opération est irréversible.</li>
+                    <li>Les documents et conditions commerciales restent rattachés à la fiche source archivée ; ils ne sont pas transférés automatiquement.</li>
+                    <li>Les journaux d’activité historiques et les informations propres à la source restent sur la fiche source.</li>
+                    <li>Aucune modification n’est effectuée depuis cet écran de comparaison.</li>
+                </ul>
+            </x-c2me.info-card>
+        </div>
     </div>
 </x-filament-panels::page>

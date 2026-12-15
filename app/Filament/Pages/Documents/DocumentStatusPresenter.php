@@ -3,7 +3,7 @@
 namespace App\Filament\Pages\Documents;
 
 /**
- * Libellés et couleurs de présentation des statuts documentaires.
+ * Libellés, couleurs et options de présentation des statuts documentaires.
  */
 final class DocumentStatusPresenter
 {
@@ -13,7 +13,7 @@ final class DocumentStatusPresenter
             'draft' => 'Brouillon',
             'active' => 'Actif',
             'archived' => 'Archivé',
-            default => $status,
+            default => 'Statut inconnu',
         };
     }
 
@@ -22,7 +22,30 @@ final class DocumentStatusPresenter
         return match ($status) {
             'active' => 'success',
             'archived' => 'warning',
+            'draft' => 'gray',
             default => 'gray',
         };
+    }
+
+    public static function badgeColor(string $status): string
+    {
+        return match ($status) {
+            'active' => 'success',
+            'archived' => 'warning',
+            'draft' => 'neutral',
+            default => 'neutral',
+        };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function options(): array
+    {
+        return [
+            'draft' => self::label('draft'),
+            'active' => self::label('active'),
+            'archived' => self::label('archived'),
+        ];
     }
 }
