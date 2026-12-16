@@ -26,14 +26,14 @@ final class ClientDocumentActivity
         int $clientId,
         int $actorUserId,
         string $title,
-        string $type,
+        string $categoryName,
         string $fileName,
     ): void {
         $this->recorder->recordDocumentCreated(
             $clientId,
             $actorUserId,
             $title,
-            $type,
+            $categoryName,
             $fileName,
         );
     }

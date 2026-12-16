@@ -4,6 +4,7 @@ use App\Domains\Clients\Models\Client;
 use App\Domains\Documents\Data\DocumentListCriteria;
 use App\Domains\Documents\Data\DocumentListItem;
 use App\Domains\Documents\Models\Document;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Models\DocumentVersion;
 use App\Domains\Documents\Services\DocumentListReader;
 use App\Models\User;
@@ -40,6 +41,10 @@ it('retourne une liste paginée pour DIR avec compteur et dernière version', fu
         ->and($item->clientId)->toBe($client->id)
         ->and($item->title)->toBe('Contrat principal')
         ->and($item->description)->toBe('Document contractuel')
+        ->and($item->categoryId)->toBe($document->category_id)
+        ->and($item->categoryName)->toBe('Contrat')
+        ->and($item->categoryCode)->toBe('contrat')
+        ->and($item->categoryIsActive)->toBeTrue()
         ->and($item->type)->toBe('contrat')
         ->and($item->status)->toBe('active')
         ->and($item->originalName)->toBe('contrat.pdf')
@@ -85,6 +90,44 @@ it('filtre par client, type et statut et inclut les archivés par défaut', func
         ->and(collect($byType->items())->pluck('id')->all())->toBe([$documentB->id])
         ->and(collect($byStatus->items())->pluck('id')->all())->toBe([$documentB->id])
         ->and(collect($all->items())->pluck('id')->all())->toContain($documentA->id, $documentB->id);
+});
+
+it('filtre par catégorie et expose les catégories désactivées pour l’historique', function (): void {
+    $actor = User::factory()->create();
+    $actor->assignRole('DIR');
+
+    $active = DocumentCategory::factory()->create(['code' => 'plan', 'name' => 'Plan', 'is_active' => true]);
+    $inactive = DocumentCategory::factory()->create(['code' => 'ancien', 'name' => 'Ancien type', 'is_active' => false]);
+    $planDocument = Document::factory()->forCategory($active)->create();
+    $historicalDocument = Document::factory()->forCategory($inactive)->create();
+
+    $reader = app(DocumentListReader::class);
+
+    $byActive = $reader->read($actor, new DocumentListCriteria(categoryId: $active->id));
+    $byInactive = $reader->read($actor, new DocumentListCriteria(categoryId: $inactive->id));
+
+    expect(collect($byActive->items())->pluck('id')->all())->toBe([$planDocument->id])
+        ->and(collect($byInactive->items())->pluck('id')->all())->toBe([$historicalDocument->id])
+        ->and($byInactive->first()?->categoryName)->toBe('Ancien type')
+        ->and($byInactive->first()?->categoryIsActive)->toBeFalse();
+});
+
+it('conserve le fallback type pour un document sans catégorie', function (): void {
+    $actor = User::factory()->create();
+    $actor->assignRole('DIR');
+
+    $document = Document::factory()->create(['type' => 'legacy_type']);
+    $document->forceFill(['category_id' => null])->save();
+
+    $item = app(DocumentListReader::class)
+        ->read($actor, new DocumentListCriteria)
+        ->first();
+
+    expect($item?->id)->toBe($document->id)
+        ->and($item?->categoryId)->toBeNull()
+        ->and($item?->categoryName)->toBeNull()
+        ->and($item?->categoryIsActive)->toBeNull()
+        ->and($item?->type)->toBe('legacy_type');
 });
 
 it('recherche dans le titre, le nom original et la description', function (): void {
@@ -159,6 +202,7 @@ it('trie uniquement selon les colonnes autorisées', function (): void {
 
 it('rejette les critères invalides et normalise les valeurs vides', function (): void {
     expect(fn () => new DocumentListCriteria(clientId: 0))->toThrow(InvalidArgumentException::class);
+    expect(fn () => new DocumentListCriteria(categoryId: 0))->toThrow(InvalidArgumentException::class);
     expect(fn () => new DocumentListCriteria(status: 'unknown'))->toThrow(InvalidArgumentException::class);
     expect(fn () => new DocumentListCriteria(sort: 'id'))->toThrow(InvalidArgumentException::class);
     expect(fn () => new DocumentListCriteria(direction: 'sideways'))->toThrow(InvalidArgumentException::class);

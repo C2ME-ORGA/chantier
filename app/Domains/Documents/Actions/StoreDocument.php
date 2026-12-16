@@ -6,6 +6,7 @@ use App\Domains\Clients\Contracts\ClientAvailability;
 use App\Domains\Clients\Contracts\ClientDocumentActivity;
 use App\Domains\Documents\Data\StoredDocumentFile;
 use App\Domains\Documents\Models\Document;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Services\DocumentFileStorage;
 use App\Domains\Documents\Services\DocumentStoreCompensator;
 use App\Models\User;
@@ -66,18 +67,25 @@ final class StoreDocument
             'Le titre du document',
             255,
         );
-        $type = $this->requiredString(
-            $data['type'] ?? null,
-            'type',
-            'Le type du document',
-            50,
-        );
+        if (array_key_exists('type', $data)) {
+            throw ValidationException::withMessages([
+                'type' => 'Le type libre n’est pas accepté : sélectionnez une catégorie documentaire.',
+            ]);
+        }
+
+        $categoryId = $this->requiredCategoryId($data['category_id'] ?? null);
         $description = $this->optionalString(
             $data['description'] ?? null,
             'description',
             'La description du document doit être une chaîne de caractères.',
         );
         $issuedAt = $this->optionalDate($data['issued_at'] ?? null);
+
+        if (! DocumentCategory::query()->whereKey($categoryId)->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages([
+                'category_id' => 'La catégorie documentaire sélectionnée est introuvable ou désactivée.',
+            ]);
+        }
 
         if (! $this->clientAvailability->isAvailable($clientId)) {
             throw ValidationException::withMessages([
@@ -108,12 +116,25 @@ final class StoreDocument
                 ]);
             }
 
+            $category = DocumentCategory::query()
+                ->whereKey($categoryId)
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $category instanceof DocumentCategory) {
+                throw ValidationException::withMessages([
+                    'category_id' => 'La catégorie documentaire sélectionnée est introuvable ou désactivée.',
+                ]);
+            }
+
             $document = Document::create([
                 'client_id' => $clientId,
+                'category_id' => (int) $category->getKey(),
                 'original_name' => $storedFile->originalName,
                 'title' => $title,
                 'description' => $description,
-                'type' => $type,
+                'type' => (string) $category->code,
                 'mime_type' => $storedFile->mimeType,
                 'status' => self::INITIAL_STATUS,
                 'created_by_user_id' => $actor->getKey(),
@@ -136,7 +157,7 @@ final class StoreDocument
                 (int) $document->client_id,
                 (int) $actor->getKey(),
                 (string) $document->title,
-                (string) $document->type,
+                (string) $category->name,
                 (string) $document->original_name,
             );
 
@@ -161,6 +182,21 @@ final class StoreDocument
 
             throw $exception;
         }
+    }
+
+    private function requiredCategoryId(mixed $value): int
+    {
+        if (is_string($value) && ctype_digit(trim($value))) {
+            $value = (int) trim($value);
+        }
+
+        if (! is_int($value) || $value < 1) {
+            throw ValidationException::withMessages([
+                'category_id' => 'La catégorie documentaire est obligatoire.',
+            ]);
+        }
+
+        return $value;
     }
 
     private function requiredString(mixed $value, string $field, string $label, int $maxLength): string

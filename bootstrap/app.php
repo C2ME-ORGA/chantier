@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\DemoSeed;
+use App\Domains\Documents\Console\Commands\BackfillDocumentCategories;
 use App\Domains\Identity\Console\Commands\AuditLegacySessions;
 use App\Domains\Identity\Console\Commands\AuditLegacyTokens;
 use App\Domains\Identity\Console\Commands\CreateAdminTest;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         PurgeSecurityEvents::class,
         AuditLegacyTokens::class,
         AuditLegacySessions::class,
+        BackfillDocumentCategories::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([

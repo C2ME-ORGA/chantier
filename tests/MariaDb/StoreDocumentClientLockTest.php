@@ -2,6 +2,7 @@
 
 use App\Domains\Clients\Models\Client;
 use App\Domains\Documents\Actions\StoreDocument;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -17,6 +18,11 @@ it('verrouille la ligne client avant l insertion documentaire', function (): voi
         Permission::findOrCreate('documents.documents.create', 'web'),
     );
     $client = Client::factory()->create();
+    $category = DocumentCategory::factory()->create([
+        'code' => 'contrat',
+        'name' => 'Contrat',
+        'is_active' => true,
+    ]);
 
     expect(DB::transactionLevel())->toBeGreaterThan(0);
 
@@ -31,7 +37,7 @@ it('verrouille la ligne client avant l insertion documentaire', function (): voi
                 StoreDocumentFixture::pdfUpload(),
                 [
                     'title' => 'Document verrouillé',
-                    'type' => 'contrat',
+                    'category_id' => $category->id,
                     'description' => null,
                     'issued_at' => null,
                 ],

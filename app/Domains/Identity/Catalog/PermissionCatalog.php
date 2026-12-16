@@ -10,7 +10,7 @@ namespace App\Domains\Identity\Catalog;
  */
 final class PermissionCatalog
 {
-    public const CATALOG_VERSION = '0.5.0';
+    public const CATALOG_VERSION = '0.6.0';
 
     /**
      * @return array<string, list<string>>
@@ -123,6 +123,9 @@ final class PermissionCatalog
             // CHAN-102: la création documentaire est réservée à DIR.
             'documents.documents.create' => ['DIR'],
             'documents.versions.create' => ['DIR'],
+
+            // CHAN-102: les catégories documentaires sont administrées par DIR et SA.
+            'documents.categories.manage' => ['DIR', 'SA'],
 
             // CHAN-102 (L1-06.1): consultation et téléchargement réservés à DIR.
             'documents.documents.view' => ['DIR'],

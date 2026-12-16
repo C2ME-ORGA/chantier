@@ -3,6 +3,7 @@
 use App\Domains\Clients\Models\Client;
 use App\Domains\Documents\Data\DocumentDetail;
 use App\Domains\Documents\Models\Document;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Models\DocumentVersion;
 use App\Domains\Documents\Services\DocumentDetailReader;
 use App\Models\User;
@@ -50,6 +51,10 @@ it('retourne le détail et la dernière version la plus élevée', function (): 
         ->and($detail->clientId)->toBe($client->id)
         ->and($detail->title)->toBe('Dossier principal')
         ->and($detail->description)->toBe('Description du dossier')
+        ->and($detail->categoryId)->toBe($document->category_id)
+        ->and($detail->categoryName)->toBe('Contrat')
+        ->and($detail->categoryCode)->toBe('contrat')
+        ->and($detail->categoryIsActive)->toBeTrue()
         ->and($detail->type)->toBe('contrat')
         ->and($detail->status)->toBe('active')
         ->and($detail->originalName)->toBe('dossier.pdf')
@@ -97,6 +102,32 @@ it('refuse le détail avec uniquement la permission d historique', function (): 
 
     expect(fn () => app(DocumentDetailReader::class)->read($actor, $document->id))
         ->toThrow(AuthorizationException::class);
+});
+
+it('expose le nom d’une catégorie désactivée et le fallback type sans catégorie', function (): void {
+    $actor = User::factory()->create();
+    $actor->assignRole('DIR');
+
+    $inactive = DocumentCategory::factory()->create([
+        'code' => 'ancien',
+        'name' => 'Ancien type',
+        'is_active' => false,
+    ]);
+    $document = Document::factory()->forCategory($inactive)->create();
+
+    $detail = app(DocumentDetailReader::class)->read($actor, $document->id);
+
+    expect($detail?->categoryName)->toBe('Ancien type')
+        ->and($detail?->categoryIsActive)->toBeFalse();
+
+    $legacy = Document::factory()->create(['type' => 'legacy_type']);
+    $legacy->forceFill(['category_id' => null])->save();
+
+    $legacyDetail = app(DocumentDetailReader::class)->read($actor, $legacy->id);
+
+    expect($legacyDetail?->categoryId)->toBeNull()
+        ->and($legacyDetail?->categoryName)->toBeNull()
+        ->and($legacyDetail?->type)->toBe('legacy_type');
 });
 
 it('retourne null pour un document inexistant', function (): void {

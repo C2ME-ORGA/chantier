@@ -6,6 +6,7 @@ use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Domains\Documents\Actions\StoreDocument;
 use App\Domains\Documents\Actions\StoreDocumentVersion;
 use App\Domains\Documents\Models\Document;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Models\DocumentVersion;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
@@ -31,6 +32,12 @@ function mariaDbDocumentActivityActor(): User
 
 function mariaDbCreateDocument(User $actor, Client $client): Document
 {
+    $category = DocumentCategory::factory()->create([
+        'code' => 'contrat',
+        'name' => 'Contrat',
+        'is_active' => true,
+    ]);
+
     return RootTransactionDatabaseManager::withRootTransaction(
         fn (): Document => app(StoreDocument::class)->handle(
             $actor,
@@ -38,7 +45,7 @@ function mariaDbCreateDocument(User $actor, Client $client): Document
             StoreDocumentFixture::pdfUpload('initial.pdf'),
             [
                 'title' => 'Document MariaDB',
-                'type' => 'contrat',
+                'category_id' => $category->id,
                 'description' => null,
                 'issued_at' => null,
             ],
@@ -63,7 +70,8 @@ it('valide le journal documentaire dans la même transaction MariaDB que le docu
     expect($document->client_id)->toBe($client->id)
         ->and($log->context)->toMatchArray([
             'document_title' => 'Document MariaDB',
-            'document_type' => 'contrat',
+            'document_category_name' => 'Contrat',
+            'document_type' => 'Contrat',
             'file_name' => 'initial.pdf',
         ])
         ->and(Document::query()->count())->toBe(1)

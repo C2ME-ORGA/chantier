@@ -258,19 +258,23 @@ final class ClientActivityRecorder
      * Records the creation of a document attached to the client.
      *
      * The document domain owns the document and passes only the persisted
-     * display values after its insert. Storage locations and file content are
-     * deliberately absent from the journal context.
+     * display values after its insert. The category name is stored as an
+     * immutable historical snapshot so a later rename never rewrites the
+     * journal. Storage locations and file content are deliberately absent.
      */
     public function recordDocumentCreated(
         User $actor,
         Client $client,
         string $title,
-        string $type,
+        string $categoryName,
         string $fileName,
     ): ClientActivityLog {
         return $this->record($actor, $client, self::ACTION_DOCUMENT_CREATED, [
             'document_title' => $title,
-            'document_type' => $type,
+            'document_category_name' => $categoryName,
+            // Miroir compatible N-1 : l'ancien présentateur lit encore cette clé
+            // pendant la fenêtre de rollback applicatif.
+            'document_type' => $categoryName,
             'file_name' => $fileName,
         ]);
     }

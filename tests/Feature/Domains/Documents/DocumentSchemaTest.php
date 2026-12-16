@@ -63,6 +63,7 @@ test('les tables documentaires exposent les colonnes attendues', function (): vo
         ->and(Schema::hasColumns('documents', [
             'id',
             'client_id',
+            'category_id',
             'original_name',
             'title',
             'description',
@@ -132,6 +133,7 @@ test('les index et contraintes uniques attendus sont déclarés', function (): v
 
     expect($documentIndexes->keys()->all())->toContain(
         'documents_client_id_status_index',
+        'documents_category_id_index',
         'documents_type_index',
         'documents_status_index',
         'documents_created_by_user_id_index',

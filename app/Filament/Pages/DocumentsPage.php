@@ -6,6 +6,7 @@ use App\Domains\Clients\Contracts\ClientSummaries;
 use App\Domains\Clients\Contracts\ClientSummary;
 use App\Domains\Documents\Data\DocumentListCriteria;
 use App\Domains\Documents\Data\DocumentListItem;
+use App\Domains\Documents\Services\DocumentCategoryReferenceReader;
 use App\Domains\Documents\Services\DocumentListReader;
 use App\Filament\Pages\Documents\DocumentStatusPresenter;
 use App\Filament\Pages\Documents\DocumentTypePresenter;
@@ -110,12 +111,11 @@ class DocumentsPage extends Page implements HasTable
                         : null)
                     ->url(fn (array $record): ?string => $record['client_url'])
                     ->color(fn (array $record): ?string => filled($record['client_url']) ? 'primary' : null),
-                TextColumn::make('type')
+                TextColumn::make('category_name')
                     ->label('Catégorie')
                     ->badge()
                     ->grow(false)
-                    ->formatStateUsing(fn (string $state): string => DocumentTypePresenter::label($state))
-                    ->color(fn (string $state): string => DocumentTypePresenter::color($state)),
+                    ->color(fn (array $record): string => $record['category_is_active'] === false ? 'gray' : 'primary'),
                 TextColumn::make('status')
                     ->label('Statut')
                     ->badge()
@@ -138,24 +138,10 @@ class DocumentsPage extends Page implements HasTable
                     ->label('Statut')
                     ->placeholder('Tous les statuts')
                     ->options(DocumentStatusPresenter::options()),
-                Filter::make('type')
+                SelectFilter::make('category_id')
                     ->label('Catégorie')
-                    ->schema([
-                        TextInput::make('type')
-                            ->label('Catégorie')
-                            ->placeholder('Ex. plan, contrat, commande')
-                            ->helperText('Filtre exact sur la catégorie du document.'),
-                    ])
-                    ->indicateUsing(function (array $data): ?Indicator {
-                        $type = $data['type'] ?? null;
-
-                        if (! is_string($type) || trim($type) === '') {
-                            return null;
-                        }
-
-                        return Indicator::make('Catégorie : '.DocumentTypePresenter::label($type))
-                            ->removeField('type');
-                    }),
+                    ->placeholder('Toutes les catégories')
+                    ->options(fn (): array => $this->categoryOptions()),
                 Filter::make('client_id')
                     ->label('Client')
                     ->schema([
@@ -261,7 +247,7 @@ class DocumentsPage extends Page implements HasTable
         try {
             return new DocumentListCriteria(
                 clientId: $this->parseClientId(data_get($filters, 'client_id.client_id')),
-                type: $this->stringOrNull(data_get($filters, 'type.type')),
+                categoryId: $this->parseCategoryId(data_get($filters, 'category_id.value')),
                 status: $this->stringOrNull(data_get($filters, 'status.value')),
                 search: $search,
                 sort: $sort === null || $sort === '' ? 'created_at' : $sort,
@@ -301,6 +287,49 @@ class DocumentsPage extends Page implements HasTable
         return (int) $value;
     }
 
+    private function parseCategoryId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (! is_string($value) && ! is_int($value)) {
+            abort(422, 'L’identifiant de la catégorie est invalide.');
+        }
+
+        $value = trim((string) $value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        if (! ctype_digit($value) || (int) $value < 1) {
+            abort(422, 'L’identifiant de la catégorie est invalide.');
+        }
+
+        return (int) $value;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function categoryOptions(): array
+    {
+        $actor = Auth::user();
+
+        if (! $actor instanceof User) {
+            return [];
+        }
+
+        $options = [];
+
+        foreach (app(DocumentCategoryReferenceReader::class)->consultationOptions($actor) as $option) {
+            $options[$option->id] = $option->label();
+        }
+
+        return $options;
+    }
+
     /**
      * @param  array<int, ClientSummary>  $clientSummaries
      * @return array<string, mixed>
@@ -326,6 +355,8 @@ class DocumentsPage extends Page implements HasTable
             'client_reference' => $clientReference,
             'client_url' => $clientUrl,
             'title' => $item->title,
+            'category_name' => $item->categoryName ?? DocumentTypePresenter::label($item->type),
+            'category_is_active' => $item->categoryIsActive,
             'type' => $item->type,
             'status' => $item->status,
             'original_name' => $item->originalName,

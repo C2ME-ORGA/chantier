@@ -26,6 +26,7 @@ final class DocumentDetailReader
         }
 
         $document = Document::query()
+            ->with('category')
             ->withCount('versions')
             ->find($documentId);
 
@@ -37,12 +38,17 @@ final class DocumentDetailReader
             ->where('document_id', $document->getKey())
             ->orderByDesc('version_number')
             ->first();
+        $category = $document->category;
 
         return new DocumentDetail(
             id: (int) $document->getKey(),
             clientId: (int) $document->client_id,
             title: $document->title,
             description: $document->description,
+            categoryId: $document->category_id === null ? null : (int) $document->category_id,
+            categoryName: $category?->name,
+            categoryCode: $category?->code,
+            categoryIsActive: $category === null ? null : (bool) $category->is_active,
             type: $document->type,
             status: $document->status,
             originalName: $document->original_name,

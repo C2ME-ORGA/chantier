@@ -6,6 +6,7 @@ use App\Domains\Clients\Services\ClientActivityRecorder;
 use App\Domains\Documents\Actions\StoreDocument;
 use App\Domains\Documents\Actions\StoreDocumentVersion;
 use App\Domains\Documents\Models\Document;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Models\DocumentVersion;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
@@ -43,6 +44,16 @@ function createDocumentForActivityJournal(
     string $fileName = 'contrat.pdf',
     array $overrides = [],
 ): Document {
+    $category = DocumentCategory::query()->firstOrCreate(
+        ['code' => 'contrat'],
+        [
+            'name' => 'Contrat',
+            'description' => null,
+            'is_active' => true,
+            'sort_order' => 0,
+        ],
+    );
+
     return RootTransactionDatabaseManager::withRootTransaction(
         fn (): Document => app(StoreDocument::class)->handle(
             $actor,
@@ -50,7 +61,7 @@ function createDocumentForActivityJournal(
             StoreDocumentFixture::pdfUpload($fileName),
             array_merge([
                 'title' => 'Contrat de travaux',
-                'type' => 'contrat',
+                'category_id' => $category->getKey(),
                 'description' => null,
                 'issued_at' => null,
             ], $overrides),
@@ -96,7 +107,6 @@ it('génère exactement un événement de création avec les informations d’af
 
     createDocumentForActivityJournal($actor, $client, 'Contrat signé.pdf', [
         'title' => 'Contrat de travaux',
-        'type' => 'contrat',
     ]);
 
     $logs = documentActivityLogs($client, ClientActivityRecorder::ACTION_DOCUMENT_CREATED);
@@ -111,12 +121,38 @@ it('génère exactement un événement de création avec les informations d’af
         ->and($log->occurred_at?->format('Y-m-d H:i:s'))->toBe('2026-05-01 10:15:00')
         ->and($log->context)->toMatchArray([
             'document_title' => 'Contrat de travaux',
-            'document_type' => 'contrat',
+            'document_category_name' => 'Contrat',
+            'document_type' => 'Contrat',
             'file_name' => 'Contrat signé.pdf',
         ]);
 
     expect(array_keys(is_array($log->context) ? $log->context : []))
-        ->toEqualCanonicalizing(['document_title', 'document_type', 'file_name']);
+        ->toEqualCanonicalizing(['document_title', 'document_category_name', 'document_type', 'file_name']);
+});
+
+it('conserve le nom de la catégorie en snapshot après un renommage ultérieur', function (): void {
+    $actor = documentActivityActor();
+    $client = Client::factory()->create();
+    $category = DocumentCategory::factory()->create([
+        'code' => 'suivi_de_chantier',
+        'name' => 'Suivi de chantier',
+    ]);
+
+    $document = createDocumentForActivityJournal($actor, $client, 'suivi.pdf', [
+        'title' => 'Compte rendu de chantier',
+        'category_id' => $category->id,
+    ]);
+
+    $category->update(['name' => 'Suivi renommé']);
+
+    $log = documentActivityLogs($client, ClientActivityRecorder::ACTION_DOCUMENT_CREATED)->sole();
+
+    expect($log->context)->toMatchArray([
+        'document_title' => 'Compte rendu de chantier',
+        'document_category_name' => 'Suivi de chantier',
+        'document_type' => 'Suivi de chantier',
+    ])
+        ->and($document->fresh()->category?->name)->toBe('Suivi renommé');
 });
 
 it('génère exactement un événement de version avec le numéro réellement persisté', function (): void {

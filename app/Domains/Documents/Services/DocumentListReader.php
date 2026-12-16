@@ -30,11 +30,16 @@ final class DocumentListReader
         }
 
         $query = Document::query()
+            ->with('category')
             ->withCount('versions')
             ->withMax('versions', 'version_number');
 
         if ($criteria->clientId !== null) {
             $query->where('client_id', $criteria->clientId);
+        }
+
+        if ($criteria->categoryId !== null) {
+            $query->where('category_id', $criteria->categoryId);
         }
 
         if ($criteria->type !== null) {
@@ -62,12 +67,17 @@ final class DocumentListReader
             ->paginate($criteria->perPage)
             ->through(function (Document $document): DocumentListItem {
                 $latestVersionNumber = $document->getAttribute('versions_max_version_number');
+                $category = $document->category;
 
                 return new DocumentListItem(
                     id: (int) $document->getKey(),
                     clientId: (int) $document->client_id,
                     title: $document->title,
                     description: $document->description,
+                    categoryId: $document->category_id === null ? null : (int) $document->category_id,
+                    categoryName: $category?->name,
+                    categoryCode: $category?->code,
+                    categoryIsActive: $category === null ? null : (bool) $category->is_active,
                     type: $document->type,
                     status: $document->status,
                     originalName: $document->original_name,

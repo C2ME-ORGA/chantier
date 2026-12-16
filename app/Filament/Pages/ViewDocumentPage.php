@@ -226,8 +226,10 @@ class ViewDocumentPage extends Page implements HasTable
             'clientTypeLabel' => DocumentClientPresenter::typeLabel($clientSummary?->type),
             'creatorName' => $creatorName,
             'lastDepositAuthorName' => $lastDepositAuthorName,
-            'categoryLabel' => DocumentTypePresenter::label($detail->type),
-            'categoryBadgeColor' => DocumentTypePresenter::badgeColor($detail->type),
+            'categoryLabel' => $detail->categoryName ?? DocumentTypePresenter::label($detail->type),
+            'categoryBadgeColor' => $detail->categoryName !== null
+                ? ($detail->categoryIsActive === false ? 'gray' : 'primary')
+                : DocumentTypePresenter::badgeColor($detail->type),
             'statusLabel' => DocumentStatusPresenter::label($detail->status),
             'statusColor' => DocumentStatusPresenter::color($detail->status),
             'statusBadgeColor' => DocumentStatusPresenter::badgeColor($detail->status),
