@@ -21,6 +21,8 @@ final readonly class DocumentListCriteria
 
     public ?string $status;
 
+    public ?DocumentExpirationFilter $expirationFilter;
+
     public ?string $search;
 
     /** @var 'created_at'|'title'|'status' */
@@ -40,6 +42,7 @@ final readonly class DocumentListCriteria
         string $direction = 'desc',
         int $perPage = 25,
         ?int $categoryId = null,
+        ?DocumentExpirationFilter $expirationFilter = null,
     ) {
         if ($clientId !== null && $clientId < 1) {
             throw new InvalidArgumentException('L’identifiant du client doit être un entier strictement positif.');
@@ -81,6 +84,7 @@ final readonly class DocumentListCriteria
         $this->categoryId = $categoryId;
         $this->type = $type === '' ? null : $type;
         $this->status = $status;
+        $this->expirationFilter = $expirationFilter;
         $this->search = $search === '' ? null : $search;
         $this->sort = $sort;
         $this->direction = $direction;

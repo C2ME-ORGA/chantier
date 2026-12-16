@@ -4,14 +4,21 @@ namespace App\Filament\Pages;
 
 use App\Domains\Clients\Contracts\ClientSummaries;
 use App\Domains\Clients\Contracts\ClientSummary;
+use App\Domains\Documents\Actions\StoreDocument;
+use App\Domains\Documents\Data\DocumentExpirationFilter;
+use App\Domains\Documents\Data\DocumentExpirationState;
 use App\Domains\Documents\Data\DocumentListCriteria;
 use App\Domains\Documents\Data\DocumentListItem;
 use App\Domains\Documents\Services\DocumentCategoryReferenceReader;
 use App\Domains\Documents\Services\DocumentListReader;
+use App\Filament\Pages\Documents\DocumentExpirationPresenter;
+use App\Filament\Pages\Documents\DocumentForm;
+use App\Filament\Pages\Documents\DocumentFormErrors;
 use App\Filament\Pages\Documents\DocumentStatusPresenter;
 use App\Filament\Pages\Documents\DocumentTypePresenter;
 use App\Filament\Pages\Documents\ReaderPagination;
 use App\Models\User;
+use DateTimeInterface;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
@@ -24,8 +31,10 @@ use Filament\Tables\Filters\Indicator;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class DocumentsPage extends Page implements HasTable
@@ -54,6 +63,45 @@ class DocumentsPage extends Page implements HasTable
     public function getHeader(): ?View
     {
         return view('filament.pages.documents.partials.list-header');
+    }
+
+    /**
+     * @return array<int, Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('createDocument')
+                ->label('Nouveau document')
+                ->icon('heroicon-o-plus')
+                ->visible(static fn (): bool => Auth::user()?->can('documents.documents.create') ?? false)
+                ->modalHeading('Créer un document')
+                ->modalSubmitActionLabel('Créer')
+                ->modalWidth('3xl')
+                ->schema(DocumentForm::schema())
+                ->fillForm(static fn (): array => DocumentForm::defaults())
+                ->action(function (array $data): void {
+                    $this->authorizeCreate();
+
+                    try {
+                        $actor = $this->actor();
+                        $file = $this->uploadedFile($data['file'] ?? null);
+
+                        app(StoreDocument::class)->handle($actor, (int) ($data['client_id'] ?? 0), $file, [
+                            'title' => $data['title'] ?? null,
+                            'category_id' => $data['category_id'] ?? null,
+                            'description' => $data['description'] ?? null,
+                            'issued_at' => $data['issued_at'] ?? null,
+                            'expires_at' => $data['expires_at'] ?? null,
+                        ]);
+                    } catch (ValidationException $exception) {
+                        $this->rethrowActionValidation($exception);
+                    }
+
+                    $this->resetTable();
+                })
+                ->successNotificationTitle('Document créé'),
+        ];
     }
 
     public function hydrate(): void
@@ -123,6 +171,19 @@ class DocumentsPage extends Page implements HasTable
                     ->sortable()
                     ->formatStateUsing(fn (string $state): string => DocumentStatusPresenter::label($state))
                     ->color(fn (string $state): string => DocumentStatusPresenter::color($state)),
+                TextColumn::make('expiration_state')
+                    ->label('Échéance')
+                    ->badge()
+                    ->grow(false)
+                    ->formatStateUsing(fn (DocumentExpirationState $state): string => DocumentExpirationPresenter::label($state))
+                    ->color(fn (DocumentExpirationState $state): string => DocumentExpirationPresenter::color($state))
+                    ->description(function (array $record): ?string {
+                        $expiresAt = $record['latest_version_expires_at'] ?? null;
+
+                        return $expiresAt instanceof DateTimeInterface
+                            ? 'Expire le '.$expiresAt->format('d/m/Y')
+                            : null;
+                    }),
                 TextColumn::make('versions_count')
                     ->label('Versions')
                     ->grow(false)
@@ -142,6 +203,10 @@ class DocumentsPage extends Page implements HasTable
                     ->label('Catégorie')
                     ->placeholder('Toutes les catégories')
                     ->options(fn (): array => $this->categoryOptions()),
+                SelectFilter::make('expiration_filter')
+                    ->label('Échéance')
+                    ->placeholder('Toutes les échéances')
+                    ->options(DocumentExpirationPresenter::options()),
                 Filter::make('client_id')
                     ->label('Client')
                     ->schema([
@@ -184,7 +249,7 @@ class DocumentsPage extends Page implements HasTable
                 ->icon('heroicon-o-funnel'))
             ->filtersFormColumns([
                 'default' => 1,
-                'sm' => 3,
+                'sm' => 4,
             ])
             ->searchable()
             ->searchPlaceholder('Rechercher un document…')
@@ -249,6 +314,7 @@ class DocumentsPage extends Page implements HasTable
                 clientId: $this->parseClientId(data_get($filters, 'client_id.client_id')),
                 categoryId: $this->parseCategoryId(data_get($filters, 'category_id.value')),
                 status: $this->stringOrNull(data_get($filters, 'status.value')),
+                expirationFilter: $this->parseExpirationFilter(data_get($filters, 'expiration_filter.value')),
                 search: $search,
                 sort: $sort === null || $sort === '' ? 'created_at' : $sort,
                 direction: $direction === null || $direction === '' ? 'desc' : $direction,
@@ -310,6 +376,56 @@ class DocumentsPage extends Page implements HasTable
         return (int) $value;
     }
 
+    private function parseExpirationFilter(mixed $value): ?DocumentExpirationFilter
+    {
+        if ($value === null || $value === '' || $value === 'all') {
+            return null;
+        }
+
+        if (! is_string($value)) {
+            abort(422, 'Le filtre d’échéance est invalide.');
+        }
+
+        $filter = DocumentExpirationFilter::tryFrom(trim($value));
+
+        if (! $filter instanceof DocumentExpirationFilter) {
+            abort(422, 'Le filtre d’échéance est invalide.');
+        }
+
+        return $filter;
+    }
+
+    private function uploadedFile(mixed $value): UploadedFile
+    {
+        if (is_array($value)) {
+            $value = reset($value);
+        }
+
+        if (! $value instanceof UploadedFile) {
+            throw ValidationException::withMessages([
+                'file' => 'Le fichier documentaire est obligatoire.',
+            ]);
+        }
+
+        return $value;
+    }
+
+    private function authorizeCreate(): void
+    {
+        abort_unless(Auth::user()?->can('documents.documents.create') ?? false, 403);
+    }
+
+    /**
+     * @param  array<string, string>  $fieldMap
+     */
+    private function rethrowActionValidation(ValidationException $exception, array $fieldMap = []): never
+    {
+        $index = array_key_last($this->mountedActions);
+        $statePath = is_int($index) ? "mountedActions.{$index}.data" : 'data';
+
+        DocumentFormErrors::rethrow($exception, $statePath, $fieldMap);
+    }
+
     /**
      * @return array<int, string>
      */
@@ -363,6 +479,8 @@ class DocumentsPage extends Page implements HasTable
             'mime_type' => $item->mimeType,
             'versions_count' => $item->versionsCount,
             'latest_version_number' => $item->latestVersionNumber,
+            'latest_version_expires_at' => $item->latestVersionExpiresAt,
+            'expiration_state' => $item->expirationState,
             'created_at' => $item->createdAt,
             'updated_at' => $item->updatedAt,
         ];

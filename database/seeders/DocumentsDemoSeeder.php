@@ -49,7 +49,7 @@ class DocumentsDemoSeeder extends Seeder
     }
 
     /**
-     * @param  array{key: string, client_key: string, title: string, type: string, description: string, file_name: string, created_at: string, issued_at: string, versions: list<array{key: string, file_name: string, created_at: string, issued_at: string}>}  $definition
+     * @param  array{key: string, client_key: string, title: string, type: string, description: string, file_name: string, created_at: string, issued_at: string, expires_at: string|null, versions: list<array{key: string, file_name: string, created_at: string, issued_at: string, expires_at: string|null}>}  $definition
      * @param  array<string, array{id: int, reference: string, label: string}>  $clients
      * @param  array<string, int>  $categories
      */
@@ -85,6 +85,7 @@ class DocumentsDemoSeeder extends Seeder
                     'category_id' => $categories[$definition['type']],
                     'description' => $definition['description'],
                     'issued_at' => $definition['issued_at'],
+                    'expires_at' => $definition['expires_at'],
                 ]),
             );
 
@@ -141,6 +142,7 @@ class DocumentsDemoSeeder extends Seeder
                     $document,
                     $file,
                     DemoSeedClock::date($version['issued_at']),
+                    $version['expires_at'],
                 ),
             );
 
@@ -220,7 +222,7 @@ class DocumentsDemoSeeder extends Seeder
     }
 
     /**
-     * @return list<array{key: string, client_key: string, title: string, type: string, description: string, file_name: string, created_at: string, issued_at: string, versions: list<array{key: string, file_name: string, created_at: string, issued_at: string}>}>
+     * @return list<array{key: string, client_key: string, title: string, type: string, description: string, file_name: string, created_at: string, issued_at: string, expires_at: string|null, versions: list<array{key: string, file_name: string, created_at: string, issued_at: string, expires_at: string|null}>}>
      */
     private function documentDefinitions(): array
     {
@@ -234,6 +236,7 @@ class DocumentsDemoSeeder extends Seeder
                 'file_name' => 'DEMO-Plan-coffrage-Batir-Ouest.pdf',
                 'created_at' => '2026-02-10 09:00:00',
                 'issued_at' => '2026-02-10',
+                'expires_at' => '2027-02-10',
                 'versions' => [],
             ],
             [
@@ -245,12 +248,14 @@ class DocumentsDemoSeeder extends Seeder
                 'file_name' => 'DEMO-Contrat-Batir-Ouest.pdf',
                 'created_at' => '2026-03-05 10:00:00',
                 'issued_at' => '2026-03-05',
+                'expires_at' => '2027-03-05',
                 'versions' => [
                     [
                         'key' => 'v2',
                         'file_name' => 'DEMO-Contrat-Batir-Ouest-revise.pdf',
                         'created_at' => '2026-04-12 11:00:00',
                         'issued_at' => '2026-04-12',
+                        'expires_at' => '2027-04-12',
                     ],
                 ],
             ],
@@ -263,6 +268,7 @@ class DocumentsDemoSeeder extends Seeder
                 'file_name' => 'DEMO-Plan-atelier-Atlantique.pdf',
                 'created_at' => '2026-03-20 09:00:00',
                 'issued_at' => '2026-03-20',
+                'expires_at' => null,
                 'versions' => [],
             ],
             [
@@ -274,6 +280,7 @@ class DocumentsDemoSeeder extends Seeder
                 'file_name' => 'DEMO-Commande-Montaigu.pdf',
                 'created_at' => '2026-04-02 09:00:00',
                 'issued_at' => '2026-04-02',
+                'expires_at' => '2026-12-31',
                 'versions' => [],
             ],
             [
@@ -285,6 +292,7 @@ class DocumentsDemoSeeder extends Seeder
                 'file_name' => 'DEMO-Certificat-EGL.pdf',
                 'created_at' => '2026-06-15 09:00:00',
                 'issued_at' => '2026-06-15',
+                'expires_at' => '2026-12-10',
                 'versions' => [],
             ],
         ];

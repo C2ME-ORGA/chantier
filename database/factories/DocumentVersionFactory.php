@@ -29,6 +29,7 @@ class DocumentVersionFactory extends Factory
             'storage_operation_id' => (string) Str::uuid(),
             'uploaded_by_user_id' => null,
             'issued_at' => null,
+            'expires_at' => null,
         ];
     }
 
@@ -66,5 +67,10 @@ class DocumentVersionFactory extends Factory
     public function issued(): static
     {
         return $this->state(fn (): array => ['issued_at' => now()]);
+    }
+
+    public function expiresOn(string $date): static
+    {
+        return $this->state(fn (): array => ['expires_at' => $date]);
     }
 }

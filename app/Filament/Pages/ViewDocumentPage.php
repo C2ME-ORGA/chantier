@@ -4,14 +4,20 @@ namespace App\Filament\Pages;
 
 use App\Domains\Clients\Contracts\ClientSummaries;
 use App\Domains\Clients\Contracts\ClientSummary;
+use App\Domains\Documents\Actions\StoreDocumentVersion;
 use App\Domains\Documents\Data\DocumentDetail;
+use App\Domains\Documents\Data\DocumentExpirationState;
 use App\Domains\Documents\Data\DocumentVersionItem;
 use App\Domains\Documents\Services\DocumentDetailReader;
+use App\Domains\Documents\Services\DocumentExpirationService;
 use App\Domains\Documents\Services\DocumentVersionHistoryReader;
 use App\Filament\Pages\Documents\DocumentClientPresenter;
+use App\Filament\Pages\Documents\DocumentExpirationPresenter;
 use App\Filament\Pages\Documents\DocumentFilePresenter;
+use App\Filament\Pages\Documents\DocumentFormErrors;
 use App\Filament\Pages\Documents\DocumentStatusPresenter;
 use App\Filament\Pages\Documents\DocumentTypePresenter;
+use App\Filament\Pages\Documents\DocumentVersionForm;
 use App\Filament\Pages\Documents\ReaderPagination;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -21,8 +27,10 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
 class ViewDocumentPage extends Page implements HasTable
@@ -70,6 +78,49 @@ class ViewDocumentPage extends Page implements HasTable
         $this->authorizeAccess();
 
         return view('filament.pages.documents.partials.detail-header', $this->presentationData());
+    }
+
+    /**
+     * @return array<int, Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('addDocumentVersion')
+                ->label('Nouvelle version')
+                ->icon('heroicon-o-arrow-up-tray')
+                ->visible(fn (): bool => $this->canCreateVersion()
+                    && $this->detail()->status !== 'archived')
+                ->modalHeading('Ajouter une version')
+                ->modalSubmitActionLabel('Ajouter')
+                ->modalWidth('2xl')
+                ->schema(DocumentVersionForm::schema())
+                ->fillForm(static fn (): array => DocumentVersionForm::defaults())
+                ->action(function (array $data): void {
+                    $this->authorizeCreateVersion();
+
+                    try {
+                        $file = $this->uploadedFile($data['file'] ?? null);
+                        $issuedAt = app(DocumentExpirationService::class)
+                            ->parseDate($data['issued_at'] ?? null, 'issued_at');
+
+                        app(StoreDocumentVersion::class)->handle(
+                            $this->actor(),
+                            $this->documentId,
+                            $file,
+                            $issuedAt,
+                            $data['expires_at'] ?? null,
+                        );
+                    } catch (ValidationException $exception) {
+                        $this->rethrowActionValidation($exception);
+                    }
+
+                    $this->cachedDetail = null;
+                    $this->cachedPresentationData = null;
+                    $this->resetTable();
+                })
+                ->successNotificationTitle('Version ajoutée'),
+        ];
     }
 
     public function getTitle(): string
@@ -153,6 +204,19 @@ class ViewDocumentPage extends Page implements HasTable
                 TextColumn::make('uploaded_by_name')
                     ->label('Auteur')
                     ->placeholder('Non renseigné'),
+                TextColumn::make('issued_at')
+                    ->label('Émise le')
+                    ->date('d/m/Y')
+                    ->placeholder('—'),
+                TextColumn::make('expires_at')
+                    ->label('Expire le')
+                    ->date('d/m/Y')
+                    ->placeholder('—'),
+                TextColumn::make('expiration_state')
+                    ->label('Échéance')
+                    ->badge()
+                    ->formatStateUsing(fn (DocumentExpirationState $state): string => DocumentExpirationPresenter::label($state))
+                    ->color(fn (DocumentExpirationState $state): string => DocumentExpirationPresenter::color($state)),
                 TextColumn::make('created_at')
                     ->label('Ajoutée le')
                     ->dateTime('d/m/Y H:i')
@@ -208,6 +272,9 @@ class ViewDocumentPage extends Page implements HasTable
         $creatorName = $this->userName($detail->createdByUserId);
         $canDownload = $this->canDownload();
         $latestVersion = $detail->latestVersion;
+        $expirationState = $latestVersion !== null
+            ? $latestVersion->expirationState
+            : DocumentExpirationState::None;
         $lastDepositAuthorName = $this->userName($latestVersion?->uploadedByUserId);
         $latestVersionDownloadUrl = $canDownload && $latestVersion !== null
             ? route('filament.admin.documents.versions.download', [
@@ -240,6 +307,10 @@ class ViewDocumentPage extends Page implements HasTable
             'currentVersionLabel' => $latestVersion !== null
                 ? 'Version '.$latestVersion->versionNumber
                 : 'Aucune version disponible',
+            'latestVersionExpiresAt' => $latestVersion?->expiresAt,
+            'expirationState' => $expirationState,
+            'expirationLabel' => DocumentExpirationPresenter::label($expirationState),
+            'expirationBadgeColor' => DocumentExpirationPresenter::badgeColor($expirationState),
             'latestVersionDownloadUrl' => $latestVersionDownloadUrl,
         ];
 
@@ -268,6 +339,8 @@ class ViewDocumentPage extends Page implements HasTable
                 ? $authorName
                 : 'Non renseigné',
             'issued_at' => $item->issuedAt,
+            'expires_at' => $item->expiresAt,
+            'expiration_state' => $item->expirationState,
             'created_at' => $item->createdAt,
         ];
     }
@@ -313,6 +386,42 @@ class ViewDocumentPage extends Page implements HasTable
     private function canDownload(): bool
     {
         return Auth::user()?->can('documents.versions.download') ?? false;
+    }
+
+    private function canCreateVersion(): bool
+    {
+        return Auth::user()?->can('documents.versions.create') ?? false;
+    }
+
+    private function authorizeCreateVersion(): void
+    {
+        abort_unless($this->canCreateVersion(), 403);
+    }
+
+    private function uploadedFile(mixed $value): UploadedFile
+    {
+        if (is_array($value)) {
+            $value = reset($value);
+        }
+
+        if (! $value instanceof UploadedFile) {
+            throw ValidationException::withMessages([
+                'file' => 'Le fichier documentaire est obligatoire.',
+            ]);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  array<string, string>  $fieldMap
+     */
+    private function rethrowActionValidation(ValidationException $exception, array $fieldMap = []): never
+    {
+        $index = array_key_last($this->mountedActions);
+        $statePath = is_int($index) ? "mountedActions.{$index}.data" : 'data';
+
+        DocumentFormErrors::rethrow($exception, $statePath, $fieldMap);
     }
 
     private function actor(): User

@@ -2,6 +2,8 @@
 
 use App\Domains\Documents\Actions\CreateDocumentCategory;
 use App\Domains\Documents\Actions\DeleteDocumentCategory;
+use App\Domains\Documents\Actions\StoreDocument;
+use App\Domains\Documents\Actions\StoreDocumentVersion;
 use App\Domains\Documents\Actions\UpdateDocumentCategory;
 use App\Domains\Documents\Models\Document;
 use App\Domains\Documents\Models\DocumentCategory;
@@ -20,7 +22,10 @@ use Illuminate\Support\Facades\Storage;
 
 it('consomme les Readers sans dépendre des modèles Documents', function (): void {
     expect(DocumentsPage::class)
-        ->toUse(DocumentListReader::class)
+        ->toUse([
+            DocumentListReader::class,
+            StoreDocument::class,
+        ])
         ->not->toUse([
             Document::class,
             DocumentVersion::class,
@@ -34,6 +39,7 @@ it('consomme les Readers sans dépendre des modèles Documents', function (): vo
         ->toUse([
             DocumentDetailReader::class,
             DocumentVersionHistoryReader::class,
+            StoreDocumentVersion::class,
         ])
         ->not->toUse([
             Document::class,

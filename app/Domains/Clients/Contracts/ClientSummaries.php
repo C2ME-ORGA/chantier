@@ -25,4 +25,17 @@ final class ClientSummaries
     {
         return $this->reader->read($actor, $clientIds);
     }
+
+    /**
+     * @return array<int, ClientSummary> Clients actifs et non fusionnés indexés par identifiant.
+     */
+    public function searchAvailable(User $actor, string $search = '', int $limit = 50): array
+    {
+        return $this->reader->searchAvailable($actor, $search, $limit);
+    }
+
+    public function findAvailable(User $actor, int $clientId): ?ClientSummary
+    {
+        return $this->reader->findAvailable($actor, $clientId);
+    }
 }

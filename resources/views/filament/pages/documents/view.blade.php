@@ -53,6 +53,14 @@
                             'label' => 'Date d’émission',
                             'value' => $document->latestVersion?->issuedAt?->format('d/m/Y H:i'),
                         ],
+                        [
+                            'label' => 'Date d’expiration',
+                            'value' => $latestVersionExpiresAt?->format('d/m/Y'),
+                        ],
+                        [
+                            'label' => 'État d’échéance',
+                            'value' => $expirationLabel,
+                        ],
                     ]);
                 @endphp
 
