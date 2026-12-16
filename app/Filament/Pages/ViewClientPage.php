@@ -20,6 +20,7 @@ use App\Domains\Clients\Actions\UpdateClientAddress;
 use App\Domains\Clients\Actions\UpdateClientCommercialCondition;
 use App\Domains\Clients\Actions\UpdateClientContact;
 use App\Domains\Clients\Actions\UpdateClientEstablishment;
+use App\Domains\Clients\Data\ClientActivityTimelineCategory;
 use App\Domains\Clients\Data\ClientActivityTimelineEntry;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientAddress;
@@ -53,6 +54,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Livewire\Attributes\Url;
 use Livewire\WithPagination;
 
@@ -78,6 +80,15 @@ class ViewClientPage extends Page
     #[Url(as: 'addresses_state', history: true)]
     public string $addressesState = 'active';
 
+    #[Url(as: 'history_category', history: true)]
+    public string $historyCategory = ClientActivityTimelineCategory::ALL;
+
+    #[Url(as: 'history_from', history: true)]
+    public string $historyFrom = '';
+
+    #[Url(as: 'history_to', history: true)]
+    public string $historyTo = '';
+
     public Client $record;
 
     public static function canAccess(): bool
@@ -99,6 +110,7 @@ class ViewClientPage extends Page
         $this->contactsState = $this->normalizeArchiveState($this->contactsState);
         $this->addressesState = $this->normalizeArchiveState($this->addressesState);
         $this->assertArchiveStatesAllowed();
+        $this->normalizeHistoryFilterState();
 
         if (! $this->canViewContacts() && in_array($this->activeTab, ['contacts', 'notes'], true)) {
             $this->activeTab = 'general';
@@ -112,6 +124,7 @@ class ViewClientPage extends Page
     public function hydrate(): void
     {
         $this->authorizeRecordAccess();
+        $this->normalizeHistoryFilterState();
     }
 
     public function updatedRecord(): void
@@ -201,6 +214,32 @@ class ViewClientPage extends Page
         $this->assertArchiveStateAllowed($this->addressesState);
     }
 
+    public function updatedHistoryCategory(string $category): void
+    {
+        $this->historyCategory = ClientActivityTimelineCategory::normalize($category);
+        $this->resetPage('page');
+    }
+
+    public function updatedHistoryFrom(string $from): void
+    {
+        $this->historyFrom = trim($from);
+        $this->resetPage('page');
+    }
+
+    public function updatedHistoryTo(string $to): void
+    {
+        $this->historyTo = trim($to);
+        $this->resetPage('page');
+    }
+
+    public function resetHistoryFilters(): void
+    {
+        $this->historyCategory = ClientActivityTimelineCategory::ALL;
+        $this->historyFrom = '';
+        $this->historyTo = '';
+        $this->resetPage('page');
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -211,20 +250,32 @@ class ViewClientPage extends Page
         $activeTab = $this->activeTab;
         $historyPaginator = null;
         $historyGroups = [];
+        $historyFilterError = null;
+        $hasHistoryFilters = $this->hasHistoryFilters();
 
         if ($activeTab === 'history') {
-            $historyPaginator = app(ClientActivityTimelineReader::class)->read(
-                actor: $this->actor(),
-                client: $this->record,
-                perPage: 25,
-                page: (int) $this->getPage('page'),
-            );
-            $historyEntries = collect($historyPaginator->items());
-            $historyGroups = app(ClientActivityPresenter::class)->present(
-                $historyEntries,
-                $this->historyEstablishmentNames($historyEntries),
-                $this->historyDefaultCurrency(),
-            );
+            try {
+                $historyPaginator = app(ClientActivityTimelineReader::class)->read(
+                    actor: $this->actor(),
+                    client: $this->record,
+                    perPage: 25,
+                    page: (int) $this->getPage('page'),
+                    category: $this->historyCategory === ClientActivityTimelineCategory::ALL ? null : $this->historyCategory,
+                    from: $this->historyFrom === '' ? null : $this->historyFrom,
+                    to: $this->historyTo === '' ? null : $this->historyTo,
+                );
+            } catch (InvalidArgumentException $exception) {
+                $historyFilterError = $exception->getMessage();
+            }
+
+            if ($historyPaginator !== null) {
+                $historyEntries = collect($historyPaginator->items());
+                $historyGroups = app(ClientActivityPresenter::class)->present(
+                    $historyEntries,
+                    $this->historyEstablishmentNames($historyEntries),
+                    $this->historyDefaultCurrency(),
+                );
+            }
         }
 
         return [
@@ -271,6 +322,8 @@ class ViewClientPage extends Page
                 : collect(),
             'historyPaginator' => $historyPaginator,
             'historyGroups' => $historyGroups,
+            'historyFilterError' => $historyFilterError,
+            'hasHistoryFilters' => $hasHistoryFilters,
             'notes' => $activeTab === 'notes' && $this->canViewNotes()
                 ? $this->record->notes->sortByDesc('noted_at')->values()
                 : collect(),
@@ -455,6 +508,20 @@ class ViewClientPage extends Page
     private function normalizeArchiveState(string $state): string
     {
         return in_array($state, ['active', 'archived', 'all'], true) ? $state : 'active';
+    }
+
+    private function normalizeHistoryFilterState(): void
+    {
+        $this->historyCategory = ClientActivityTimelineCategory::normalize($this->historyCategory);
+        $this->historyFrom = trim($this->historyFrom);
+        $this->historyTo = trim($this->historyTo);
+    }
+
+    private function hasHistoryFilters(): bool
+    {
+        return $this->historyCategory !== ClientActivityTimelineCategory::ALL
+            || $this->historyFrom !== ''
+            || $this->historyTo !== '';
     }
 
     private function assertArchiveStatesAllowed(): void

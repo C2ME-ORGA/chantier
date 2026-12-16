@@ -683,7 +683,7 @@ it('exclut les événements contacts de l’historique sans contacts.view', func
     $contact = associatedArchivesContact($client, 'ContactMasque');
     $establishment = associatedArchivesEstablishment($client, 'Établissement visible');
 
-    ClientActivityLog::create([
+    $contactLog = ClientActivityLog::create([
         'subject_type' => $contact->getMorphClass(),
         'subject_id' => $contact->id,
         'action' => 'archived',
@@ -700,10 +700,22 @@ it('exclut les événements contacts de l’historique sans contacts.view', func
         'context' => ['client_id' => $client->id],
     ]);
 
-    Livewire::actingAs($actor)
+    $component = Livewire::actingAs($actor)
         ->test(ViewClientPage::class, ['client' => $client->id])
         ->set('activeTab', 'history')
         ->assertSee('Établissement visible')
+        ->assertSee('Établissement archivé')
         ->assertDontSee('ContactMasque')
-        ->assertDontSee('Contact');
+        ->assertDontSee('Contact archivé')
+        ->assertDontSee('client-history-log-'.$contactLog->getKey(), false);
+
+    preg_match('/<select[^>]*id="history-category".*?<\/select>/s', $component->html(), $categorySelect);
+    $categorySelectHtml = $categorySelect[0] ?? '';
+
+    expect($categorySelectHtml)
+        ->toContain('Toutes les catégories')
+        ->toContain('value="contact"')
+        ->not->toContain('ContactMasque')
+        ->not->toContain('Établissement visible')
+        ->and($component->instance()->getViewData()['historyPaginator']?->total())->toBe(1);
 });
