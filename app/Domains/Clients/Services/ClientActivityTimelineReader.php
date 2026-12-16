@@ -2,6 +2,7 @@
 
 namespace App\Domains\Clients\Services;
 
+use App\Domains\Clients\Data\ClientActivityTimelineCategory;
 use App\Domains\Clients\Data\ClientActivityTimelineEntry;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientActivityLog;
@@ -17,8 +18,10 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Lecture paginée de la timeline d'un client.
@@ -48,13 +51,17 @@ final class ClientActivityTimelineReader
         Client $client,
         int $perPage = 25,
         int $page = 1,
+        ?string $category = null,
+        ?string $from = null,
+        ?string $to = null,
     ): LengthAwarePaginator {
         $this->authorize($actor, $client);
 
         $perPage = max(1, min(100, $perPage));
         $page = max(1, $page);
         $permissions = $this->resolvePermissions($actor);
-        $keyQuery = $this->keyQuery($client, $permissions);
+        $filters = $this->normalizeFilters($category, $from, $to);
+        $keyQuery = $this->filteredKeyQuery($client, $permissions, $filters);
 
         $total = (int) DB::query()
             ->fromSub($keyQuery, 'timeline_keys')
@@ -145,6 +152,7 @@ final class ClientActivityTimelineReader
                 ->select('id as source_id', 'noted_at as occurred_at')
                 ->selectRaw("'note' as source_type")
                 ->selectRaw('1 as sort_rank')
+                ->selectRaw("'note' as category_key")
                 ->toBase();
         }
 
@@ -154,6 +162,7 @@ final class ClientActivityTimelineReader
                 ->select('id as source_id', 'occurred_at')
                 ->selectRaw("'interaction' as source_type")
                 ->selectRaw('2 as sort_rank')
+                ->selectRaw('category as category_key')
                 ->toBase();
         }
 
@@ -164,6 +173,92 @@ final class ClientActivityTimelineReader
         }
 
         return $union;
+    }
+
+    /**
+     * @return array{category: string, from: ?string, to_exclusive: ?string}
+     */
+    private function normalizeFilters(?string $category, ?string $from, ?string $to): array
+    {
+        $category = is_string($category) ? trim($category) : '';
+
+        if ($category !== '' && ! ClientActivityTimelineCategory::isValid($category)) {
+            throw new InvalidArgumentException('Catégorie de timeline invalide.');
+        }
+
+        $timezone = (string) config('app.timezone', 'UTC');
+        $fromDate = $this->parseDate($from, $timezone);
+        $toDate = $this->parseDate($to, $timezone);
+
+        if ($fromDate !== null && $toDate !== null && $fromDate->greaterThan($toDate)) {
+            throw new InvalidArgumentException('La date de début doit être antérieure ou égale à la date de fin.');
+        }
+
+        return [
+            'category' => $category,
+            'from' => $fromDate?->format('Y-m-d H:i:s'),
+            'to_exclusive' => $toDate?->addDay()->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    private function parseDate(?string $value, string $timezone): ?Carbon
+    {
+        $value = is_string($value) ? trim($value) : '';
+
+        if ($value === '') {
+            return null;
+        }
+
+        try {
+            $date = Carbon::createFromFormat('!Y-m-d', $value, $timezone);
+        } catch (\Throwable) {
+            $date = null;
+        }
+
+        if (! $date instanceof Carbon || $date->format('Y-m-d') !== $value) {
+            throw new InvalidArgumentException('Date de filtre invalide (format attendu : AAAA-MM-JJ).');
+        }
+
+        return $date->startOfDay();
+    }
+
+    /**
+     * @param  array{
+     *     contacts: bool,
+     *     notes: bool,
+     *     interactions: bool,
+     *     commercial_conditions: bool,
+     *     document_events: bool,
+     *     document_versions: bool,
+     *     archived_children: bool
+     * }  $permissions
+     * @param  array{category: string, from: ?string, to_exclusive: ?string}  $filters
+     */
+    private function filteredKeyQuery(Client $client, array $permissions, array $filters): QueryBuilder
+    {
+        $keyQuery = $this->keyQuery($client, $permissions);
+
+        if ($filters['category'] === '' && $filters['from'] === null && $filters['to_exclusive'] === null) {
+            return $keyQuery;
+        }
+
+        $filtered = DB::query()->fromSub($keyQuery, 'timeline_sources');
+
+        if ($filters['category'] === ClientActivityTimelineCategory::INTERACTION) {
+            $filtered->whereIn('timeline_sources.category_key', ClientInteraction::CATEGORIES);
+        } elseif ($filters['category'] !== '') {
+            $filtered->where('timeline_sources.category_key', $filters['category']);
+        }
+
+        if ($filters['from'] !== null) {
+            $filtered->where('timeline_sources.occurred_at', '>=', $filters['from']);
+        }
+
+        if ($filters['to_exclusive'] !== null) {
+            $filtered->where('timeline_sources.occurred_at', '<', $filters['to_exclusive']);
+        }
+
+        return $filtered;
     }
 
     /**
@@ -239,7 +334,66 @@ final class ClientActivityTimelineReader
             ->select('id as source_id', 'occurred_at')
             ->selectRaw("'log' as source_type")
             ->selectRaw('0 as sort_rank')
+            ->selectRaw(
+                $this->logCategoryCaseSql(),
+                $this->logCategoryCaseBindings($client),
+            )
             ->toBase();
+    }
+
+    /**
+     * @return literal-string
+     */
+    private function logCategoryCaseSql(): string
+    {
+        return 'case'
+            .' when substr(client_activity_logs.action, 1, ?) = ? then ?'
+            .' when substr(client_activity_logs.action, 1, ?) = ? then ?'
+            .' when substr(client_activity_logs.action, 1, ?) = ? or client_activity_logs.subject_type = ? then ?'
+            .' when substr(client_activity_logs.action, 1, ?) = ? or client_activity_logs.subject_type = ? then ?'
+            .' when substr(client_activity_logs.action, 1, ?) = ? or client_activity_logs.subject_type = ? then ?'
+            .' when substr(client_activity_logs.action, 1, ?) = ? or client_activity_logs.subject_type = ? then ?'
+            .' else ?'
+            .' end as category_key';
+    }
+
+    /**
+     * @return list<string|int>
+     */
+    private function logCategoryCaseBindings(Client $client): array
+    {
+        $documentPrefix = ClientActivityTimelineCategory::ACTION_PREFIX_DOCUMENT;
+        $commercialPrefix = ClientActivityTimelineCategory::ACTION_PREFIX_COMMERCIAL_CONDITIONS;
+        $establishmentPrefix = ClientActivityTimelineCategory::ACTION_PREFIX_ESTABLISHMENT;
+        $contactPrefix = ClientActivityTimelineCategory::ACTION_PREFIX_CONTACT;
+        $addressPrefix = ClientActivityTimelineCategory::ACTION_PREFIX_ADDRESS;
+        $clientPrefix = ClientActivityTimelineCategory::ACTION_PREFIX_CLIENT;
+
+        return [
+            strlen($documentPrefix),
+            $documentPrefix,
+            ClientActivityTimelineCategory::DOCUMENT,
+            strlen($commercialPrefix),
+            $commercialPrefix,
+            ClientActivityTimelineCategory::COMMERCIAL_CONDITIONS,
+            strlen($establishmentPrefix),
+            $establishmentPrefix,
+            (new ClientEstablishment)->getMorphClass(),
+            ClientActivityTimelineCategory::ESTABLISHMENT,
+            strlen($contactPrefix),
+            $contactPrefix,
+            (new ClientContact)->getMorphClass(),
+            ClientActivityTimelineCategory::CONTACT,
+            strlen($addressPrefix),
+            $addressPrefix,
+            (new ClientAddress)->getMorphClass(),
+            ClientActivityTimelineCategory::ADDRESS,
+            strlen($clientPrefix),
+            $clientPrefix,
+            $client->getMorphClass(),
+            ClientActivityTimelineCategory::CLIENT,
+            ClientActivityTimelineCategory::OTHER,
+        ];
     }
 
     /**

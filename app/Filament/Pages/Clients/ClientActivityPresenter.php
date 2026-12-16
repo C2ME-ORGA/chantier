@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Clients;
 
+use App\Domains\Clients\Data\ClientActivityTimelineCategory;
 use App\Domains\Clients\Data\ClientActivityTimelineEntry;
 use App\Domains\Clients\Models\ClientActivityLog;
 use App\Domains\Clients\Models\ClientContact;
@@ -289,27 +290,27 @@ final class ClientActivityPresenter
      */
     private function category(ClientActivityTimelineEntry $entry, string $action): array
     {
-        if (str_starts_with($action, 'client_document.')) {
+        if (str_starts_with($action, ClientActivityTimelineCategory::ACTION_PREFIX_DOCUMENT)) {
             return ['label' => 'Document', 'color' => 'info', 'icon' => 'heroicon-o-document-text'];
         }
 
-        if (str_starts_with($action, 'client_commercial_condition.')) {
+        if (str_starts_with($action, ClientActivityTimelineCategory::ACTION_PREFIX_COMMERCIAL_CONDITIONS)) {
             return ['label' => 'Conditions commerciales', 'color' => 'info', 'icon' => 'heroicon-o-banknotes'];
         }
 
-        if (str_starts_with($action, 'client_establishment.') || $entry->category === 'Établissement') {
+        if (str_starts_with($action, ClientActivityTimelineCategory::ACTION_PREFIX_ESTABLISHMENT) || $entry->category === 'Établissement') {
             return ['label' => 'Établissement', 'color' => 'info', 'icon' => 'heroicon-o-building-office'];
         }
 
-        if (str_starts_with($action, 'client_contact.') || $entry->category === 'Contact') {
+        if (str_starts_with($action, ClientActivityTimelineCategory::ACTION_PREFIX_CONTACT) || $entry->category === 'Contact') {
             return ['label' => 'Contact', 'color' => 'success', 'icon' => 'heroicon-o-user-group'];
         }
 
-        if (str_starts_with($action, 'client_address.') || $entry->category === 'Adresse') {
+        if (str_starts_with($action, ClientActivityTimelineCategory::ACTION_PREFIX_ADDRESS) || $entry->category === 'Adresse') {
             return ['label' => 'Adresse', 'color' => 'neutral', 'icon' => 'heroicon-o-map-pin'];
         }
 
-        if (str_starts_with($action, 'client.') || $entry->category === 'Client') {
+        if (str_starts_with($action, ClientActivityTimelineCategory::ACTION_PREFIX_CLIENT) || $entry->category === 'Client') {
             return ['label' => 'Client', 'color' => 'primary', 'icon' => 'heroicon-o-user-circle'];
         }
 

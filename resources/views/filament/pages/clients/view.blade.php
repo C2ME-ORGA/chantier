@@ -772,6 +772,63 @@
                 @endforelse
             </div>
         @elseif ($activeTab === 'history')
+            <div class="mb-4 rounded-c2me-lg border border-c2me-border bg-c2me-surface p-4 shadow-c2me-xs sm:p-5">
+                <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <div class="min-w-0">
+                        <label for="history-category" class="block text-xs font-medium tracking-wide text-c2me-text-muted uppercase">
+                            Catégorie
+                        </label>
+                        <select
+                            id="history-category"
+                            wire:model.live="historyCategory"
+                            class="mt-1 w-full rounded-c2me-md border border-c2me-border-strong bg-c2me-surface px-3 py-2 text-sm text-c2me-text shadow-c2me-xs focus:border-c2me-focus focus:ring-2 focus:ring-c2me-focus focus:outline-none dark:bg-c2me-surface-subtle dark:text-c2me-text"
+                        >
+                            @foreach (\App\Domains\Clients\Data\ClientActivityTimelineCategory::options() as $value => $label)
+                                <option value="{{ $value }}" @selected($historyCategory === (string) $value)>
+                                    {{ $label }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="min-w-0">
+                        <label for="history-from" class="block text-xs font-medium tracking-wide text-c2me-text-muted uppercase">
+                            Date de début
+                        </label>
+                        <input
+                            id="history-from"
+                            type="date"
+                            wire:model.live="historyFrom"
+                            class="mt-1 w-full rounded-c2me-md border border-c2me-border-strong bg-c2me-surface px-3 py-2 text-sm text-c2me-text shadow-c2me-xs focus:border-c2me-focus focus:ring-2 focus:ring-c2me-focus focus:outline-none dark:bg-c2me-surface-subtle dark:text-c2me-text"
+                        >
+                    </div>
+
+                    <div class="min-w-0">
+                        <label for="history-to" class="block text-xs font-medium tracking-wide text-c2me-text-muted uppercase">
+                            Date de fin
+                        </label>
+                        <input
+                            id="history-to"
+                            type="date"
+                            wire:model.live="historyTo"
+                            class="mt-1 w-full rounded-c2me-md border border-c2me-border-strong bg-c2me-surface px-3 py-2 text-sm text-c2me-text shadow-c2me-xs focus:border-c2me-focus focus:ring-2 focus:ring-c2me-focus focus:outline-none dark:bg-c2me-surface-subtle dark:text-c2me-text"
+                        >
+                    </div>
+
+                    <div class="flex items-end">
+                        <x-filament::button
+                            size="sm"
+                            color="gray"
+                            outlined
+                            icon="heroicon-o-x-mark"
+                            wire:click="resetHistoryFilters"
+                        >
+                            Réinitialiser les filtres
+                        </x-filament::button>
+                    </div>
+                </div>
+            </div>
+
             @if ($canCreateInteraction)
                 <div class="mb-4 flex justify-end">
                     <x-filament::button
@@ -784,11 +841,17 @@
                 </div>
             @endif
 
-            @if ($historyPaginator !== null && $historyPaginator->total() === 0)
+            @if ($historyFilterError !== null)
+                <x-c2me.empty-state
+                    icon="heroicon-o-exclamation-triangle"
+                    title="Filtres invalides"
+                    :description="$historyFilterError"
+                />
+            @elseif ($historyPaginator !== null && $historyPaginator->total() === 0)
                 <x-c2me.empty-state
                     icon="heroicon-o-clock"
                     title="Aucun événement"
-                    description="Aucun événement enregistré."
+                    :description="$hasHistoryFilters ? 'Aucun événement ne correspond aux filtres sélectionnés.' : 'Aucun événement enregistré.'"
                 />
             @elseif ($historyPaginator !== null && count($historyPaginator->items()) === 0)
                 <x-c2me.empty-state

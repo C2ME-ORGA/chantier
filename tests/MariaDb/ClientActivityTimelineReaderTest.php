@@ -87,3 +87,84 @@ it('hydrate les trois sources et leurs relations sur MariaDB', function (): void
         ->and($interactions->get(8203)?->interaction?->actor)->toBeNull()
         ->and($interactions->get(8203)?->interaction?->contact)->toBeNull();
 });
+
+it('filtre les catégories et périodes sur MariaDB avec des totaux cohérents', function (): void {
+    ['actor' => $actor, 'client' => $client] = ClientActivityTimelineScenario::create();
+    $reader = app(ClientActivityTimelineReader::class);
+
+    $cases = [
+        ['category' => 'client', 'from' => null, 'to' => null, 'total' => 30],
+        ['category' => 'establishment', 'from' => null, 'to' => null, 'total' => 2],
+        ['category' => 'contact', 'from' => null, 'to' => null, 'total' => 2],
+        ['category' => 'address', 'from' => null, 'to' => null, 'total' => 2],
+        ['category' => 'commercial_conditions', 'from' => null, 'to' => null, 'total' => 1],
+        ['category' => 'document', 'from' => null, 'to' => null, 'total' => 1],
+        ['category' => 'note', 'from' => null, 'to' => null, 'total' => 13],
+        ['category' => 'interaction', 'from' => null, 'to' => null, 'total' => 13],
+        ['category' => 'call', 'from' => null, 'to' => null, 'total' => 13],
+        ['category' => null, 'from' => '2026-03-25', 'to' => null, 'total' => 20],
+        ['category' => null, 'from' => null, 'to' => '2026-03-01', 'total' => 3],
+        ['category' => null, 'from' => '2026-03-01', 'to' => '2026-03-01', 'total' => 3],
+        ['category' => 'note', 'from' => '2026-03-01', 'to' => '2026-03-05', 'total' => 5],
+        ['category' => 'interaction', 'from' => '2026-03-01', 'to' => '2026-03-05', 'total' => 5],
+        ['category' => 'client', 'from' => '2026-03-01', 'to' => '2026-03-05', 'total' => 5],
+        ['category' => 'client', 'from' => '2026-03-25', 'to' => '2026-03-28', 'total' => 4],
+    ];
+
+    foreach ($cases as $case) {
+        $paginator = $reader->read(
+            $actor,
+            $client,
+            perPage: 100,
+            category: $case['category'],
+            from: $case['from'],
+            to: $case['to'],
+        );
+
+        expect($paginator->total())->toBe($case['total'])
+            ->and($paginator->items())->toHaveCount($case['total']);
+    }
+});
+
+it('pagine et compte les mêmes résultats filtrés sur MariaDB', function (): void {
+    ['actor' => $actor, 'client' => $client] = ClientActivityTimelineScenario::create();
+    $reader = app(ClientActivityTimelineReader::class);
+    $sourceIds = [];
+
+    foreach ([1, 2, 3] as $page) {
+        $paginator = $reader->read($actor, $client, perPage: 5, page: $page, category: 'note');
+        expect($paginator->total())->toBe(13);
+
+        foreach ($paginator->items() as $entry) {
+            $sourceIds[] = (int) $entry->note?->getKey();
+        }
+    }
+
+    $outOfRange = $reader->read($actor, $client, perPage: 5, page: 4, category: 'note');
+
+    expect($sourceIds)->toBe([
+        8102, 8101, 8103, 8120, 8119,
+        8118, 8117, 8116, 8115, 8114,
+        8113, 8112, 8111,
+    ])
+        ->and($outOfRange->total())->toBe(13)
+        ->and($outOfRange->items())->toBeEmpty();
+});
+
+it('applique les permissions avant les filtres sur MariaDB', function (): void {
+    ['client' => $client] = ClientActivityTimelineScenario::create();
+    $restrictedActor = User::factory()->create();
+    $restrictedActor->givePermissionTo('clients.clients.view');
+    $reader = app(ClientActivityTimelineReader::class);
+
+    expect($reader->read($restrictedActor, $client, category: 'note')->total())->toBe(0)
+        ->and($reader->read($restrictedActor, $client, category: 'note')->items())->toBeEmpty()
+        ->and($reader->read($restrictedActor, $client, category: 'interaction')->total())->toBe(0)
+        ->and($reader->read($restrictedActor, $client, category: 'document')->total())->toBe(0)
+        ->and($reader->read($restrictedActor, $client, category: 'commercial_conditions')->total())->toBe(0)
+        ->and($reader->read($restrictedActor, $client, category: 'contact')->total())->toBe(0)
+        ->and($reader->read($restrictedActor, $client, category: 'client')->total())->toBe(30);
+
+    expect(fn () => $reader->read($restrictedActor, $client, category: 'csv'))
+        ->toThrow(InvalidArgumentException::class);
+});
