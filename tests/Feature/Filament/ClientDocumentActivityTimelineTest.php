@@ -5,7 +5,7 @@ use App\Domains\Clients\Actions\CreateClientInteraction;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientActivityLog;
 use App\Domains\Clients\Models\ClientInteraction;
-use App\Domains\Clients\Services\ClientActivityTimeline;
+use App\Domains\Clients\Services\ClientActivityTimelineReader;
 use App\Domains\Documents\Actions\StoreDocument;
 use App\Domains\Documents\Actions\StoreDocumentVersion;
 use App\Domains\Documents\Models\Document;
@@ -210,13 +210,9 @@ it('trie les événements documentaires avec les notes, interactions et événem
     $version = clientDocumentTimelineVersion($actor, $document, 'version-tardive.pdf');
     Carbon::setTestNow();
 
-    $entries = app(ClientActivityTimeline::class)->forClientWithChildren(
-        client: $client,
-        includeNotes: true,
-        includeInteractions: true,
-        includeDocumentEvents: true,
-        includeDocumentVersionEvents: true,
-    );
+    $entries = collect(app(ClientActivityTimelineReader::class)
+        ->read($actor, $client, perPage: 100)
+        ->items());
 
     expect($entries)->toHaveCount(5)
         ->and($entries[0]->log?->action)->toBe('client_document.version_added')

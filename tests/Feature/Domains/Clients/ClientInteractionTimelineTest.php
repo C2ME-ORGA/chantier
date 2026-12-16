@@ -7,7 +7,7 @@ use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientActivityLog;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientInteraction;
-use App\Domains\Clients\Services\ClientActivityTimeline;
+use App\Domains\Clients\Services\ClientActivityTimelineReader;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Illuminate\Support\Collection;
@@ -28,18 +28,11 @@ function clientInteractionTimelineActor(): User
 /**
  * @return Collection<int, ClientActivityTimelineEntry>
  */
-function clientInteractionTimelineEntries(
-    Client $client,
-    bool $includeInteractions = true,
-    bool $includeContacts = true,
-    bool $includeNotes = false,
-): Collection {
-    return app(ClientActivityTimeline::class)->forClientWithChildren(
-        client: $client,
-        includeContacts: $includeContacts,
-        includeNotes: $includeNotes,
-        includeInteractions: $includeInteractions,
-    );
+function clientInteractionTimelineEntries(Client $client, User $actor): Collection
+{
+    return collect(app(ClientActivityTimelineReader::class)
+        ->read($actor, $client, perPage: 100)
+        ->items());
 }
 
 /**
@@ -66,7 +59,7 @@ it('ajoute une interaction avec son contenu, sa catégorie, son auteur et sa dat
         'contact_id' => $contact->id,
     ]));
 
-    $entry = clientInteractionTimelineEntries($client)->sole();
+    $entry = clientInteractionTimelineEntries($client, $actor)->sole();
 
     expect($entry->category)->toBe('Interaction')
         ->and($entry->log)->toBeNull()
@@ -91,7 +84,7 @@ it('n’affiche que les interactions du client demandé', function (): void {
         'title' => 'Interaction de l’autre client',
     ]));
 
-    $entries = clientInteractionTimelineEntries($client);
+    $entries = clientInteractionTimelineEntries($client, $actor);
 
     expect($entries)->toHaveCount(1)
         ->and($entries->first()->interaction?->is($ownInteraction))->toBeTrue();
@@ -121,7 +114,7 @@ it('trie les interactions, notes et événements par date décroissante', functi
         'context' => [],
     ]);
 
-    $entries = clientInteractionTimelineEntries($client, includeNotes: true);
+    $entries = clientInteractionTimelineEntries($client, $actor);
 
     expect($entries)->toHaveCount(4)
         ->and($entries[0]->interaction?->is($lateInteraction))->toBeTrue()
@@ -153,7 +146,7 @@ it('conserve un ordre déterministe lorsque plusieurs entrées ont la même date
         'context' => [],
     ]);
 
-    $entries = clientInteractionTimelineEntries($client, includeNotes: true);
+    $entries = clientInteractionTimelineEntries($client, $actor);
 
     expect($entries)->toHaveCount(4)
         ->and($entries[0]->log?->is($log))->toBeTrue()
@@ -167,19 +160,21 @@ it('ne crée aucun événement technique et ne duplique pas l’interaction', fu
     $client = Client::factory()->create();
     app(CreateClientInteraction::class)->handle($actor, $client, clientInteractionTimelinePayload());
 
-    $entries = clientInteractionTimelineEntries($client);
+    $entries = clientInteractionTimelineEntries($client, $actor);
 
     expect(ClientActivityLog::query()->count())->toBe(0)
         ->and($entries)->toHaveCount(1)
         ->and($entries->first()->category)->toBe('Interaction');
 });
 
-it('ne charge pas les interactions sans demande explicite', function (): void {
+it('ne retourne pas les interactions sans permission dédiée', function (): void {
     $actor = clientInteractionTimelineActor();
     $client = Client::factory()->create();
     app(CreateClientInteraction::class)->handle($actor, $client, clientInteractionTimelinePayload());
+    $viewer = User::factory()->create();
+    $viewer->givePermissionTo('clients.clients.view');
 
-    $entries = clientInteractionTimelineEntries($client, includeInteractions: false);
+    $entries = clientInteractionTimelineEntries($client, $viewer);
 
     expect($entries)->toBeEmpty();
 });
@@ -190,7 +185,7 @@ it('conserve les interactions après l’archivage du client', function (): void
     $interaction = app(CreateClientInteraction::class)->handle($actor, $client, clientInteractionTimelinePayload());
     $client->archive();
 
-    $entries = clientInteractionTimelineEntries($client);
+    $entries = clientInteractionTimelineEntries($client, $actor);
 
     expect($entries)->toHaveCount(1)
         ->and($entries->first()->interaction?->is($interaction))->toBeTrue()
@@ -205,8 +200,13 @@ it('ne charge pas le contact associé sans autorisation de contacts', function (
     app(CreateClientInteraction::class)->handle($actor, $client, clientInteractionTimelinePayload([
         'contact_id' => $contact->id,
     ]));
+    $viewer = User::factory()->create();
+    $viewer->givePermissionTo([
+        'clients.clients.view',
+        'clients.interactions.view',
+    ]);
 
-    $entry = clientInteractionTimelineEntries($client, includeContacts: false)->sole();
+    $entry = clientInteractionTimelineEntries($client, $viewer)->sole();
 
     expect($entry->interaction?->relationLoaded('contact'))->toBeFalse();
 });
@@ -220,7 +220,7 @@ it('ne génère pas de requêtes supplémentaires lorsque le nombre d’interact
     ]));
 
     DB::enableQueryLog();
-    clientInteractionTimelineEntries($client);
+    clientInteractionTimelineEntries($client, $actor);
     $initialQueries = count(DB::getQueryLog());
     DB::flushQueryLog();
 
@@ -230,7 +230,7 @@ it('ne génère pas de requêtes supplémentaires lorsque le nombre d’interact
     ]);
     DB::flushQueryLog();
 
-    clientInteractionTimelineEntries($client);
+    clientInteractionTimelineEntries($client, $actor);
     $queriesWithMoreInteractions = count(DB::getQueryLog());
     DB::disableQueryLog();
     DB::flushQueryLog();

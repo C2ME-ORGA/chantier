@@ -784,12 +784,28 @@
                 </div>
             @endif
 
-            @if ($historyGroups === [])
+            @if ($historyPaginator !== null && $historyPaginator->total() === 0)
                 <x-c2me.empty-state
                     icon="heroicon-o-clock"
                     title="Aucun événement"
                     description="Aucun événement enregistré."
                 />
+            @elseif ($historyPaginator !== null && count($historyPaginator->items()) === 0)
+                <x-c2me.empty-state
+                    icon="heroicon-o-exclamation-circle"
+                    title="Page indisponible"
+                    description="Cette page de l’historique ne contient aucun événement."
+                >
+                    <x-slot:action>
+                        <x-filament::button
+                            size="sm"
+                            icon="heroicon-o-arrow-uturn-left"
+                            wire:click="gotoPage({{ $historyPaginator->lastPage() }}, '{{ $historyPaginator->getPageName() }}')"
+                        >
+                            Revenir à la dernière page
+                        </x-filament::button>
+                    </x-slot:action>
+                </x-c2me.empty-state>
             @else
                 <div class="space-y-6">
                     @foreach ($historyGroups as $group)
@@ -892,6 +908,12 @@
                         </section>
                     @endforeach
                 </div>
+
+                @if ($historyPaginator !== null && $historyPaginator->hasPages())
+                    <div class="flex justify-center pt-2">
+                        <x-filament::pagination :paginator="$historyPaginator" />
+                    </div>
+                @endif
             @endif
         @endif
     </div>
