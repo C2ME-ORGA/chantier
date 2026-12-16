@@ -1,12 +1,18 @@
 <?php
 
+use App\Domains\Documents\Actions\CreateDocumentCategory;
+use App\Domains\Documents\Actions\DeleteDocumentCategory;
+use App\Domains\Documents\Actions\UpdateDocumentCategory;
 use App\Domains\Documents\Models\Document;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Models\DocumentVersion;
+use App\Domains\Documents\Services\DocumentCategoryListReader;
 use App\Domains\Documents\Services\DocumentDetailReader;
 use App\Domains\Documents\Services\DocumentFileStorage;
 use App\Domains\Documents\Services\DocumentListReader;
 use App\Domains\Documents\Services\DocumentVersionDownload;
 use App\Domains\Documents\Services\DocumentVersionHistoryReader;
+use App\Filament\Pages\DocumentCategoriesPage;
 use App\Filament\Pages\DocumentsPage;
 use App\Filament\Pages\ViewDocumentPage;
 use Illuminate\Support\Facades\DB;
@@ -43,10 +49,27 @@ it('ne contourne pas les Readers dans le helper de pagination', function (): voi
     expect('App\\Filament\\Pages\\Documents')
         ->not->toUse([
             Document::class,
+            DocumentCategory::class,
             DocumentVersion::class,
             DB::class,
             Storage::class,
             DocumentFileStorage::class,
             DocumentVersionDownload::class,
+        ]);
+});
+
+it('administre les catégories via les Readers et Actions du domaine sans utiliser les modèles', function (): void {
+    expect(DocumentCategoriesPage::class)
+        ->toUse([
+            DocumentCategoryListReader::class,
+            CreateDocumentCategory::class,
+            UpdateDocumentCategory::class,
+            DeleteDocumentCategory::class,
+        ])
+        ->not->toUse([
+            DocumentCategory::class,
+            Document::class,
+            DB::class,
+            Storage::class,
         ]);
 });

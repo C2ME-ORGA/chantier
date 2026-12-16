@@ -3,6 +3,7 @@
 use App\Domains\Clients\Models\Client;
 use App\Domains\Documents\Actions\StoreDocument;
 use App\Domains\Documents\Models\Document;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Models\DocumentVersion;
 use App\Domains\Documents\Services\DocumentVersionPresence;
 use App\Models\User;
@@ -43,10 +44,23 @@ function storeDocumentData(array $overrides = []): array
 {
     return array_merge([
         'title' => 'Contrat de travaux',
-        'type' => 'contrat',
+        'category_id' => storeDocumentCategory()->getKey(),
         'description' => null,
         'issued_at' => null,
     ], $overrides);
+}
+
+function storeDocumentCategory(string $code = 'contrat', string $name = 'Contrat', bool $active = true): DocumentCategory
+{
+    return DocumentCategory::query()->firstOrCreate(
+        ['code' => $code],
+        [
+            'name' => $name,
+            'description' => null,
+            'is_active' => $active,
+            'sort_order' => 0,
+        ],
+    );
 }
 
 function expectStoreDocumentValidationError(callable $callback, string $field): void
@@ -108,7 +122,6 @@ it('crée le document et sa première version avec les métadonnées du fichier'
         StoreDocumentFixture::pdfUpload('Contrat signé.pdf'),
         storeDocumentData([
             'title' => '  Contrat de travaux  ',
-            'type' => '  contrat  ',
             'description' => '  Description  ',
             'issued_at' => '2026-12-12',
         ]),
@@ -121,7 +134,9 @@ it('crée le document et sa première version avec les métadonnées du fichier'
         ->and($document->original_name)->toBe('Contrat signé.pdf')
         ->and($document->title)->toBe('Contrat de travaux')
         ->and($document->description)->toBe('Description')
+        ->and($document->category_id)->toBe(storeDocumentCategory()->getKey())
         ->and($document->type)->toBe('contrat')
+        ->and($document->category?->name)->toBe('Contrat')
         ->and($document->mime_type)->toBe('application/pdf')
         ->and($document->status)->toBe('draft')
         ->and($document->created_by_user_id)->toBe($actor->id)
@@ -239,6 +254,76 @@ it('revalide le client sous verrou après le stockage et compense le fichier', f
         ->and($client->fresh()->archived_at)->not->toBeNull();
 });
 
+it('refuse une catégorie désactivée sans stocker de fichier', function (): void {
+    $category = storeDocumentCategory('inactive', 'Inactive', false);
+
+    expectStoreDocumentValidationError(
+        fn () => storeDocumentAtRoot(
+            storeDocumentAuthorizedActor(),
+            Client::factory()->create()->id,
+            StoreDocumentFixture::pdfUpload(),
+            storeDocumentData(['category_id' => $category->id]),
+        ),
+        'category_id',
+    );
+
+    expect(Storage::disk('documents')->allFiles())->toBe([])
+        ->and(Document::query()->count())->toBe(0);
+});
+
+it('revalide la catégorie sous verrou après le stockage et compense le fichier', function (): void {
+    $actor = storeDocumentAuthorizedActor();
+    $client = Client::factory()->create();
+    $category = storeDocumentCategory('contrat', 'Contrat', true);
+    $content = StoreDocumentFixture::pdfBytes();
+
+    $disk = Mockery::mock(FilesystemAdapter::class);
+    $disk->shouldReceive('putFileAs')->once()->andReturnUsing(
+        function (string $directory, UploadedFile $file, string $name) use ($category): string {
+            $category->update(['is_active' => false]);
+
+            return $directory.'/'.$name;
+        },
+    );
+    $disk->shouldReceive('exists')->once()->andReturnTrue();
+    $disk->shouldReceive('size')->once()->andReturn(strlen($content));
+    $disk->shouldReceive('checksum')->once()->andReturn(hash('sha256', $content));
+    $disk->shouldReceive('delete')->once()->andReturnTrue();
+    Storage::set('documents', $disk);
+
+    expectStoreDocumentValidationError(
+        fn () => storeDocumentAtRoot(
+            $actor,
+            $client->id,
+            StoreDocumentFixture::pdfUpload(),
+            storeDocumentData(['category_id' => $category->id]),
+        ),
+        'category_id',
+    );
+
+    expect(Document::query()->count())->toBe(0)
+        ->and($category->fresh()->is_active)->toBeFalse();
+});
+
+it('écrit le code de la catégorie dans type et laisse category_id nullable pour la transition', function (): void {
+    $actor = storeDocumentAuthorizedActor();
+    $category = storeDocumentCategory('suivi_chantier', 'Suivi de chantier', true);
+
+    $document = storeDocumentAtRoot(
+        $actor,
+        Client::factory()->create()->id,
+        StoreDocumentFixture::pdfUpload(),
+        storeDocumentData([
+            'category_id' => $category->id,
+            'title' => 'Compte rendu',
+        ]),
+    );
+
+    expect($document->category_id)->toBe($category->id)
+        ->and($document->type)->toBe('suivi_chantier')
+        ->and($document->category?->name)->toBe('Suivi de chantier');
+});
+
 it('refuse un titre absent sans le remplacer par le nom du fichier', function (): void {
     $data = storeDocumentData();
     unset($data['title']);
@@ -274,9 +359,10 @@ it('refuse des métadonnées invalides sans stocker de fichier', function (array
     'titre null' => [['title' => null], 'title'],
     'titre vide' => [['title' => '   '], 'title'],
     'titre trop long' => [['title' => str_repeat('a', 256)], 'title'],
-    'type null' => [['type' => null], 'type'],
-    'type vide' => [['type' => '   '], 'type'],
-    'type trop long' => [['type' => str_repeat('a', 51)], 'type'],
+    'catégorie absente' => [['category_id' => null], 'category_id'],
+    'catégorie invalide' => [['category_id' => 'abc'], 'category_id'],
+    'catégorie inexistante' => [['category_id' => 999999], 'category_id'],
+    'type libre refusé' => [['type' => 'contrat'], 'type'],
     'description non textuelle' => [['description' => ['x']], 'description'],
     'date invalide' => [['issued_at' => 'pas-une-date'], 'issued_at'],
     'date de type invalide' => [['issued_at' => 123], 'issued_at'],

@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Domains\Documents\Actions\StoreDocument;
 use App\Domains\Documents\Actions\StoreDocumentVersion;
 use App\Domains\Documents\Models\Document;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Models\DocumentVersion;
 use App\Models\User;
 use Database\Seeders\Support\DemoSeedClock;
@@ -30,10 +31,11 @@ class DocumentsDemoSeeder extends Seeder
 
         $registry = app(DemoSeedRegistry::class);
         $report = new DemoSeedReport;
+        $categories = $this->ensureCategories();
 
         foreach ($this->documentDefinitions() as $definition) {
             try {
-                $this->seedDocument($actor, $definition, $clients, $registry, $report);
+                $this->seedDocument($actor, $definition, $clients, $categories, $registry, $report);
             } catch (Throwable $exception) {
                 throw new RuntimeException(
                     sprintf('Échec du document de démonstration « %s » : %s', $definition['key'], $exception->getMessage()),
@@ -49,11 +51,13 @@ class DocumentsDemoSeeder extends Seeder
     /**
      * @param  array{key: string, client_key: string, title: string, type: string, description: string, file_name: string, created_at: string, issued_at: string, versions: list<array{key: string, file_name: string, created_at: string, issued_at: string}>}  $definition
      * @param  array<string, array{id: int, reference: string, label: string}>  $clients
+     * @param  array<string, int>  $categories
      */
     private function seedDocument(
         User $actor,
         array $definition,
         array $clients,
+        array $categories,
         DemoSeedRegistry $registry,
         DemoSeedReport $report,
     ): void {
@@ -78,7 +82,7 @@ class DocumentsDemoSeeder extends Seeder
                 $definition['created_at'],
                 fn (): Document => app(StoreDocument::class)->handle($actor, (int) $client['id'], $file, [
                     'title' => $definition['title'],
-                    'type' => $definition['type'],
+                    'category_id' => $categories[$definition['type']],
                     'description' => $definition['description'],
                     'issued_at' => $definition['issued_at'],
                 ]),
@@ -146,6 +150,36 @@ class DocumentsDemoSeeder extends Seeder
             ]);
             $report->created('document_versions');
         }
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function ensureCategories(): array
+    {
+        $categories = [];
+
+        foreach ($this->documentDefinitions() as $definition) {
+            $code = $definition['type'];
+
+            if (isset($categories[$code])) {
+                continue;
+            }
+
+            $category = DocumentCategory::query()->firstOrCreate(
+                ['code' => $code],
+                [
+                    'name' => Str::headline($code),
+                    'description' => null,
+                    'is_active' => true,
+                    'sort_order' => 0,
+                ],
+            );
+
+            $categories[$code] = (int) $category->getKey();
+        }
+
+        return $categories;
     }
 
     private function ensureInitialVersionRegistered(

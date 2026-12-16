@@ -443,9 +443,15 @@ final class ClientActivityPresenter
         $changes = [];
 
         if ($action === 'client_document.created') {
-            $type = is_string($context['document_type'] ?? null) ? trim($context['document_type']) : '';
+            $categoryName = is_string($context['document_category_name'] ?? null)
+                ? trim($context['document_category_name'])
+                : '';
+            $legacyType = is_string($context['document_type'] ?? null) ? trim($context['document_type']) : '';
+            $categoryLabel = $categoryName !== ''
+                ? $categoryName
+                : DocumentTypePresenter::label($legacyType);
 
-            $changes[] = $this->documentChange('Catégorie', DocumentTypePresenter::label($type));
+            $changes[] = $this->documentChange('Catégorie', $categoryLabel);
         } else {
             $versionNumber = $context['version_number'] ?? null;
 

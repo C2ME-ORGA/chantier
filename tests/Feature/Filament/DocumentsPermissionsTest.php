@@ -157,6 +157,7 @@ it('ne crée aucune nouvelle permission documentaire', function (): void {
     expect($permissions)->toBe([
         'documents.documents.create',
         'documents.versions.create',
+        'documents.categories.manage',
         'documents.documents.view',
         'documents.versions.view',
         'documents.versions.download',

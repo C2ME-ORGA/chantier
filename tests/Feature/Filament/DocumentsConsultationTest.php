@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Clients\Models\Client;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Services\DocumentVersionHistoryReader;
 use App\Filament\Pages\DocumentsPage;
 use App\Filament\Pages\ViewClientPage;
@@ -43,7 +44,7 @@ it('affiche la liste des documents avec les informations attendues', function ()
         ->assertCanSeeTableRecords([$document->id])
         ->assertTableColumnStateSet('versions_count', 2, $document->id)
         ->assertTableColumnFormattedStateSet('client_name', 'Bâtir Ouest Construction', $document->id)
-        ->assertTableColumnFormattedStateSet('type', 'Contrat', $document->id)
+        ->assertTableColumnFormattedStateSet('category_name', 'Contrat', $document->id)
         ->assertTableColumnFormattedStateSet('status', 'Actif', $document->id);
 
     expect($component->html())
@@ -55,6 +56,41 @@ it('affiche la liste des documents avec les informations attendues', function ()
         ->not->toContain('Documents Page')
         ->not->toContain('Client #'.$client->id)
         ->not->toContain('application/pdf');
+});
+
+it('affiche le nom d’une catégorie désactivée et le fallback type sans catégorie', function (): void {
+    $director = DocumentsFilamentFixture::director();
+    $client = Client::factory()->create();
+    $inactive = DocumentCategory::factory()->create([
+        'code' => 'ancien_type',
+        'name' => 'Ancien type',
+        'is_active' => false,
+    ]);
+    $historical = DocumentsFilamentFixture::document($client, [
+        'title' => 'Document historique',
+        'category_id' => $inactive->id,
+        'type' => $inactive->code,
+    ]);
+    $legacy = DocumentsFilamentFixture::document($client, [
+        'title' => 'Document sans catégorie',
+        'type' => 'legacy_type',
+    ]);
+    $legacy->forceFill(['category_id' => null])->save();
+
+    Livewire::actingAs($director)
+        ->test(DocumentsPage::class)
+        ->assertTableColumnFormattedStateSet('category_name', 'Ancien type', $historical->id)
+        ->assertTableColumnFormattedStateSet('category_name', 'Legacy Type', $legacy->id);
+
+    $this->actingAs($director)
+        ->get(ViewDocumentPage::getUrl(['document' => $historical->id]))
+        ->assertOk()
+        ->assertSee('Ancien type');
+
+    $this->actingAs($director)
+        ->get(ViewDocumentPage::getUrl(['document' => $legacy->id]))
+        ->assertOk()
+        ->assertSee('Legacy Type');
 });
 
 it('affiche les documents archivés par défaut', function (): void {
@@ -123,7 +159,7 @@ it('filtre la liste par statut', function (): void {
         ->assertCanNotSeeTableRecords([$active->id]);
 });
 
-it('filtre la liste par type exact et affiche un indicateur traduit', function (): void {
+it('filtre la liste par catégorie et identifie les catégories désactivées', function (): void {
     $director = DocumentsFilamentFixture::director();
     $client = Client::factory()->create();
     $plan = DocumentsFilamentFixture::document($client, [
@@ -134,18 +170,35 @@ it('filtre la liste par type exact et affiche un indicateur traduit', function (
         'title' => 'Contrat fournisseur',
         'type' => 'contrat',
     ]);
+    $oldCategory = DocumentCategory::factory()->create([
+        'code' => 'ancien_type',
+        'name' => 'Ancien type',
+        'is_active' => false,
+    ]);
+    $historical = DocumentsFilamentFixture::document($client, [
+        'title' => 'Document historique',
+        'category_id' => $oldCategory->id,
+        'type' => $oldCategory->code,
+    ]);
 
     $component = Livewire::actingAs($director)
         ->test(DocumentsPage::class)
-        ->filterTable('type', ['type' => 'plan'])
-        ->assertSee('Catégorie : Plan')
+        ->filterTable('category_id', (string) $plan->category_id)
+        ->assertSee('Catégorie: Plan')
         ->assertCanSeeTableRecords([$plan->id])
-        ->assertCanNotSeeTableRecords([$contract->id]);
+        ->assertCanNotSeeTableRecords([$contract->id, $historical->id]);
 
     $component
         ->resetTableFilters()
-        ->assertDontSee('Catégorie : Plan')
-        ->assertCanSeeTableRecords([$plan->id, $contract->id]);
+        ->filterTable('category_id', (string) $oldCategory->id)
+        ->assertSee('Ancien type (désactivée)')
+        ->assertCanSeeTableRecords([$historical->id])
+        ->assertCanNotSeeTableRecords([$plan->id, $contract->id]);
+
+    $component
+        ->resetTableFilters()
+        ->assertDontSee('Catégorie: Plan')
+        ->assertCanSeeTableRecords([$plan->id, $contract->id, $historical->id]);
 });
 
 it('filtre la liste par identifiant client', function (): void {

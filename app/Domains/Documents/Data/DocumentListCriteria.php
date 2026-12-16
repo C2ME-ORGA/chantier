@@ -15,6 +15,8 @@ final readonly class DocumentListCriteria
 {
     public ?int $clientId;
 
+    public ?int $categoryId;
+
     public ?string $type;
 
     public ?string $status;
@@ -37,9 +39,14 @@ final readonly class DocumentListCriteria
         string $sort = 'created_at',
         string $direction = 'desc',
         int $perPage = 25,
+        ?int $categoryId = null,
     ) {
         if ($clientId !== null && $clientId < 1) {
             throw new InvalidArgumentException('L’identifiant du client doit être un entier strictement positif.');
+        }
+
+        if ($categoryId !== null && $categoryId < 1) {
+            throw new InvalidArgumentException('L’identifiant de la catégorie doit être un entier strictement positif.');
         }
 
         $type = $type === null ? null : trim($type);
@@ -71,6 +78,7 @@ final readonly class DocumentListCriteria
         }
 
         $this->clientId = $clientId;
+        $this->categoryId = $categoryId;
         $this->type = $type === '' ? null : $type;
         $this->status = $status;
         $this->search = $search === '' ? null : $search;

@@ -78,6 +78,7 @@ test('le schéma documentaire expose les types attendus sur MariaDB', function (
     expect(array_keys($documents))->toContain(
         'id',
         'client_id',
+        'category_id',
         'original_name',
         'title',
         'description',
@@ -89,6 +90,8 @@ test('le schéma documentaire expose les types attendus sur MariaDB', function (
         'updated_at',
     )
         ->and($documents['client_id']->COLUMN_TYPE)->toContain('bigint')->toContain('unsigned')
+        ->and($documents['category_id']->COLUMN_TYPE)->toContain('bigint')->toContain('unsigned')
+        ->and($documents['category_id']->IS_NULLABLE)->toBe('YES')
         ->and($documents['original_name']->COLUMN_TYPE)->toBe('varchar(255)')
         ->and($documents['title']->COLUMN_TYPE)->toBe('varchar(255)')
         ->and($documents['description']->COLUMN_TYPE)->toBe('text')
@@ -173,6 +176,8 @@ test('les clés étrangères documentaires appliquent les règles de suppression
 
     expect($foreignKeys['documents.client_id']['table'])->toBe('clients')
         ->and($foreignKeys['documents.client_id']['delete'])->toBeIn(['RESTRICT', 'NO ACTION'])
+        ->and($foreignKeys['documents.category_id']['table'])->toBe('document_categories')
+        ->and($foreignKeys['documents.category_id']['delete'])->toBeIn(['RESTRICT', 'NO ACTION'])
         ->and($foreignKeys['documents.created_by_user_id']['table'])->toBe('users')
         ->and($foreignKeys['documents.created_by_user_id']['delete'])->toBe('SET NULL')
         ->and($foreignKeys['document_versions.document_id']['table'])->toBe('documents')
@@ -186,12 +191,13 @@ test('les index documentaires attendus sont présents sur MariaDB', function ():
         'SELECT INDEX_NAME, COLUMN_NAME, NON_UNIQUE, SEQ_IN_INDEX '
         .'FROM information_schema.STATISTICS '
         .'WHERE TABLE_SCHEMA = DATABASE() '
-        .'AND ((TABLE_NAME = ? AND INDEX_NAME IN (?, ?, ?, ?)) '
+        .'AND ((TABLE_NAME = ? AND INDEX_NAME IN (?, ?, ?, ?, ?)) '
         .'OR (TABLE_NAME = ? AND INDEX_NAME IN (?, ?, ?))) '
         .'ORDER BY INDEX_NAME, SEQ_IN_INDEX',
         [
             'documents',
             'documents_client_id_status_index',
+            'documents_category_id_index',
             'documents_type_index',
             'documents_status_index',
             'documents_created_by_user_id_index',
@@ -212,6 +218,7 @@ test('les index documentaires attendus sont présents sur MariaDB', function ():
 
     expect($indexes['documents_client_id_status_index']['columns'])->toBe(['client_id', 'status'])
         ->and($indexes['documents_client_id_status_index']['unique'])->toBeFalse()
+        ->and($indexes['documents_category_id_index']['columns'])->toBe(['category_id'])
         ->and($indexes['documents_type_index']['columns'])->toBe(['type'])
         ->and($indexes['documents_status_index']['columns'])->toBe(['status'])
         ->and($indexes['documents_created_by_user_id_index']['columns'])->toBe(['created_by_user_id'])

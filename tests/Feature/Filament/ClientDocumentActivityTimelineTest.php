@@ -9,6 +9,7 @@ use App\Domains\Clients\Services\ClientActivityTimelineReader;
 use App\Domains\Documents\Actions\StoreDocument;
 use App\Domains\Documents\Actions\StoreDocumentVersion;
 use App\Domains\Documents\Models\Document;
+use App\Domains\Documents\Models\DocumentCategory;
 use App\Domains\Documents\Models\DocumentVersion;
 use App\Filament\Pages\ViewClientPage;
 use App\Models\User;
@@ -53,6 +54,16 @@ function clientDocumentTimelineDocument(
     string $fileName = 'initial.pdf',
     string $title = 'Contrat de travaux',
 ): Document {
+    $category = DocumentCategory::query()->firstOrCreate(
+        ['code' => 'contrat'],
+        [
+            'name' => 'Contrat',
+            'description' => null,
+            'is_active' => true,
+            'sort_order' => 0,
+        ],
+    );
+
     return RootTransactionDatabaseManager::withRootTransaction(
         fn (): Document => app(StoreDocument::class)->handle(
             $actor,
@@ -60,7 +71,7 @@ function clientDocumentTimelineDocument(
             StoreDocumentFixture::pdfUpload($fileName),
             [
                 'title' => $title,
-                'type' => 'contrat',
+                'category_id' => $category->getKey(),
                 'description' => null,
                 'issued_at' => null,
             ],
@@ -111,6 +122,75 @@ it('affiche les événements documentaires avec documents.documents.view', funct
         ->assertDontSee($version->storage_path)
         ->assertDontSee($version->storage_name)
         ->assertDontSee($version->storage_operation_id);
+});
+
+it('affiche le snapshot du nom de catégorie issu du journal même après renommage', function (): void {
+    $actor = clientDocumentTimelineDirector();
+    $client = Client::factory()->create();
+    $category = DocumentCategory::factory()->create([
+        'code' => 'suivi_de_chantier',
+        'name' => 'Suivi de chantier',
+    ]);
+
+    $document = RootTransactionDatabaseManager::withRootTransaction(
+        fn (): Document => app(StoreDocument::class)->handle(
+            $actor,
+            (int) $client->getKey(),
+            StoreDocumentFixture::pdfUpload('suivi.pdf'),
+            [
+                'title' => 'Compte rendu de chantier',
+                'category_id' => $category->id,
+                'description' => null,
+                'issued_at' => null,
+            ],
+        ),
+    );
+
+    $category->update(['name' => 'Suivi renommé']);
+
+    $viewer = clientDocumentTimelineViewer(
+        'clients.clients.view',
+        'documents.documents.view',
+    );
+
+    Livewire::actingAs($viewer)
+        ->test(ViewClientPage::class, ['client' => $client->id])
+        ->set('activeTab', 'history')
+        ->assertSee('Compte rendu de chantier')
+        ->assertSee('Suivi de chantier')
+        ->assertDontSee('Suivi renommé');
+
+    expect($document->fresh()->category?->name)->toBe('Suivi renommé');
+});
+
+it('affiche les anciens événements documentaires stockés avec l’ancien champ document_type', function (): void {
+    $actor = clientDocumentTimelineDirector();
+    $viewer = clientDocumentTimelineViewer(
+        'clients.clients.view',
+        'documents.documents.view',
+    );
+    $client = Client::factory()->create();
+
+    ClientActivityLog::create([
+        'subject_type' => $client->getMorphClass(),
+        'subject_id' => $client->getKey(),
+        'action' => 'client_document.created',
+        'actor_user_id' => $actor->getKey(),
+        'occurred_at' => '2026-01-10 09:00:00',
+        'context' => [
+            'document_title' => 'Ancien contrat',
+            'document_type' => 'contrat',
+            'file_name' => 'ancien.pdf',
+        ],
+    ]);
+
+    Livewire::actingAs($viewer)
+        ->test(ViewClientPage::class, ['client' => $client->id])
+        ->set('activeTab', 'history')
+        ->assertSee('Document ajouté')
+        ->assertSee('Ancien contrat')
+        ->assertSee('Contrat')
+        ->assertSee('ancien.pdf');
 });
 
 it('masque les événements documentaires sans documents.documents.view', function (): void {
