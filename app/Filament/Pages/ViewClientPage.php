@@ -20,6 +20,7 @@ use App\Domains\Clients\Actions\UpdateClientAddress;
 use App\Domains\Clients\Actions\UpdateClientCommercialCondition;
 use App\Domains\Clients\Actions\UpdateClientContact;
 use App\Domains\Clients\Actions\UpdateClientEstablishment;
+use App\Domains\Clients\Data\ClientActivityTimelineEntry;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientAddressType;
@@ -27,7 +28,7 @@ use App\Domains\Clients\Models\ClientCommercialCondition;
 use App\Domains\Clients\Models\ClientContact;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Domains\Clients\Models\ClientInteraction;
-use App\Domains\Clients\Services\ClientActivityTimeline;
+use App\Domains\Clients\Services\ClientActivityTimelineReader;
 use App\Domains\Clients\Services\ClientCommercialConditionPresenter;
 use App\Domains\Clients\Services\ClientCustomFieldValuesPresenter;
 use App\Filament\Pages\Clients\ClientActivityPresenter;
@@ -53,9 +54,12 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
+use Livewire\WithPagination;
 
 class ViewClientPage extends Page
 {
+    use WithPagination;
+
     protected string $view = 'filament.pages.clients.view';
 
     protected static ?string $slug = 'clients/{client}/consultation';
@@ -110,6 +114,11 @@ class ViewClientPage extends Page
         $this->authorizeRecordAccess();
     }
 
+    public function updatedRecord(): void
+    {
+        $this->resetPage('page');
+    }
+
     public function getTitle(): string
     {
         if ($this->record->type === 'company') {
@@ -147,6 +156,8 @@ class ViewClientPage extends Page
 
     public function updatedActiveTab(string $tab): void
     {
+        $this->resetPage('page');
+
         $allowedTabs = ['general', 'establishments', 'contacts', 'addresses', 'custom_fields', 'commercial_conditions', 'notes', 'history'];
 
         if (! in_array($tab, $allowedTabs, true)) {
@@ -198,23 +209,20 @@ class ViewClientPage extends Page
         $this->authorizeRecordAccess();
 
         $activeTab = $this->activeTab;
-        $history = collect();
+        $historyPaginator = null;
         $historyGroups = [];
 
         if ($activeTab === 'history') {
-            $history = app(ClientActivityTimeline::class)->forClientWithChildren(
+            $historyPaginator = app(ClientActivityTimelineReader::class)->read(
+                actor: $this->actor(),
                 client: $this->record,
-                includeContacts: $this->canViewContacts(),
-                includeArchivedChildren: $this->canViewArchives(),
-                includeCommercialConditions: $this->canViewCommercialConditions(),
-                includeNotes: $this->canViewNotes(),
-                includeInteractions: $this->canViewInteractions(),
-                includeDocumentEvents: $this->canViewDocumentEvents(),
-                includeDocumentVersionEvents: $this->canViewDocumentVersions(),
+                perPage: 25,
+                page: (int) $this->getPage('page'),
             );
+            $historyEntries = collect($historyPaginator->items());
             $historyGroups = app(ClientActivityPresenter::class)->present(
-                $history,
-                $this->historyEstablishmentNames(),
+                $historyEntries,
+                $this->historyEstablishmentNames($historyEntries),
                 $this->historyDefaultCurrency(),
             );
         }
@@ -261,7 +269,7 @@ class ViewClientPage extends Page
             'establishmentAddresses' => $activeTab === 'addresses'
                 ? $this->establishmentAddressesForDisplay()
                 : collect(),
-            'history' => $history,
+            'historyPaginator' => $historyPaginator,
             'historyGroups' => $historyGroups,
             'notes' => $activeTab === 'notes' && $this->canViewNotes()
                 ? $this->record->notes->sortByDesc('noted_at')->values()
@@ -273,16 +281,42 @@ class ViewClientPage extends Page
     }
 
     /**
+     * @param  iterable<int, ClientActivityTimelineEntry>  $entries
      * @return array<int, string>
      */
-    private function historyEstablishmentNames(): array
+    private function historyEstablishmentNames(iterable $entries): array
     {
+        $establishmentIds = [];
+
+        foreach ($entries as $entry) {
+            $context = $entry->log?->context;
+
+            if (! is_array($context)) {
+                continue;
+            }
+
+            foreach (['client_establishment_id', 'previous_client_establishment_id'] as $key) {
+                $value = $context[$key] ?? null;
+
+                if (is_int($value) && $value > 0) {
+                    $establishmentIds[$value] = $value;
+                } elseif (is_string($value) && ctype_digit($value) && (int) $value > 0) {
+                    $establishmentIds[(int) $value] = (int) $value;
+                }
+            }
+        }
+
+        if ($establishmentIds === []) {
+            return [];
+        }
+
         $query = $this->canViewArchives()
             ? ClientEstablishment::withArchived()
             : ClientEstablishment::query();
 
         return $query
             ->where('client_id', $this->record->getKey())
+            ->whereIn('id', array_values($establishmentIds))
             ->orderBy('id')
             ->get(['id', 'name'])
             ->mapWithKeys(static fn (ClientEstablishment $establishment): array => [
@@ -297,7 +331,12 @@ class ViewClientPage extends Page
             return 'EUR';
         }
 
-        $currency = $this->record->commercialConditions?->currency;
+        if ($this->record->relationLoaded('commercialConditions')) {
+            $condition = $this->record->getRelation('commercialConditions');
+            $currency = $condition instanceof ClientCommercialCondition ? $condition->currency : null;
+        } else {
+            $currency = $this->record->commercialConditions()->value('currency');
+        }
 
         return is_string($currency) && trim($currency) !== '' ? trim($currency) : 'EUR';
     }
@@ -458,16 +497,6 @@ class ViewClientPage extends Page
     private function canViewArchives(): bool
     {
         return Auth::user()?->can('clients.archives.view') ?? false;
-    }
-
-    private function canViewDocumentEvents(): bool
-    {
-        return Auth::user()?->can('documents.documents.view') ?? false;
-    }
-
-    private function canViewDocumentVersions(): bool
-    {
-        return Auth::user()?->can('documents.versions.view') ?? false;
     }
 
     protected function createEstablishmentAction(): Action

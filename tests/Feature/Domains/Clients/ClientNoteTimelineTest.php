@@ -4,7 +4,7 @@ use App\Domains\Clients\Actions\AddClientNote;
 use App\Domains\Clients\Data\ClientActivityTimelineEntry;
 use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Models\ClientActivityLog;
-use App\Domains\Clients\Services\ClientActivityTimeline;
+use App\Domains\Clients\Services\ClientActivityTimelineReader;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Illuminate\Support\Collection;
@@ -24,12 +24,11 @@ function clientNoteTimelineActor(): User
 /**
  * @return Collection<int, ClientActivityTimelineEntry>
  */
-function clientNoteTimelineEntries(Client $client): Collection
+function clientNoteTimelineEntries(Client $client, User $actor): Collection
 {
-    return app(ClientActivityTimeline::class)->forClientWithChildren(
-        client: $client,
-        includeNotes: true,
-    );
+    return collect(app(ClientActivityTimelineReader::class)
+        ->read($actor, $client, perPage: 100)
+        ->items());
 }
 
 it('ajoute une note dans la chronologie avec son contenu, son auteur et sa date métier', function (): void {
@@ -40,7 +39,7 @@ it('ajoute une note dans la chronologie avec son contenu, son auteur et sa date 
         'noted_at' => '2026-02-01 10:00:00',
     ]);
 
-    $entry = clientNoteTimelineEntries($client)->sole();
+    $entry = clientNoteTimelineEntries($client, $actor)->sole();
 
     expect($entry->category)->toBe('Note')
         ->and($entry->log)->toBeNull()
@@ -62,7 +61,7 @@ it('n’affiche que les notes du client demandé', function (): void {
         'content' => 'Note de l’autre client.',
     ]);
 
-    $entries = clientNoteTimelineEntries($client);
+    $entries = clientNoteTimelineEntries($client, $actor);
 
     expect($entries)->toHaveCount(1)
         ->and($entries->first()->note?->is($ownNote))->toBeTrue()
@@ -90,7 +89,7 @@ it('trie les notes et les événements par date métier décroissante', function
         'context' => [],
     ]);
 
-    $entries = clientNoteTimelineEntries($client);
+    $entries = clientNoteTimelineEntries($client, $actor);
 
     expect($entries)->toHaveCount(3)
         ->and($entries[0]->note?->is($lateNote))->toBeTrue()
@@ -118,7 +117,7 @@ it('conserve un ordre déterministe lorsque plusieurs entrées ont la même date
         'context' => [],
     ]);
 
-    $entries = clientNoteTimelineEntries($client);
+    $entries = clientNoteTimelineEntries($client, $actor);
 
     expect($entries)->toHaveCount(3)
         ->and($entries[0]->log?->is($log))->toBeTrue()
@@ -133,7 +132,7 @@ it('ne crée aucun événement d’activité et ne duplique pas la note', functi
         'content' => 'Note unique.',
     ]);
 
-    $entries = clientNoteTimelineEntries($client);
+    $entries = clientNoteTimelineEntries($client, $actor);
 
     expect(ClientActivityLog::query()->count())->toBe(0)
         ->and($entries)->toHaveCount(1)
@@ -150,7 +149,7 @@ it('conserve une seule entrée lorsqu’une note existante est mise à jour', fu
 
     $note->update(['content' => 'Contenu actualisé.']);
 
-    $entries = clientNoteTimelineEntries($client);
+    $entries = clientNoteTimelineEntries($client, $actor);
 
     expect($entries)->toHaveCount(1)
         ->and($entries->first()->note?->content)->toBe('Contenu actualisé.')

@@ -7,7 +7,7 @@ use App\Domains\Clients\Models\ClientActivityLog;
 use App\Domains\Clients\Models\ClientAddress;
 use App\Domains\Clients\Models\ClientCommercialCondition;
 use App\Domains\Clients\Models\ClientEstablishment;
-use App\Domains\Clients\Services\ClientActivityTimeline;
+use App\Domains\Clients\Services\ClientActivityTimelineReader;
 use App\Domains\Clients\Services\ClientCommercialConditionActivityRecorder;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
@@ -317,24 +317,22 @@ it('rend les événements visibles dans la chronologie du client selon la permis
         'payment_term_days' => 45,
     ]);
 
-    $timeline = app(ClientActivityTimeline::class);
+    $reader = app(ClientActivityTimelineReader::class);
+    $viewer = User::factory()->create();
+    $viewer->givePermissionTo('clients.clients.view');
 
-    expect($timeline->forClient($client)->count())->toBe(0)
-        ->and($timeline->forClient($client, true)->pluck('action')->all())->toBe([
-            ClientCommercialConditionActivityRecorder::ACTION_UPDATED,
-            ClientCommercialConditionActivityRecorder::ACTION_CREATED,
-        ]);
+    $withoutPermission = $reader->read($viewer, $client);
+    $withPermission = $reader->read($actor, $client);
+    $entries = collect($withPermission->items());
 
-    $entries = $timeline->forClientWithChildren($client, true, false, true);
-
-    expect($entries)->toHaveCount(2)
+    expect($withoutPermission->total())->toBe(0)
+        ->and($withPermission->total())->toBe(2)
         ->and($entries->pluck('log.action')->all())->toBe([
             ClientCommercialConditionActivityRecorder::ACTION_UPDATED,
             ClientCommercialConditionActivityRecorder::ACTION_CREATED,
         ])
         ->and($entries->pluck('category')->unique()->all())->toBe(['Client'])
-        ->and($entries->pluck('subjectLabel')->unique()->all())->toBe([$client->reference])
-        ->and($timeline->forClientWithChildren($client)->count())->toBe(0);
+        ->and($entries->pluck('subjectLabel')->unique()->all())->toBe([$client->reference]);
 });
 
 it('annule la création lorsque l’écriture de l’activité échoue', function (): void {

@@ -12,7 +12,7 @@ use App\Domains\Clients\Models\ClientContactFunction;
 use App\Domains\Clients\Models\ClientContactFunctionAssignment;
 use App\Domains\Clients\Models\ClientEstablishment;
 use App\Domains\Clients\Models\ClientNote;
-use App\Domains\Clients\Services\ClientActivityTimeline;
+use App\Domains\Clients\Services\ClientActivityTimelineReader;
 use App\Domains\Documents\Models\Document;
 use App\Domains\Documents\Models\DocumentVersion;
 use App\Domains\Identity\Catalog\PermissionCatalog;
@@ -214,10 +214,15 @@ it('crée le jeu de données clients riche sans documents', function (): void {
         ->and($oldContact->archived_at)->not->toBeNull()
         ->and($oldAddress->archived_at)->not->toBeNull();
 
-    $entries = app(ClientActivityTimeline::class)->forClientWithChildren(
-        client: $batir,
-        includeNotes: true,
-    );
+    $timelineViewer = User::factory()->create();
+    $timelineViewer->givePermissionTo([
+        'clients.clients.view',
+        'clients.contacts.view',
+    ]);
+    $entries = collect(app(ClientActivityTimelineReader::class)
+        ->read($timelineViewer, $batir, perPage: 100)
+        ->items());
+    $timelineViewer->delete();
     $notes = $entries->filter(fn ($entry): bool => $entry->note !== null);
 
     expect($entries->first()?->note?->noted_at?->format('Y-m-d H:i'))->toBe('2026-04-07 15:45')
