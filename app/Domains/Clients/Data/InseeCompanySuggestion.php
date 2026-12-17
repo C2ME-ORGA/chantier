@@ -113,6 +113,59 @@ final readonly class InseeCompanySuggestion
         ];
     }
 
+    /**
+     * Apply only fields explicitly selected by the user.
+     *
+     * Existing non-empty values are preserved unless the caller separately
+     * confirms that those fields may be overwritten.
+     *
+     * @param array<string, mixed> $current
+     * @param list<string> $selectedFields
+     * @param list<string> $confirmedOverwriteFields
+     * @return array<string, mixed>
+     */
+    public function applySelectedFields(
+        array $current,
+        array $selectedFields,
+        array $confirmedOverwriteFields = [],
+    ): array {
+        $proposals = $this->toArray();
+        $allowedFields = [
+            'legal_name',
+            'trade_name',
+            'siren',
+            'siret',
+            'ape_code',
+            'legal_form',
+            'incorporation_date',
+        ];
+
+        foreach ($selectedFields as $field) {
+            if (! in_array($field, $allowedFields, true)) {
+                continue;
+            }
+
+            $proposal = $proposals[$field] ?? null;
+
+            if ($proposal === null) {
+                continue;
+            }
+
+            $existing = $current[$field] ?? null;
+            $hasExistingValue = is_string($existing)
+                ? trim($existing) !== ''
+                : $existing !== null;
+
+            if ($hasExistingValue && ! in_array($field, $confirmedOverwriteFields, true)) {
+                continue;
+            }
+
+            $current[$field] = $proposal;
+        }
+
+        return $current;
+    }
+
     /** @param array<string, mixed> $values
      *  @param list<string> $keys
      */
