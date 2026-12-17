@@ -69,9 +69,113 @@ L'adresse proposée comporte uniquement les sous-champs autorisés `line_1`, `li
 - Une proposition absente n'efface jamais une valeur existante.
 - La persistance ultérieure reste confiée aux Actions `CreateClientAddress` et `UpdateClientAddress`.
 
+## Service de recherche `InseeCompanyLookup` — CHAN-104
+
+`InseeCompanyLookup` (`app/Domains/Clients/Services/InseeCompanyLookup.php`) orchestre une recherche côté serveur en déléguant la validation et l'appel distant à `InseeSireneVerifier`. Il n'effectue aucun appel HTTP direct et ne dépend ni de Filament ni de Livewire.
+
+### Contrat
+
+- `searchBySiren(string $siren): InseeCompanyLookupResult` interroge l'unité légale et construit la suggestion avec `InseeCompanySuggestion::fromLegalUnit()`.
+- `searchBySiret(string $siret, ?string $siren = null): InseeCompanyLookupResult` interroge l'établissement et construit la suggestion avec `InseeCompanySuggestion::fromEstablishment()`. Le SIREN optionnel permet de contrôler localement la cohérence avec un SIREN déjà connu.
+- La validation des identifiants (normalisation, longueur, clé Luhn, cohérence SIREN/SIRET) reste exclusivement déléguée au vérificateur. Un identifiant invalide ne déclenche aucun appel HTTP.
+
+### Résultat métier
+
+`InseeCompanyLookupResult` expose `identifier`, `status` (`InseeCompanyLookupStatus`), `suggestion` (`?InseeCompanySuggestion`) et `reason` (`?InseeCompanyLookupReason`). La réponse brute INSEE n'est jamais conservée ni retournée.
+
+Statuts :
+
+- `found` : suggestion construite et contrôlée ;
+- `not_found` : identifiant valide absent du répertoire ;
+- `invalid` : identifiant rejeté par la validation locale, sans appel HTTP ;
+- `unavailable` : recherche impossible ou réponse inexploitable.
+
+Motifs d'indisponibilité : `not_configured`, `connection_error`, `http_error`, `unexpected_response`, `unexpected_error`, `insufficient_data`, `inconsistent_identifiers`.
+
+### Contrôles avant de proposer une suggestion
+
+- Le SIREN retourné doit être strictement égal au SIREN demandé pour une recherche SIREN.
+- Le SIRET retourné doit être strictement égal au SIRET demandé et son SIREN cohérent avec les neuf premiers chiffres pour une recherche SIRET. Une réponse contenant uniquement une unité légale ne confirme jamais un établissement.
+- Une suggestion partielle reste autorisée si l'identité est confirmée et qu'au moins une donnée métier utile est présente (nom, nom commercial, APE, code juridique, statut administratif légal ou d'établissement, date de création ; un champ d'adresse non nul compte pour un établissement). Une adresse n'est jamais exigée pour une recherche SIREN.
+- Une incohérence d'identifiants retourne `unavailable` avec `inconsistent_identifiers`. Une réponse valide mais vide ou sans donnée utile retourne `unavailable` avec `insufficient_data`.
+
+`explanation()` fournit une explication française générique et sûre pour une future interface : elle n'expose ni clé API, ni exception, ni code HTTP, ni réponse brute.
+
+### Récupération des établissements d'un SIREN
+
+`InseeSireneVerifier::searchEstablishmentsBySiren()` interroge l'endpoint de recherche Sirene `GET /siret` avec les paramètres `q=siren:{siren}`, `nombre` (100 par défaut, plafonné à 1000) et `debut=0`. La réponse est lue sous la clé `etablissements`, avec le total éventuel de l'en-tête `header.total`. Les établissements retournés sont conservés côté domaine uniquement sous forme de tableaux techniques, jamais exposés à l'interface.
+
+`InseeCompanyLookup::searchEstablishmentsBySiren()` orchestre cette recherche :
+
+- la validation locale du SIREN reste déléguée au vérificateur, sans appel HTTP si le SIREN est invalide ;
+- chaque établissement est mappé via `InseeEstablishmentSuggestion::fromEstablishment()`, qui réutilise `InseeCompanySuggestion::fromEstablishment()` sans dupliquer le mapping ;
+- seuls les établissements avec un SIRET valide et cohérent avec le SIREN demandé (préfixe des neuf premiers chiffres) sont retenus et dédoublonnés ;
+- le résultat `InseeEstablishmentLookupResult` expose `identifier`, `status`, `establishments`, `reason`, `total` et `truncated` ;
+- la recherche est limitée à une page de 100 établissements pour maîtriser le volume et le nombre d'appels à l'API (quota public). Si le total INSEE fourni par l'en-tête de pagination dépasse le nombre d'enregistrements réellement reçus de l'API, `truncated` est vrai et l'interface l'indique. Le filtrage d'enregistrements incohérents ou dupliqués n'est jamais interprété comme une troncature ; en l'absence d'information de pagination exploitable, aucune troncature n'est annoncée ;
+- un statut `not_found` (aucun établissement) ou `unavailable` (erreur technique) est distingué sans exposer de détail technique.
+
+## Intégration dans les formulaires Clients — CHAN-104 (sous-lot 3.1)
+
+Les pages `CreateClientPage` et `EditClientPage` partagent le trait `ManagesInseeCompanyLookup` et la zone Blade `resources/views/filament/pages/clients/partials/insee-company-lookup.blade.php`, insérée dans la section « Informations entreprise » via `ClientFormSchema`.
+
+### Parcours de recherche SIREN
+
+1. L'utilisateur saisit un SIREN et clique explicitement sur « Rechercher dans l’INSEE ». Aucune recherche n'est déclenchée à la frappe ou à la perte de focus.
+2. La méthode Livewire `searchInseeCompany()` vérifie la permission (`clients.clients.create` à la création, `clients.clients.update` en modification), puis réinitialise l'état et la sélection précédente.
+3. Pour un formulaire de type entreprise avec un SIREN renseigné, le serveur appelle `InseeCompanyLookup::searchBySiren()` puis, uniquement si l'entreprise est trouvée, `searchEstablishmentsBySiren()`.
+4. L'interface affiche l'entreprise proposée (raison sociale, nom commercial, SIREN, code APE, code de forme juridique, statut administratif de l'unité légale, date de création) et les établissements associés (désignation, SIRET, code APE, état administratif, indication du siège social, adresse proposée).
+5. Les champs absents sont indiqués comme non renseignés. `legal_form_code` n'est jamais converti automatiquement en `legal_form`.
+6. Les statuts d'affichage sont `idle`, `loading`, `found`, `not_found`, `invalid` et `unavailable`, avec messages français génériques. En cas d'indisponibilité ou d'absence d'établissement, la saisie manuelle reste possible.
+
+### Sélection temporaire d'un établissement
+
+- `selectInseeEstablishment(string $siret)` vérifie côté serveur la permission et, en modification, que le client est toujours actif et non fusionné.
+- Le SIRET doit appartenir à la liste des établissements issue de la recherche courante et respecter la cohérence SIREN/SIRET via `SiretRule`. Un SIRET absent, incohérent ou provenant d'une recherche antérieure est refusé (`403`).
+- Le hook `updatedInseeSelectedEstablishmentSiret` neutralise également une valeur injectée directement dans l'état Livewire si elle n'est pas sélectionnable.
+- La sélection est réinitialisée à chaque nouvelle recherche. Toute modification du SIREN dans `data` (hooks Livewire `updatedDataSiren` / `updatedData`) invalide également immédiatement les résultats précédents sans déclencher de nouvelle recherche ; la sélection revalide en outre côté serveur que le SIREN actuel du formulaire correspond toujours à celui de la recherche courante.
+- La sélection est conservée uniquement dans l'état Livewire temporaire : aucune création d'établissement, aucune adresse et aucune modification du formulaire client.
+
+### Sécurité et périmètre
+
+- Seuls des tableaux blancs construits depuis les DTO métier entrent dans l'état Livewire ; aucune réponse INSEE brute, clé API, exception ou URL interne n'est exposée.
+- La recherche n'applique aucune information dans `$data` et n'appelle aucune Action de création ou de modification.
+- Les suggestions de doublons existantes (`searchAttachmentSuggestions`, confirmation avant création) restent indépendantes et inchangées.
+
+## Application contrôlée des suggestions INSEE — CHAN-104 (sous-lot 3.2)
+
+Après une recherche SIREN réussie, les deux formulaires (`CreateClientPage` et `EditClientPage`) affichent une comparaison entre les valeurs actuelles du formulaire et les propositions INSEE pour les seuls champs autorisés, avec une décision explicite par champ.
+
+### Champs autorisés
+
+| Champ | Colonne du formulaire |
+| --- | --- |
+| `legal_name` | Raison sociale |
+| `trade_name` | Nom commercial |
+| `siren` | SIREN |
+| `ape_code` | Code APE |
+| `incorporation_date` | Date de création |
+
+Sont volontairement exclus de l'application : `legal_form_code` (jamais injecté dans `legal_form`), `siret`, les statuts administratifs, `address`, `source`, `vat_number`, `share_capital`, `website` et les champs personnalisés. Les décisions portent uniquement sur les cinq champs ci-dessus, et la fusion dans `$data` ne remplace que les champs effectivement appliqués par le DTO ; les autres clés du formulaire sont conservées.
+
+### Décisions et comparaison
+
+Trois décisions métier existantes sont proposées par champ : `keep` (conserver), `complete_if_empty` (compléter si vide) et `replace` (remplacer). À l'initialisation d'une recherche, une valeur actuelle non vide donne `keep`, une valeur vide avec proposition donne `complete_if_empty`, une proposition absente donne `keep` avec un champ non sélectionnable. `replace` n'est jamais présélectionné. Les décisions sont stockées dans un état Livewire verrouillé et modifiables uniquement via `setInseeFieldDecision(string $field, string $decision)`, qui vérifie la permission, la liste blanche et l'appartenance au enum `InseeFieldDecision`.
+
+### Confirmation des remplacements
+
+`applyInseeCompanySuggestion()` revalide la recherche courante, le SIREN du formulaire et les décisions, puis calcule les remplacements effectifs : uniquement les champs en décision `replace` ayant à la fois une valeur actuelle non vide, une proposition disponible et une valeur différente. Si aucun remplacement effectif n'existe, les décisions sont appliquées immédiatement. Sinon, aucun champ n'est modifié et une confirmation récapitulative est affichée avec les couples valeur actuelle → valeur proposée concernés.
+
+`confirmInseeCompanySuggestionApplication()` exige une confirmation en attente et recalcule l'empreinte des remplacements à partir des valeurs courantes du formulaire, des décisions et de la proposition. Si une valeur, une décision, la proposition ou le SIREN a changé entre-temps, la confirmation est refusée et effacée sans application. `cancelInseeCompanySuggestionApplication()` annule la confirmation en attente. Toute modification de `data` ou toute nouvelle recherche efface également la confirmation en attente.
+
+### Application et retour utilisateur
+
+L'application réutilise `InseeCompanySuggestion::applySelectedFields()` à partir de la proposition serveur verrouillée (reconstruite depuis l'état de recherche sécurisé), des décisions validées et des valeurs courantes de `$this->data`. Seuls les champs autorisés effectivement appliqués sont fusionnés dans `$data`. Aucune Action de création ou de modification n'est appelée et aucune sauvegarde en base n'est provoquée : le formulaire habituel reste le seul moyen d'enregistrer les modifications.
+
+Après application, un récapitulatif affiche les champs appliqués, conservés et ignorés avec leur motif, à partir des valeurs réelles de `InseeSuggestionApplicationResult`. Les décisions sont réinitialisées à partir des nouvelles valeurs courantes et l'utilisateur peut poursuivre la saisie, modifier manuellement les valeurs ou relancer une nouvelle recherche.
+
 ## Limites
 
-Cette consultation ne réalise pas de rapprochement, de rattachement d'établissement ou de dédoublonnage : ces règles restent dans CHAN-52. Elle ne modifie aucune donnée client. L'appelant choisit explicitement les éventuelles données INSEE à proposer ou à reprendre.
+Cette consultation ne réalise pas de rapprochement, de rattachement d'établissement ou de dédoublonnage : ces règles restent dans CHAN-52. L'application des suggestions INSEE ne sauvegarde aucune donnée et ne traite encore ni les adresses ni la persistance ou le rattachement des établissements.
 
 Références officielles :
 
