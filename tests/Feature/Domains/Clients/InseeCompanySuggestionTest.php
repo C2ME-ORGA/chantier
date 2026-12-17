@@ -79,3 +79,59 @@ it('keeps absent Sirene fields null instead of inventing values', function (): v
         ->and($suggestion->address)->toBeNull()
         ->and($suggestion->administrativeStatus)->toBeNull();
 });
+
+
+it('applies only explicitly selected fields and preserves existing values by default', function (): void {
+    $suggestion = InseeCompanySuggestion::fromLegalUnit([
+        'siren' => '732829320',
+        'denominationUniteLegale' => 'SARL C2ME',
+        'activitePrincipaleUniteLegale' => '43.91B',
+    ]);
+
+    $result = $suggestion->applySelectedFields(
+        [
+            'legal_name' => 'Nom saisi manuellement',
+            'trade_name' => '',
+            'siren' => '111111111',
+            'website' => 'https://example.test',
+        ],
+        ['legal_name', 'trade_name', 'siren', 'ape_code', 'website'],
+    );
+
+    expect($result)->toMatchArray([
+        'legal_name' => 'Nom saisi manuellement',
+        'trade_name' => 'SARL C2ME',
+        'siren' => '111111111',
+        'ape_code' => '43.91B',
+        'website' => 'https://example.test',
+    ]);
+});
+
+it('overwrites an existing value only when that field is explicitly confirmed', function (): void {
+    $suggestion = InseeCompanySuggestion::fromLegalUnit([
+        'siren' => '732829320',
+        'denominationUniteLegale' => 'SARL C2ME',
+    ]);
+
+    $result = $suggestion->applySelectedFields(
+        ['legal_name' => 'Ancienne raison sociale'],
+        ['legal_name'],
+        ['legal_name'],
+    );
+
+    expect($result['legal_name'])->toBe('SARL C2ME');
+});
+
+it('does not apply unknown or non-form fields from the suggestion', function (): void {
+    $suggestion = InseeCompanySuggestion::fromEstablishment([
+        'siret' => '73282932000074',
+        'adresseEtablissement' => ['codePostalEtablissement' => '85600'],
+    ]);
+
+    $result = $suggestion->applySelectedFields(
+        ['custom_fields' => ['keep' => 'value']],
+        ['address', 'administrative_status', 'source', 'custom_fields'],
+    );
+
+    expect($result)->toBe(['custom_fields' => ['keep' => 'value']]);
+});
