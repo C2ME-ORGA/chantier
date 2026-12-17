@@ -17,6 +17,8 @@ final class DocumentAlertRecipientDirectory
 {
     private const PERMISSION = 'documents.alerts.manage';
 
+    private const VIEW_PERMISSION = 'documents.documents.view';
+
     /**
      * @return array<int, string>
      */
@@ -72,6 +74,43 @@ final class DocumentAlertRecipientDirectory
         }
 
         return $requestedIds;
+    }
+
+    /**
+     * Retourne les destinataires réellement joignables : compte actif
+     * (adresse vérifiée) et autorisé à consulter les documents.
+     *
+     * @param  list<int>  $recipientIds
+     * @return array<int, User> Indexé par identifiant utilisateur.
+     */
+    public function deliverableUsers(array $recipientIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            $recipientIds,
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $users = User::query()
+            ->whereIn('id', $ids)
+            ->whereNotNull('email_verified_at')
+            ->orderBy('id')
+            ->get();
+
+        $deliverable = [];
+
+        foreach ($users as $user) {
+            if (! $user->can(self::VIEW_PERMISSION)) {
+                continue;
+            }
+
+            $deliverable[(int) $user->getKey()] = $user;
+        }
+
+        return $deliverable;
     }
 
     private function invalidRecipientSelection(): ValidationException
