@@ -1,6 +1,6 @@
 <?php
 
-use App\\Domains\\Clients\\Data\\InseeCompanySuggestion;
+use App\Domains\Clients\Data\InseeCompanySuggestion;
 
 it('maps legal unit identity and administrative fields from Sirene', function (): void {
     $suggestion = InseeCompanySuggestion::fromLegalUnit([
