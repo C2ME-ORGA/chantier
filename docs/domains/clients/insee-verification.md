@@ -173,9 +173,45 @@ L'application réutilise `InseeCompanySuggestion::applySelectedFields()` à part
 
 Après application, un récapitulatif affiche les champs appliqués, conservés et ignorés avec leur motif, à partir des valeurs réelles de `InseeSuggestionApplicationResult`. Les décisions sont réinitialisées à partir des nouvelles valeurs courantes et l'utilisateur peut poursuivre la saisie, modifier manuellement les valeurs ou relancer une nouvelle recherche.
 
+## Recherche SIRET et préremplissage des établissements — CHAN-104 (sous-lot 3.3)
+
+Les modales de création et de modification d'un établissement de `ViewClientPage` (`createEstablishment` et `editEstablishment`) intègrent un panneau de recherche INSEE par SIRET, rendu par `resources/views/filament/pages/clients/partials/insee-establishment-lookup.blade.php` et inséré dans `establishmentSchema()` via un composant `View`. L'état et les actions Livewire sont portés par le trait dédié `ManagesInseeEstablishmentLookup`, distinct de `ManagesInseeCompanyLookup` : les données du formulaire établissement vivent dans l'état d'action Filament `mountedActions.{index}.data`, jamais dans `$this->data`.
+
+### Recherche par SIRET
+
+1. L'utilisateur saisit un SIRET puis clique explicitement sur « Rechercher dans l’INSEE ». Aucune recherche n'est déclenchée à la frappe ou à la perte de focus.
+2. `searchInseeEstablishment()` vérifie côté serveur la permission `clients.clients.update`, l'activité et la non-fusion du client, puis que l'action Filament montée est bien `createEstablishment` ou `editEstablishment`. Pour la modification, l'établissement ciblé doit appartenir au client courant et ne pas être archivé.
+3. Le serveur lit le SIRET dans l'état de l'action montée, transmet le SIREN du client à `InseeCompanyLookup::searchBySiret($siret, $siren)` et contrôle que la suggestion retournée correspond exactement au SIRET recherché et au SIREN du client.
+4. Les statuts d'affichage sont `idle`, `loading`, `found`, `not_found`, `invalid` et `unavailable`. Un SIRET vide, invalide ou incohérent avec le SIREN du client est refusé localement sans appel HTTP. Les messages sont génériques et ne divulguent aucune clé API, exception ou réponse brute.
+5. Une réponse partielle est affichée avec des valeurs « Non renseigné » ; l'absence d'une donnée INSEE n'efface jamais une valeur saisie. En cas d'indisponibilité, d'erreur HTTP, d'API non configurée ou de réponse inexploitable, la saisie manuelle et l'enregistrement habituel restent possibles.
+
+### Désignation et siège social
+
+- Le nom proposé suit strictement l'ordre validé : `denominationUsuelleEtablissement`, à défaut le nom commercial de l'unité légale, à défaut la raison sociale de l'unité légale. Les enseignes (`enseigne1..3Etablissement`) et `nomUsageUniteLegale` ne sont jamais utilisés. Cette règle est déjà portée par le mapping `InseeCompanySuggestion::fromEstablishment()` (`tradeName` avec repli sur `legalName` lors de la proposition).
+- `InseeCompanySuggestion` expose `?bool $isHeadOffice`, extrait de `etablissementSiege` uniquement lorsqu'une valeur booléenne exploitable est fournie (`null` sinon, sans déduction depuis un autre champ). `InseeEstablishmentSuggestion` réutilise cette valeur avec repli sur `false`.
+- La comparaison porte uniquement sur les deux champs applicables du formulaire établissement : `name` et `is_head_office`. Le SIRET est l'identifiant de recherche : il n'est jamais écrasé par l'application et n'est pas modifié par la recherche.
+
+### Décisions et application contrôlée
+
+- `InseeCompanySuggestion::applySelectedEstablishmentFields()` réutilise le mécanisme commun `applyFieldDecisions()` avec une liste blanche stricte `name` / `is_head_office` et retourne un `InseeSuggestionApplicationResult` (champs appliqués, conservés, ignorés et motifs). Les données d'unité légale, l'APE, les statuts administratifs, la forme juridique, la date de création, le SIRET, l'adresse et la source ne sont jamais applicables dans l'établissement.
+- Les décisions par défaut sont `keep` pour une valeur actuelle non vide, `complete_if_empty` pour une valeur vide avec proposition disponible, et `keep` pour une proposition absente. Le booléen `false` est considéré comme une valeur existante ; `replace` n'est jamais présélectionné. Une proposition absente rend toute décision autre que `keep` refusée côté serveur (`403`).
+- `applyInseeEstablishmentSuggestion()` revalide l'action montée, l'établissement appartenant au client, le SIRET courant, la cohérence avec le SIREN du client, la proposition et les décisions. Les remplacements effectifs (valeur actuelle non vide, proposition disponible et différente) affichent une confirmation récapitulative ; `confirmInseeEstablishmentSuggestionApplication()` recalcule l'empreinte SHA-256 (identifiant de recherche, SIRET, proposition, décisions, valeurs actuelles et remplacements) et compare avec `hash_equals()`. Une confirmation périmée est effacée et refusée (`403`).
+- L'application ne modifie que les champs `name` et/ou `is_head_office` effectivement appliqués dans `mountedActions.{index}.data`. Elle n'appelle aucune Action de création ou de modification et ne sauvegarde rien en base : `CreateClientEstablishment` / `UpdateClientEstablishment` restent les seules voies d'enregistrement, avec leurs contrôles existants (SIRET facultatif, normalisation, cohérence SIREN/SIRET, unicité, archivage, fusion, appartenance).
+- L'état INSEE est réinitialisé à chaque ouverture de modale (`beforeFormFilled`), à la fermeture (`unmountAction`) et après enregistrement. Toute modification du SIRET invalide la recherche et la confirmation ; toute modification du nom, du siège social ou d'une décision efface la confirmation en attente ; toute nouvelle recherche remplace l'état précédent.
+
+### Adresse INSEE : affichage seul
+
+L'adresse proposée est affichée dans un bloc distinct clairement intitulé « Adresse proposée par l’INSEE — non appliquée », avec les lignes disponibles, le code postal, la ville et le pays. Elle ne comporte aucune décision ni action d'application dans cette modale, n'est jamais injectée dans `mountedActions.{index}.data` ni dans le payload d'enregistrement de l'établissement, et aucune Action d'adresse (`CreateClientAddress`, `UpdateClientAddress`) n'est appelée. L'application des adresses est réservée au sous-lot 3.4.
+
+### Sécurité de l'état Livewire
+
+- Les propriétés de recherche, suggestion, décisions, remplacements en attente, empreinte et résultat d'application sont `#[Locked]`. Seuls des tableaux blancs issus des DTO sont stockés ; aucune suggestion, décision ou empreinte fournie par le navigateur n'est acceptée.
+- Les hooks `updatedMountedActions()` et `updatedInteractsWithSchemas()` ne traitent que le chemin `mountedActions.{index}.data` de l'action établissement courante, sans index codé en dur.
+- Toute méthode Livewire exposée vérifie la permission, le client actif non fusionné, l'action montée `createEstablishment` / `editEstablishment` et, en modification, l'appartenance et l'activité de l'établissement. Les contrôles `visible()` ne servent qu'à l'affichage.
+
 ## Limites
 
-Cette consultation ne réalise pas de rapprochement, de rattachement d'établissement ou de dédoublonnage : ces règles restent dans CHAN-52. L'application des suggestions INSEE ne sauvegarde aucune donnée et ne traite encore ni les adresses ni la persistance ou le rattachement des établissements.
+Cette consultation ne réalise pas de rapprochement, de rattachement d'établissement ou de dédoublonnage : ces règles restent dans CHAN-52. L'application des suggestions INSEE ne sauvegarde aucune donnée. L'application des adresses proposées par l'INSEE n'est pas encore traitée : elle relève du sous-lot 3.4.
 
 Références officielles :
 

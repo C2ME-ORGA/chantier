@@ -30,6 +30,12 @@ final readonly class InseeCompanySuggestion
     ];
 
     /** @var list<string> */
+    private const ALLOWED_ESTABLISHMENT_FIELDS = [
+        'name',
+        'is_head_office',
+    ];
+
+    /** @var list<string> */
     private const ALLOWED_ADDRESS_FIELDS = [
         'line_1',
         'line_2',
@@ -62,6 +68,7 @@ final readonly class InseeCompanySuggestion
         public ?string $establishmentAdministrativeStatus,
         public ?string $incorporationDate,
         public ?array $address,
+        public ?bool $isHeadOffice = null,
         public string $source = 'INSEE',
     ) {}
 
@@ -83,6 +90,7 @@ final readonly class InseeCompanySuggestion
             establishmentAdministrativeStatus: null,
             incorporationDate: self::stringValue($unit['dateCreationUniteLegale'] ?? null),
             address: null,
+            isHeadOffice: null,
         );
     }
 
@@ -118,6 +126,7 @@ final readonly class InseeCompanySuggestion
             establishmentAdministrativeStatus: self::stringValue($establishment['etatAdministratifEtablissement'] ?? null),
             incorporationDate: $legal->incorporationDate,
             address: self::mapAddress($address),
+            isHeadOffice: self::nullableBoolean($establishment['etablissementSiege'] ?? null),
         );
     }
 
@@ -135,6 +144,7 @@ final readonly class InseeCompanySuggestion
             'establishment_administrative_status' => $this->establishmentAdministrativeStatus,
             'incorporation_date' => $this->incorporationDate,
             'address' => $this->address,
+            'is_head_office' => $this->isHeadOffice,
             'source' => $this->source,
         ];
     }
@@ -155,6 +165,29 @@ final readonly class InseeCompanySuggestion
             $this->toArray(),
             $decisions,
             self::ALLOWED_COMPANY_FIELDS,
+        );
+    }
+
+    /**
+     * Apply an explicit decision for each selected establishment field.
+     *
+     * Only the whitelisted establishment form fields (`name` and
+     * `is_head_office`) can be changed. The searched SIRET, legal unit data,
+     * administrative statuses, address and source are never applied here.
+     *
+     * @param  array<string, mixed>  $current
+     * @param  array<string, InseeFieldDecision|string>  $decisions
+     */
+    public function applySelectedEstablishmentFields(array $current, array $decisions): InseeSuggestionApplicationResult
+    {
+        return self::applyFieldDecisions(
+            $current,
+            [
+                'name' => $this->tradeName ?? $this->legalName,
+                'is_head_office' => $this->isHeadOffice,
+            ],
+            $decisions,
+            self::ALLOWED_ESTABLISHMENT_FIELDS,
         );
     }
 
@@ -218,7 +251,8 @@ final readonly class InseeCompanySuggestion
 
             $proposal = $proposals[$field] ?? null;
 
-            if (! is_string($proposal) || trim($proposal) === '') {
+            if ((! is_string($proposal) && ! is_bool($proposal))
+                || (is_string($proposal) && trim($proposal) === '')) {
                 $ignoredFields[$field] = InseeSuggestionApplicationResult::REASON_PROPOSAL_MISSING;
 
                 continue;
@@ -462,6 +496,11 @@ final readonly class InseeCompanySuggestion
         $normalized = trim($value);
 
         return $normalized === '' ? null : $normalized;
+    }
+
+    private static function nullableBoolean(mixed $value): ?bool
+    {
+        return is_bool($value) ? $value : null;
     }
 
     /** @param list<mixed> $parts */

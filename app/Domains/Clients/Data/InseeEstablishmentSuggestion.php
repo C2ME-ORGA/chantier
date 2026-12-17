@@ -47,7 +47,7 @@ final readonly class InseeEstablishmentSuggestion
             name: $company->tradeName ?? $company->legalName,
             apeCode: $company->apeCode,
             administrativeStatus: $company->establishmentAdministrativeStatus,
-            isHeadOffice: ($establishment['etablissementSiege'] ?? false) === true,
+            isHeadOffice: $company->isHeadOffice ?? false,
             address: $company->address,
         );
     }

@@ -59,6 +59,7 @@ it('returns a mapped suggestion when a valid SIREN is found', function (): void 
             'establishment_administrative_status' => null,
             'incorporation_date' => '2023-03-01',
             'address' => null,
+            'is_head_office' => null,
             'source' => 'INSEE',
         ])
         ->and($result->explanation())->not->toContain('test-api-key');

@@ -25,6 +25,7 @@ it('maps legal unit identity and administrative fields from Sirene', function ()
         'establishment_administrative_status' => null,
         'incorporation_date' => '2023-03-01',
         'address' => null,
+        'is_head_office' => null,
         'source' => 'INSEE',
     ]);
 });
@@ -96,6 +97,7 @@ it('maps establishment identity and French address with separate administrative 
             'country_code' => 'FR',
             'country' => 'France',
         ],
+        'is_head_office' => null,
         'source' => 'INSEE',
     ]);
 });
@@ -754,4 +756,153 @@ it('leaves the current address untouched when the suggestion has no address', fu
         'city' => 'proposal_missing',
         'label' => 'field_not_allowed',
     ]);
+});
+
+it('exposes the establishment head office flag from etablissementSiege only when boolean', function (): void {
+    $headOffice = InseeCompanySuggestion::fromEstablishment([
+        'etablissementSiege' => true,
+    ]);
+    $notHeadOffice = InseeCompanySuggestion::fromEstablishment([
+        'etablissementSiege' => false,
+    ]);
+    $missing = InseeCompanySuggestion::fromEstablishment([]);
+    $nonBoolean = InseeCompanySuggestion::fromEstablishment([
+        'etablissementSiege' => 'true',
+    ]);
+    $legalUnit = InseeCompanySuggestion::fromLegalUnit([
+        'denominationUniteLegale' => 'SARL C2ME',
+    ]);
+
+    expect($headOffice->isHeadOffice)->toBeTrue()
+        ->and($notHeadOffice->isHeadOffice)->toBeFalse()
+        ->and($missing->isHeadOffice)->toBeNull()
+        ->and($nonBoolean->isHeadOffice)->toBeNull()
+        ->and($legalUnit->isHeadOffice)->toBeNull();
+});
+
+it('proposes the establishment name following approved fallback order', function (): void {
+    $usualDenomination = InseeCompanySuggestion::fromEstablishment([
+        'siret' => '73282932000074',
+        'siren' => '732829320',
+        'denominationUsuelleEtablissement' => 'C2ME Montaigu',
+        'uniteLegale' => [
+            'siren' => '732829320',
+            'denominationUniteLegale' => 'SARL C2ME',
+            'denominationUsuelle1UniteLegale' => 'C2ME',
+        ],
+    ]);
+    $unitTradeName = InseeCompanySuggestion::fromEstablishment([
+        'siret' => '73282932000074',
+        'siren' => '732829320',
+        'denominationUsuelleEtablissement' => '   ',
+        'uniteLegale' => [
+            'siren' => '732829320',
+            'denominationUniteLegale' => 'SARL C2ME',
+            'denominationUsuelle1UniteLegale' => 'C2ME',
+        ],
+    ]);
+    $legalName = InseeCompanySuggestion::fromEstablishment([
+        'siret' => '73282932000074',
+        'siren' => '732829320',
+        'uniteLegale' => [
+            'siren' => '732829320',
+            'denominationUniteLegale' => 'SARL C2ME',
+        ],
+    ]);
+
+    $applyName = fn (InseeCompanySuggestion $suggestion): mixed => $suggestion
+        ->applySelectedEstablishmentFields(['name' => ''], ['name' => Decision::CompleteIfEmpty])
+        ->values['name'];
+
+    expect($applyName($usualDenomination))->toBe('C2ME Montaigu')
+        ->and($applyName($unitTradeName))->toBe('C2ME')
+        ->and($applyName($legalName))->toBe('SARL C2ME');
+});
+
+it('applies only whitelisted establishment fields and preserves the searched SIRET', function (): void {
+    $suggestion = InseeCompanySuggestion::fromEstablishment([
+        'siret' => '73282932000074',
+        'siren' => '732829320',
+        'etablissementSiege' => true,
+        'denominationUsuelleEtablissement' => 'C2ME Montaigu',
+        'uniteLegale' => [
+            'siren' => '732829320',
+            'denominationUniteLegale' => 'SARL C2ME',
+            'activitePrincipaleUniteLegale' => '43.91B',
+        ],
+        'adresseEtablissement' => [
+            'numeroVoieEtablissement' => '12',
+            'typeVoieEtablissement' => 'RUE',
+            'libelleVoieEtablissement' => 'DE LA GARE',
+        ],
+    ]);
+
+    $current = [
+        'name' => 'Ancien nom',
+        'siret' => '73282932000074',
+        'is_head_office' => false,
+        'legal_name' => 'Valeur manuelle',
+        'address' => ['line_1' => 'Adresse manuelle'],
+        'website' => 'https://example.test',
+    ];
+
+    $result = $suggestion->applySelectedEstablishmentFields($current, [
+        'name' => Decision::Replace,
+        'is_head_office' => Decision::Replace,
+        'siret' => Decision::Replace,
+        'legal_name' => Decision::Replace,
+        'ape_code' => Decision::Replace,
+        'address' => Decision::Replace,
+        'source' => Decision::Replace,
+    ]);
+
+    expect($result->values)->toBe([
+        'name' => 'C2ME Montaigu',
+        'siret' => '73282932000074',
+        'is_head_office' => true,
+        'legal_name' => 'Valeur manuelle',
+        'address' => ['line_1' => 'Adresse manuelle'],
+        'website' => 'https://example.test',
+    ]);
+    expect($result->appliedFields)->toBe(['name', 'is_head_office']);
+    expect($result->keptFields)->toBe([]);
+    expect($result->ignoredFields)->toBe([
+        'siret' => 'field_not_allowed',
+        'legal_name' => 'field_not_allowed',
+        'ape_code' => 'field_not_allowed',
+        'address' => 'field_not_allowed',
+        'source' => 'field_not_allowed',
+    ]);
+});
+
+it('keeps an existing false head office toggle with complete_if_empty and ignores a missing name proposal', function (): void {
+    $suggestion = InseeCompanySuggestion::fromEstablishment([
+        'siret' => '73282932000074',
+        'siren' => '732829320',
+        'etablissementSiege' => true,
+        'uniteLegale' => [
+            'siren' => '732829320',
+        ],
+    ]);
+
+    $result = $suggestion->applySelectedEstablishmentFields(
+        [
+            'name' => 'Nom conservé',
+            'siret' => '73282932000074',
+            'is_head_office' => false,
+        ],
+        [
+            'name' => Decision::Replace,
+            'is_head_office' => Decision::CompleteIfEmpty,
+        ],
+    );
+
+    expect($result->values)->toBe([
+        'name' => 'Nom conservé',
+        'siret' => '73282932000074',
+        'is_head_office' => false,
+    ]);
+    expect($result->appliedFields)->toBe([]);
+    expect($result->keptFields)->toBe(['is_head_office']);
+    expect($result->ignoredFields)->toBe(['name' => 'proposal_missing']);
 });
