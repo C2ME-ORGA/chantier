@@ -111,3 +111,92 @@ it('returns unavailable when the API response does not contain the expected reso
     expect($result->status)->toBe(InseeVerificationStatus::UNAVAILABLE)
         ->and($result->reason)->toBe('unexpected_response');
 });
+
+it('searches establishments attached to a SIREN through the official Sirene endpoint', function (): void {
+    Http::fake([
+        'api.insee.fr/api-sirene/3.11/siret?*' => Http::response([
+            'header' => ['statut' => 200, 'total' => 2],
+            'etablissements' => [
+                ['siret' => '73282932000074', 'etablissementSiege' => true],
+                ['siret' => '73282932000082', 'etablissementSiege' => false],
+            ],
+        ]),
+    ]);
+
+    $result = (new InseeSireneVerifier)->searchEstablishmentsBySiren('732 829 320');
+
+    expect($result->status)->toBe(InseeVerificationStatus::VERIFIED)
+        ->and($result->identifier)->toBe('732829320')
+        ->and($result->data['total'])->toBe(2)
+        ->and($result->data['etablissements'])->toHaveCount(2);
+
+    Http::assertSent(function ($request): bool {
+        parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+        return str_starts_with($request->url(), 'https://api.insee.fr/api-sirene/3.11/siret?')
+            && ($query['q'] ?? null) === 'siren:732829320'
+            && ($query['nombre'] ?? null) === '100'
+            && ($query['debut'] ?? null) === '0'
+            && $request->hasHeader('X-INSEE-Api-Key-Integration', 'test-api-key');
+    });
+});
+
+it('rejects an invalid SIREN locally before searching establishments', function (): void {
+    Http::fake();
+
+    expect(fn () => (new InseeSireneVerifier)->searchEstablishmentsBySiren('732829321'))
+        ->toThrow(ValidationException::class);
+
+    Http::assertNothingSent();
+});
+
+it('distinguishes missing establishments from an unavailable establishment search', function (): void {
+    Http::fake(['*' => Http::response(['header' => ['statut' => 404]], 404)]);
+
+    $result = (new InseeSireneVerifier)->searchEstablishmentsBySiren('732829320');
+
+    expect($result->status)->toBe(InseeVerificationStatus::NOT_FOUND)
+        ->and($result->identifier)->toBe('732829320');
+});
+
+it('returns unavailable when the establishment search response is malformed', function (): void {
+    Http::fake([
+        '*' => Http::response([
+            'header' => ['statut' => 200, 'total' => 1],
+            'etablissements' => 'not-an-array',
+        ]),
+    ]);
+
+    $result = (new InseeSireneVerifier)->searchEstablishmentsBySiren('732829320');
+
+    expect($result->status)->toBe(InseeVerificationStatus::UNAVAILABLE)
+        ->and($result->reason)->toBe('unexpected_response');
+});
+
+it('returns unavailable for establishment search when the API key is not configured', function (): void {
+    config(['services.insee.sirene_api_key' => null]);
+    Http::fake();
+
+    $result = (new InseeSireneVerifier)->searchEstablishmentsBySiren('732829320');
+
+    expect($result->status)->toBe(InseeVerificationStatus::UNAVAILABLE)
+        ->and($result->reason)->toBe('not_configured');
+
+    Http::assertNothingSent();
+});
+
+it('does not invent a pagination total when the establishment search header has none', function (): void {
+    Http::fake([
+        '*' => Http::response([
+            'header' => ['statut' => 200],
+            'etablissements' => [
+                ['siret' => '73282932000074'],
+            ],
+        ]),
+    ]);
+
+    $result = (new InseeSireneVerifier)->searchEstablishmentsBySiren('732829320');
+
+    expect($result->status)->toBe(InseeVerificationStatus::VERIFIED)
+        ->and($result->data['total'])->toBeNull();
+});

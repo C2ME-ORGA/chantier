@@ -36,6 +36,7 @@ use App\Filament\Pages\Clients\ClientActivityPresenter;
 use App\Filament\Pages\Clients\ClientCommercialConditionFormSchema;
 use App\Filament\Pages\Clients\ClientDossierPresenter;
 use App\Filament\Pages\Clients\ClientFormErrors;
+use App\Filament\Pages\Clients\Concerns\ManagesInseeEstablishmentLookup;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
@@ -48,6 +49,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\View as SchemaView;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -60,6 +62,7 @@ use Livewire\WithPagination;
 
 class ViewClientPage extends Page
 {
+    use ManagesInseeEstablishmentLookup;
     use WithPagination;
 
     protected string $view = 'filament.pages.clients.view';
@@ -130,6 +133,13 @@ class ViewClientPage extends Page
     public function updatedRecord(): void
     {
         $this->resetPage('page');
+    }
+
+    public function unmountAction(bool|string|null $cancelParentActions = null): void
+    {
+        parent::unmountAction($cancelParentActions);
+
+        $this->resetInseeEstablishmentLookupState();
     }
 
     public function getTitle(): string
@@ -575,6 +585,9 @@ class ViewClientPage extends Page
             ->modalHeading('Ajouter un établissement')
             ->modalSubmitActionLabel('Enregistrer')
             ->schema($this->establishmentSchema())
+            ->beforeFormFilled(function (): void {
+                $this->resetInseeEstablishmentLookupState();
+            })
             ->action(function (array $data): void {
                 try {
                     app(CreateClientEstablishment::class)->handle($this->actor(), $this->record, $data);
@@ -582,6 +595,7 @@ class ViewClientPage extends Page
                     $this->rethrowActionValidation($exception, ['client_id' => 'name']);
                 }
 
+                $this->resetInseeEstablishmentLookupState();
                 $this->refreshClientRecord();
             })
             ->successNotificationTitle('Établissement créé');
@@ -601,6 +615,9 @@ class ViewClientPage extends Page
             ->modalHeading('Modifier l’établissement')
             ->modalSubmitActionLabel('Enregistrer')
             ->schema($this->establishmentSchema())
+            ->beforeFormFilled(function (): void {
+                $this->resetInseeEstablishmentLookupState();
+            })
             ->fillForm(function (array $arguments): array {
                 $establishment = $this->resolveEstablishmentArgument($arguments);
 
@@ -622,6 +639,7 @@ class ViewClientPage extends Page
                     $this->rethrowActionValidation($exception, ['client_id' => 'name', 'id' => 'name']);
                 }
 
+                $this->resetInseeEstablishmentLookupState();
                 $this->refreshClientRecord();
             })
             ->successNotificationTitle('Établissement modifié');
@@ -1367,6 +1385,20 @@ class ViewClientPage extends Page
                 Toggle::make('is_head_office')
                     ->label('Siège social'),
             ]),
+            SchemaView::make('filament.pages.clients.partials.insee-establishment-lookup')
+                ->columnSpanFull()
+                ->viewData(static fn (ViewClientPage $livewire): array => [
+                    'inseeEstablishmentLookup' => [
+                        'status' => $livewire->inseeEstablishmentLookupStatus,
+                        'message' => $livewire->inseeEstablishmentLookupMessage,
+                        'suggestion' => $livewire->inseeEstablishmentSuggestion,
+                    ],
+                    'inseeEstablishmentComparisonRows' => $livewire->inseeEstablishmentComparisonRows(),
+                    'inseeEstablishmentPendingReplacements' => $livewire->inseeEstablishmentPendingReplacements,
+                    'inseeEstablishmentApplicationResult' => $livewire->inseeEstablishmentApplicationResult,
+                    'inseeEstablishmentFieldLabels' => $livewire->inseeEstablishmentFieldLabels(),
+                    'canUseInseeEstablishmentLookup' => $livewire->canUseInseeEstablishmentLookup(),
+                ]),
         ];
     }
 

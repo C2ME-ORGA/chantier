@@ -4,6 +4,8 @@ namespace App\Filament\Pages\Clients;
 
 use App\Domains\Clients\Rules\SirenRule;
 use App\Domains\Clients\Rules\VatNumberRule;
+use App\Filament\Pages\CreateClientPage;
+use App\Filament\Pages\EditClientPage;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -11,6 +13,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 
 final class ClientFormSchema
 {
@@ -93,6 +96,22 @@ final class ClientFormSchema
                             ->columnSpanFull(),
                         $liveCompanySearch,
                     ),
+                    View::make('filament.pages.clients.partials.insee-company-lookup')
+                        ->columnSpanFull()
+                        ->viewData(static fn (CreateClientPage|EditClientPage $livewire): array => [
+                            'inseeLookup' => [
+                                'status' => $livewire->inseeLookupStatus,
+                                'message' => $livewire->inseeLookupMessage,
+                                'company' => $livewire->inseeCompanySuggestion,
+                                'establishments' => $livewire->inseeEstablishments,
+                                'selected_siret' => $livewire->inseeSelectedEstablishmentSiret,
+                            ],
+                            'inseeComparisonRows' => $livewire->inseeComparisonRows(),
+                            'inseePendingReplacements' => $livewire->inseePendingReplacements,
+                            'inseeApplicationResult' => $livewire->inseeApplicationResult,
+                            'inseeFieldLabels' => $livewire->inseeFieldLabels(),
+                            'canUseInseeLookup' => $livewire->canUseInseeLookup(),
+                        ]),
                 ])
                 ->columns(2),
             Section::make('Informations particulier')

@@ -20,6 +20,8 @@ Les formulaires secondaires sont des modales Filament portées par `ViewClientPa
 - adresses et types d'adresse ;
 - notes.
 
+Les modales de création et de modification d'un établissement proposent une recherche INSEE par SIRET et une reprise explicite du nom et du siège social, sans application d'adresse ; ce parcours est décrit dans [insee-verification.md](insee-verification.md).
+
 ## Actions métier
 
 Les règles métier sont appliquées dans `app/Domains/Clients/Actions/` :

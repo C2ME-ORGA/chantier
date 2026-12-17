@@ -7,6 +7,7 @@ use App\Domains\Clients\Models\Client;
 use App\Domains\Clients\Services\ClientCustomFieldFormData;
 use App\Filament\Pages\Clients\ClientFormErrors;
 use App\Filament\Pages\Clients\ClientFormSchema;
+use App\Filament\Pages\Clients\Concerns\ManagesInseeCompanyLookup;
 use App\Models\User;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
@@ -18,6 +19,8 @@ use LogicException;
 
 class EditClientPage extends Page
 {
+    use ManagesInseeCompanyLookup;
+
     protected string $view = 'filament.pages.clients.edit';
 
     protected static ?string $slug = 'clients/{client}/modifier';
@@ -105,6 +108,26 @@ class EditClientPage extends Page
         }
 
         return redirect()->to(ViewClientPage::getUrl(['client' => $client->getKey()]));
+    }
+
+    protected function authorizeInseeLookup(): void
+    {
+        $actor = Auth::user();
+
+        abort_unless($actor instanceof User && $actor->can('clients.clients.update'), 403);
+
+        $activeClient = Client::query()
+            ->whereKey($this->record->getKey())
+            ->whereNull('merged_into_client_id')
+            ->whereNull('merged_at')
+            ->first();
+
+        abort_unless($activeClient instanceof Client, 404);
+    }
+
+    protected function inseeLookupPermission(): string
+    {
+        return 'clients.clients.update';
     }
 
     private function clientForm(): Schema

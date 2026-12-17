@@ -8,6 +8,7 @@ use App\Domains\Clients\Data\ClientAttachmentSuggestion;
 use App\Domains\Clients\Models\Client;
 use App\Filament\Pages\Clients\ClientFormErrors;
 use App\Filament\Pages\Clients\ClientFormSchema;
+use App\Filament\Pages\Clients\Concerns\ManagesInseeCompanyLookup;
 use App\Models\User;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
@@ -21,6 +22,8 @@ use Throwable;
 
 class CreateClientPage extends Page
 {
+    use ManagesInseeCompanyLookup;
+
     protected string $view = 'filament.pages.clients.create';
 
     protected static ?string $slug = 'clients/creer';
@@ -307,6 +310,18 @@ class CreateClientPage extends Page
         if (! $keepConfirmed) {
             $this->confirmedAttachmentFingerprint = null;
         }
+    }
+
+    protected function authorizeInseeLookup(): void
+    {
+        $actor = Auth::user();
+
+        abort_unless($actor instanceof User && $actor->can('clients.clients.create'), 403);
+    }
+
+    protected function inseeLookupPermission(): string
+    {
+        return 'clients.clients.create';
     }
 
     private function clientForm(): Schema
