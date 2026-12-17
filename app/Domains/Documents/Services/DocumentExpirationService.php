@@ -75,6 +75,22 @@ final class DocumentExpirationService
         return $today->addDays(self::DUE_SOON_DAYS);
     }
 
+    /**
+     * Nombre de jours calendaires entre deux dates, sans effet des heures ni
+     * des changements d'heure : positif si `$to` est après `$from`.
+     */
+    public function calendarDaysBetween(DateTimeInterface $from, DateTimeInterface $to): int
+    {
+        $fromDate = CarbonImmutable::createFromFormat('!Y-m-d', $this->today($from)->toDateString(), 'UTC');
+        $toDate = CarbonImmutable::createFromFormat('!Y-m-d', $this->today($to)->toDateString(), 'UTC');
+
+        if (! $fromDate instanceof CarbonImmutable || ! $toDate instanceof CarbonImmutable) {
+            return 0;
+        }
+
+        return (int) $fromDate->diffInDays($toDate, false);
+    }
+
     public function stateFor(?DateTimeInterface $expiresAt, ?DateTimeInterface $reference = null): DocumentExpirationState
     {
         if ($expiresAt === null) {

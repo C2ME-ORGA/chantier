@@ -45,6 +45,34 @@ final class ClientSummaryReader
     }
 
     /**
+     * Résout les noms d'affichage sans contrôle d'autorisation utilisateur,
+     * pour les traitements système planifiés du domaine Documents.
+     *
+     * @param  array<int>  $clientIds
+     * @return array<int, string>
+     */
+    public function displayNamesForSystem(array $clientIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            $clientIds,
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return Client::withArchived()
+            ->with(self::summaryRelations())
+            ->whereIn('id', $ids)
+            ->get()
+            ->mapWithKeys(fn (Client $client): array => [
+                (int) $client->getKey() => $this->displayName($client),
+            ])
+            ->all();
+    }
+
+    /**
      * @return array<int, ClientSummary>
      */
     public function searchAvailable(User $actor, string $search = '', int $limit = 50): array
