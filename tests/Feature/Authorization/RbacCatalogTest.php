@@ -186,6 +186,7 @@ test('les permissions CHAN-102 L1-06.1 Documents sont attribuées exclusivement 
         'documents.documents.create',
         'documents.versions.create',
         'documents.categories.manage',
+        'documents.alerts.manage',
         'documents.documents.view',
         'documents.versions.view',
         'documents.versions.download',
@@ -195,6 +196,27 @@ test('les permissions CHAN-102 L1-06.1 Documents sont attribuées exclusivement 
 test('les permissions CHAN-102 de gestion des catégories documentaires sont réservées à DIR et SA', function () {
     $expectedAssignments = [
         'documents.categories.manage' => ['DIR', 'SA'],
+    ];
+
+    foreach ($expectedAssignments as $permission => $assignedRoles) {
+        expect(PermissionCatalog::all())->toHaveKey($permission)
+            ->and(PermissionCatalog::all()[$permission])->toBe($assignedRoles)
+            ->and(Permission::query()
+                ->where('name', $permission)
+                ->where('guard_name', 'web')
+                ->exists())->toBeTrue();
+
+        foreach (array_keys(RoleCatalog::all()) as $roleName) {
+            $role = Role::findByName($roleName, 'web');
+
+            expect($role->hasPermissionTo($permission))->toBe(in_array($roleName, $assignedRoles, true));
+        }
+    }
+});
+
+test('la permission CHAN-102 de configuration des alertes documentaires est réservée à DIR et SA', function () {
+    $expectedAssignments = [
+        'documents.alerts.manage' => ['DIR', 'SA'],
     ];
 
     foreach ($expectedAssignments as $permission => $assignedRoles) {

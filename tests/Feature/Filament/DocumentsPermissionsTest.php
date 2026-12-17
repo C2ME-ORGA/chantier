@@ -147,7 +147,7 @@ it('affiche le téléchargement de la dernière version avec la seule permission
         ->assertDontSee('Historique des versions');
 });
 
-it('ne crée aucune nouvelle permission documentaire', function (): void {
+it('définit exactement les permissions documentaires attendues', function (): void {
     $permissions = collect(PermissionCatalog::all())
         ->keys()
         ->filter(fn (string $permission): bool => str_starts_with($permission, 'documents.'))
@@ -158,6 +158,7 @@ it('ne crée aucune nouvelle permission documentaire', function (): void {
         'documents.documents.create',
         'documents.versions.create',
         'documents.categories.manage',
+        'documents.alerts.manage',
         'documents.documents.view',
         'documents.versions.view',
         'documents.versions.download',
