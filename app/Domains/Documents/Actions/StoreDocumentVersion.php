@@ -6,6 +6,7 @@ use App\Domains\Clients\Contracts\ClientDocumentActivity;
 use App\Domains\Documents\Data\StoredDocumentFile;
 use App\Domains\Documents\Models\Document;
 use App\Domains\Documents\Models\DocumentVersion;
+use App\Domains\Documents\Services\DocumentExpirationService;
 use App\Domains\Documents\Services\DocumentFileStorage;
 use App\Domains\Documents\Services\DocumentStoreCompensator;
 use App\Models\User;
@@ -38,19 +39,28 @@ final class StoreDocumentVersion
         private readonly DocumentFileStorage $documentFileStorage,
         private readonly DocumentStoreCompensator $compensator,
         private readonly ClientDocumentActivity $clientDocumentActivity,
+        private readonly DocumentExpirationService $documentExpiration,
     ) {}
 
     public function handle(
         User $actor,
-        Document $document,
+        Document|int $document,
         UploadedFile $file,
         ?DateTimeInterface $issuedAt = null,
+        DateTimeInterface|string|null $expiresAt = null,
     ): DocumentVersion {
         if (! $actor->can('documents.versions.create')) {
             throw new AuthorizationException('Vous n’êtes pas autorisé à ajouter une version à ce document.');
         }
 
-        $documentId = (int) $document->getKey();
+        $documentId = $document instanceof Document ? (int) $document->getKey() : $document;
+
+        if ($documentId < 1) {
+            throw ValidationException::withMessages([
+                'document_id' => 'Le document est introuvable.',
+            ]);
+        }
+
         $currentDocument = Document::query()->whereKey($documentId)->first();
 
         if (! $currentDocument instanceof Document) {
@@ -64,6 +74,8 @@ final class StoreDocumentVersion
                 'document_id' => 'Un document archivé ne peut pas recevoir de nouvelle version.',
             ]);
         }
+
+        $normalizedExpiresAt = $this->documentExpiration->parseDate($expiresAt);
 
         if (DB::transactionLevel() > 0) {
             throw new LogicException(
@@ -114,6 +126,7 @@ final class StoreDocumentVersion
                 'checksum_sha256' => $storedFile->checksumSha256,
                 'uploaded_by_user_id' => $actor->getKey(),
                 'issued_at' => $issuedAt,
+                'expires_at' => $normalizedExpiresAt?->format('Y-m-d'),
             ]);
 
             $this->clientDocumentActivity->recordVersionAdded(

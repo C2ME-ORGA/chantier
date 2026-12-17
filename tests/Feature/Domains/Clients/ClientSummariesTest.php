@@ -6,6 +6,7 @@ use App\Domains\Clients\Models\Client;
 use App\Models\User;
 use Database\Seeders\RbacCatalogSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
     $this->seed(RbacCatalogSeeder::class);
@@ -78,4 +79,42 @@ it('ignore les identifiants invalides et retourne un tableau vide sans identifia
 
     expect(app(ClientSummaries::class)->read($actor, []))->toBe([])
         ->and(app(ClientSummaries::class)->read($actor, [0, -1]))->toBe([]);
+});
+
+it('propose uniquement les clients actifs et non fusionnés à la sélection', function (): void {
+    $actor = User::factory()->create();
+    $actor->givePermissionTo('clients.clients.view');
+
+    $active = Client::factory()->create();
+    $active->companyDetails()->create(['legal_name' => 'Atelier Actif']);
+
+    $archived = Client::factory()->create();
+    $archived->companyDetails()->create(['legal_name' => 'Atelier Archivé']);
+    $archived->archive();
+
+    $merged = Client::factory()->create();
+    $merged->companyDetails()->create(['legal_name' => 'Atelier Fusionné']);
+    DB::table('clients')->where('id', $merged->id)->update([
+        'merged_into_client_id' => $active->id,
+        'merged_at' => now(),
+    ]);
+
+    $contract = app(ClientSummaries::class);
+
+    expect($contract->searchAvailable($actor, 'Atelier'))->toHaveKey($active->id)
+        ->and($contract->searchAvailable($actor, 'Atelier'))->not->toHaveKeys([$archived->id, $merged->id])
+        ->and($contract->searchAvailable($actor, $active->reference))->toHaveKey($active->id)
+        ->and($contract->findAvailable($actor, $active->id)?->displayName)->toBe('Atelier Actif')
+        ->and($contract->findAvailable($actor, $archived->id))->toBeNull()
+        ->and($contract->findAvailable($actor, $merged->id))->toBeNull()
+        ->and($contract->findAvailable($actor, 0))->toBeNull();
+});
+
+it('refuse la sélection client sans permission de consultation', function (): void {
+    $actor = User::factory()->create();
+
+    expect(fn () => app(ClientSummaries::class)->searchAvailable($actor, 'Atelier'))
+        ->toThrow(AuthorizationException::class)
+        ->and(fn () => app(ClientSummaries::class)->findAvailable($actor, 1))
+        ->toThrow(AuthorizationException::class);
 });

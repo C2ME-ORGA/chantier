@@ -19,6 +19,10 @@ use Illuminate\Auth\Access\AuthorizationException;
  */
 final class DocumentDetailReader
 {
+    public function __construct(
+        private readonly DocumentExpirationService $documentExpiration,
+    ) {}
+
     public function read(User $actor, int $documentId): ?DocumentDetail
     {
         if (! $actor->can('documents.documents.view')) {
@@ -26,7 +30,7 @@ final class DocumentDetailReader
         }
 
         $document = Document::query()
-            ->with('category')
+            ->with(['category', 'latestVersion'])
             ->withCount('versions')
             ->find($documentId);
 
@@ -34,10 +38,8 @@ final class DocumentDetailReader
             return null;
         }
 
-        $latestVersion = DocumentVersion::query()
-            ->where('document_id', $document->getKey())
-            ->orderByDesc('version_number')
-            ->first();
+        $latestVersion = $document->latestVersion;
+        $today = $this->documentExpiration->today();
         $category = $document->category;
 
         return new DocumentDetail(
@@ -56,14 +58,14 @@ final class DocumentDetailReader
             createdByUserId: $document->created_by_user_id === null ? null : (int) $document->created_by_user_id,
             versionsCount: (int) $document->getAttribute('versions_count'),
             latestVersion: $latestVersion instanceof DocumentVersion
-                ? $this->latestVersion($latestVersion)
+                ? $this->latestVersion($latestVersion, $today)
                 : null,
             createdAt: $this->toDate($document->created_at),
             updatedAt: $this->toDate($document->updated_at),
         );
     }
 
-    private function latestVersion(DocumentVersion $version): DocumentLatestVersion
+    private function latestVersion(DocumentVersion $version, CarbonImmutable $today): DocumentLatestVersion
     {
         return new DocumentLatestVersion(
             id: (int) $version->getKey(),
@@ -75,6 +77,8 @@ final class DocumentDetailReader
             uploadedByUserId: $version->uploaded_by_user_id === null ? null : (int) $version->uploaded_by_user_id,
             issuedAt: $this->toDate($version->issued_at),
             createdAt: $this->toDate($version->created_at),
+            expiresAt: $this->toDate($version->expires_at),
+            expirationState: $this->documentExpiration->stateFor($version->expires_at, $today),
         );
     }
 

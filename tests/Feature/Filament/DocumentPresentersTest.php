@@ -1,6 +1,8 @@
 <?php
 
+use App\Domains\Documents\Data\DocumentExpirationState;
 use App\Filament\Pages\Documents\DocumentClientPresenter;
+use App\Filament\Pages\Documents\DocumentExpirationPresenter;
 use App\Filament\Pages\Documents\DocumentFilePresenter;
 use App\Filament\Pages\Documents\DocumentStatusPresenter;
 use App\Filament\Pages\Documents\DocumentTypePresenter;
@@ -55,4 +57,23 @@ test('DocumentClientPresenter traduit le type de client', function (): void {
     expect(DocumentClientPresenter::typeLabel('company'))->toBe('Entreprise')
         ->and(DocumentClientPresenter::typeLabel('individual'))->toBe('Particulier')
         ->and(DocumentClientPresenter::typeLabel(null))->toBe('Non renseigné');
+});
+
+test('DocumentExpirationPresenter centralise les libellés, couleurs et filtres d échéance', function (): void {
+    expect(DocumentExpirationPresenter::label(DocumentExpirationState::None))->toBe('Sans échéance')
+        ->and(DocumentExpirationPresenter::label(DocumentExpirationState::Valid))->toBe('Valide')
+        ->and(DocumentExpirationPresenter::label(DocumentExpirationState::DueSoon))->toBe('Arrive à échéance')
+        ->and(DocumentExpirationPresenter::label(DocumentExpirationState::Expired))->toBe('Expiré')
+        ->and(DocumentExpirationPresenter::color(DocumentExpirationState::None))->toBe('gray')
+        ->and(DocumentExpirationPresenter::color(DocumentExpirationState::Valid))->toBe('success')
+        ->and(DocumentExpirationPresenter::color(DocumentExpirationState::DueSoon))->toBe('warning')
+        ->and(DocumentExpirationPresenter::color(DocumentExpirationState::Expired))->toBe('danger')
+        ->and(DocumentExpirationPresenter::badgeColor(DocumentExpirationState::None))->toBe('neutral')
+        ->and(DocumentExpirationPresenter::options())->toBe([
+            'all' => 'Tous',
+            'expired' => 'Expirés',
+            'due_soon' => 'Arrivent à échéance',
+            'valid' => 'Valides',
+            'without_expiration' => 'Sans échéance',
+        ]);
 });

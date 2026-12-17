@@ -2,12 +2,13 @@
     <x-slot:badges>
         <x-c2me.status-badge :label="$categoryLabel" :color="$categoryBadgeColor" />
         <x-c2me.status-badge :label="$statusLabel" :color="$statusBadgeColor" />
+        <x-c2me.status-badge :label="$expirationLabel" :color="$expirationBadgeColor" />
     </x-slot:badges>
 
     <x-slot:actions>
         <x-c2me.action-group align="end">
-            @if ($latestVersionDownloadUrl !== null)
-                <x-slot:primary>
+            <x-slot:primary>
+                @if ($latestVersionDownloadUrl !== null)
                     <x-filament::button
                         tag="a"
                         :href="$latestVersionDownloadUrl"
@@ -15,8 +16,10 @@
                     >
                         Télécharger la dernière version
                     </x-filament::button>
-                </x-slot:primary>
-            @endif
+                @endif
+
+                <x-filament::actions :actions="$this->getCachedHeaderActions()" />
+            </x-slot:primary>
 
             <x-slot:secondary>
                 <x-filament::button

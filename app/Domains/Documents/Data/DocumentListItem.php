@@ -28,5 +28,7 @@ final readonly class DocumentListItem
         public ?int $latestVersionNumber,
         public ?CarbonImmutable $createdAt,
         public ?CarbonImmutable $updatedAt,
+        public ?CarbonImmutable $latestVersionExpiresAt,
+        public DocumentExpirationState $expirationState,
     ) {}
 }

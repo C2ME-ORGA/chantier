@@ -7,6 +7,7 @@ use App\Domains\Clients\Contracts\ClientDocumentActivity;
 use App\Domains\Documents\Data\StoredDocumentFile;
 use App\Domains\Documents\Models\Document;
 use App\Domains\Documents\Models\DocumentCategory;
+use App\Domains\Documents\Services\DocumentExpirationService;
 use App\Domains\Documents\Services\DocumentFileStorage;
 use App\Domains\Documents\Services\DocumentStoreCompensator;
 use App\Models\User;
@@ -46,6 +47,7 @@ final class StoreDocument
         private readonly ClientAvailability $clientAvailability,
         private readonly DocumentStoreCompensator $compensator,
         private readonly ClientDocumentActivity $clientDocumentActivity,
+        private readonly DocumentExpirationService $documentExpiration,
     ) {}
 
     /**
@@ -80,6 +82,7 @@ final class StoreDocument
             'La description du document doit être une chaîne de caractères.',
         );
         $issuedAt = $this->optionalDate($data['issued_at'] ?? null);
+        $expiresAt = $this->documentExpiration->parseDate($data['expires_at'] ?? null);
 
         if (! DocumentCategory::query()->whereKey($categoryId)->where('is_active', true)->exists()) {
             throw ValidationException::withMessages([
@@ -151,6 +154,7 @@ final class StoreDocument
                 'checksum_sha256' => $storedFile->checksumSha256,
                 'uploaded_by_user_id' => $actor->getKey(),
                 'issued_at' => $issuedAt,
+                'expires_at' => $expiresAt?->format('Y-m-d'),
             ]);
 
             $this->clientDocumentActivity->recordDocumentCreated(

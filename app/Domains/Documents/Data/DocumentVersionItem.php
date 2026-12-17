@@ -21,5 +21,7 @@ final readonly class DocumentVersionItem
         public ?int $uploadedByUserId,
         public ?CarbonImmutable $issuedAt,
         public ?CarbonImmutable $createdAt,
+        public ?CarbonImmutable $expiresAt,
+        public DocumentExpirationState $expirationState,
     ) {}
 }

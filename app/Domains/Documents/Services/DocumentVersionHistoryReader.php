@@ -19,6 +19,10 @@ use Illuminate\Pagination\LengthAwarePaginator;
  */
 final class DocumentVersionHistoryReader
 {
+    public function __construct(
+        private readonly DocumentExpirationService $documentExpiration,
+    ) {}
+
     /**
      * @return ?LengthAwarePaginator<int, DocumentVersionItem>
      */
@@ -33,13 +37,14 @@ final class DocumentVersionHistoryReader
         }
 
         $perPage = max(1, min(100, $perPage));
+        $today = $this->documentExpiration->today();
 
         return DocumentVersion::query()
             ->where('document_id', $documentId)
             ->orderByDesc('version_number')
             ->orderByDesc('created_at')
             ->paginate($perPage)
-            ->through(function (DocumentVersion $version): DocumentVersionItem {
+            ->through(function (DocumentVersion $version) use ($today): DocumentVersionItem {
                 return new DocumentVersionItem(
                     id: (int) $version->getKey(),
                     versionNumber: (int) $version->version_number,
@@ -50,6 +55,8 @@ final class DocumentVersionHistoryReader
                     uploadedByUserId: $version->uploaded_by_user_id === null ? null : (int) $version->uploaded_by_user_id,
                     issuedAt: $this->toDate($version->issued_at),
                     createdAt: $this->toDate($version->created_at),
+                    expiresAt: $this->toDate($version->expires_at),
+                    expirationState: $this->documentExpiration->stateFor($version->expires_at, $today),
                 );
             });
     }
