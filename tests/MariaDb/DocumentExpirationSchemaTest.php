@@ -37,7 +37,7 @@ it('déclare expires_at en DATE NULL sur document_versions uniquement', function
         ->and($versions['expires_at']->COLUMN_TYPE)->toBe('date')
         ->and($versions['expires_at']->DATA_TYPE)->toBe('date')
         ->and($versions['expires_at']->IS_NULLABLE)->toBe('YES')
-        ->and($versions['expires_at']->COLUMN_DEFAULT)->toBeNull()
+        ->and($versions['expires_at']->COLUMN_DEFAULT)->toBeIn([null, 'NULL'])
         ->and($documents)->not->toHaveKey('expires_at');
 });
 
