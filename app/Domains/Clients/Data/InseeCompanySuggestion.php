@@ -1,6 +1,6 @@
 <?php
 
-namespace App\\Domains\\Clients\\Data;
+namespace App\Domains\Clients\Data;
 
 /**
  * Normalized, read-only proposal mapped from an INSEE Sirene response.
